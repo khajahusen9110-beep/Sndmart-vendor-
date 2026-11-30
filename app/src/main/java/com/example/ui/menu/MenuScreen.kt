@@ -1271,7 +1271,7 @@ fun MenuScreen(
                                     }
                                 } else {
                                     isSubmitting = false
-                                    uploadError = "Upload failed: ${err ?: "Could not upload image"}"
+                                    uploadError = (err ?: "Could not upload image").let { if (it.startsWith("Upload failed")) it else "Upload failed: $it" }
                                 }
                             }
                         } else {
@@ -1987,7 +1987,7 @@ fun MenuScreen(
                                     }
                                 } else {
                                     isSubmitting = false
-                                    uploadError = "Upload failed: ${err ?: "Could not upload image"}"
+                                    uploadError = (err ?: "Could not upload image").let { if (it.startsWith("Upload failed")) it else "Upload failed: $it" }
                                 }
                             }
                         } else {

@@ -1516,15 +1516,25 @@ class VendorRepository(
         } catch (e: Exception) { Resource.Error(e.message ?: "Network error") }
     }
 
-    /** Runs one upload up to 3 times when the network drops or stalls (each try is a fresh connection); HTTP errors are not retried. */
+    /**
+     * Runs one upload up to 3 times when the network drops or stalls, or when the server has a passing hiccup
+     * (HTTP 500/502/503/504/544, e.g. "the connection to the database timed out"). Each try is a fresh connection and the
+     * pauses are short (0.4 s, 0.8 s), so a photo that hits a hiccup still goes through within about 2 seconds.
+     * Other HTTP errors (401, 403, 413 ...) are real answers and are not retried.
+     */
     private suspend fun <T> withUploadRetry(block: suspend () -> retrofit2.Response<T>): retrofit2.Response<T> {
         var last: java.io.IOException? = null
         repeat(3) { attempt ->
             try {
-                return block()
+                val res = block()
+                if (res.code() in setOf(500, 502, 503, 504, 544) && attempt < 2) {
+                    kotlinx.coroutines.delay(400L * (attempt + 1))
+                    return@repeat
+                }
+                return res
             } catch (e: java.io.IOException) {
                 last = e
-                kotlinx.coroutines.delay(700L * (attempt + 1))
+                kotlinx.coroutines.delay(400L * (attempt + 1))
             }
         }
         throw last ?: java.io.IOException("Upload failed")
