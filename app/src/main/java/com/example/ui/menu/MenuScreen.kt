@@ -33,6 +33,7 @@ import com.example.util.BulkImportResult
 import com.example.util.ProductSheetRow
 import com.example.data.model.ProductVariant
 import com.example.data.model.VariantInput
+import com.example.util.listedPrice
 import com.example.util.CurrencyFormatter
 import com.example.ui.components.ConfirmationDialog
 import com.example.ui.components.ProductCardSkeleton
@@ -1551,19 +1552,32 @@ fun MenuScreen(
                         )
                     }
 
-                    // Price
+                    // Price: hidden once the item has sizes / options (each option has its own price; the lowest one is the item price)
                     item {
-                        OutlinedTextField(
-                            value = priceStr,
-                            onValueChange = { priceStr = it; errorMsg = null },
-                            label = { Text("Price (₹) *") },
-                            placeholder = { Text("249.00") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            colors = polishTextFieldColors(),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp)
-                        )
+                        if (isShop && variantRows.isNotEmpty()) {
+                            val lowest = listedPrice(variantInputs.map { it.price }, null)
+                            Surface(shape = RoundedCornerShape(10.dp), color = PolishBackgroundLight, border = BorderStroke(1.dp, PolishBorderLight), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("Price comes from the sizes / options below", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        if (lowest != null) "Customers see ₹${"%.0f".format(lowest)} onwards (the lowest option)" else "Give each option a name and a price",
+                                        fontSize = 12.sp, color = Slate500
+                                    )
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = priceStr,
+                                onValueChange = { priceStr = it; errorMsg = null },
+                                label = { Text("Price (₹) *") },
+                                placeholder = { Text("249.00") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                colors = polishTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        }
                     }
 
                     // Unit / pack size (shops only): "500 g", "1 kg", "1 litre"...
@@ -1585,7 +1599,7 @@ fun MenuScreen(
                     if (isShop) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val basePrice = if (variantInputs.isNotEmpty()) variantInputs.minOf { it.price } else priceStr.toDoubleOrNull()
+                                val basePrice = listedPrice(variantInputs.map { it.price }, priceStr.toDoubleOrNull())
                                 val mrpVal = mrpStr.toDoubleOrNull()
                                 OutlinedTextField(
                                     value = mrpStr, onValueChange = { mrpStr = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
@@ -1895,7 +1909,7 @@ fun MenuScreen(
                     onClick = {
                         val cleanName = name.trim()
                         // with sizes, the item price is the lowest size price
-                        val price = if (isShop && variantInputs.isNotEmpty()) variantInputs.minOf { it.price } else priceStr.toDoubleOrNull()
+                        val price = if (isShop) listedPrice(variantInputs.map { it.price }, priceStr.toDoubleOrNull()) else priceStr.toDoubleOrNull()
                         if (cleanName.isBlank()) {
                             errorMsg = "Item name is required"
                             return@Button
