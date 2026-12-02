@@ -1369,7 +1369,7 @@ fun MenuScreen(
             var label by mutableStateOf(label)
             var price by mutableStateOf(price)
         }
-        val variantRows = remember { mutableStateListOf<VariantRow>() }
+        val variantRows = remember { mutableStateListOf<VariantRow>().apply { if (isShop && !isEdit) add(VariantRow(null, "", "")) } }
         var variantsLoaded by remember { mutableStateOf(!isEdit) }
         LaunchedEffect(editingProduct?.id) {
             val pid = editingProduct?.id
@@ -1552,20 +1552,40 @@ fun MenuScreen(
                         )
                     }
 
-                    // Price: hidden once the item has sizes / options (each option has its own price; the lowest one is the item price)
-                    item {
-                        if (isShop && variantRows.isNotEmpty()) {
-                            val lowest = listedPrice(variantInputs.map { it.price }, null)
-                            Surface(shape = RoundedCornerShape(10.dp), color = PolishBackgroundLight, border = BorderStroke(1.dp, PolishBorderLight), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Price comes from the sizes / options below", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text(
-                                        if (lowest != null) "Customers see ₹${"%.0f".format(lowest)} onwards (the lowest option)" else "Give each option a name and a price",
-                                        fontSize = 12.sp, color = Slate500
-                                    )
+                    // Shops: the sizes / options editor comes first (see above). The Price box is only for food items and for an older
+                    // shop product that has no sizes yet.
+                    // Sizes / options (shops): FIRST, right under the name. Each option has its own price; the lowest one is the item price.
+                    // Required for a new product (an older product without sizes can still be edited as before).
+                    if (isShop) {
+                        item {
+                            Surface(shape = RoundedCornerShape(12.dp), color = PolishBackgroundLight, border = BorderStroke(1.dp, PolishBorderLight), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(if (isEdit) "Sizes / options" else "Sizes / options *", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(if (isEdit) "e.g. 500 g and 1 kg, or S / M / L. The customer chooses one. The item price shown is the lowest." else "Add at least one size with its price, e.g. 250 g ₹30, 500 g ₹55, or S / M / L. The customer chooses one. The item price shown is the lowest.", fontSize = 11.sp, color = Slate500)
+                                    if (!variantsLoaded) Text("Loading sizes...", fontSize = 12.sp, color = Slate500)
+                                    variantRows.forEachIndexed { i, row ->
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedTextField(
+                                                value = row.label, onValueChange = { row.label = it; errorMsg = null }, label = { Text("Option") },
+                                                placeholder = { Text("1 kg") }, singleLine = true, colors = polishTextFieldColors(),
+                                                modifier = Modifier.weight(1.3f), shape = RoundedCornerShape(10.dp)
+                                            )
+                                            OutlinedTextField(
+                                                value = row.price, onValueChange = { row.price = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null }, label = { Text("Price ₹") },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, colors = polishTextFieldColors(),
+                                                modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)
+                                            )
+                                            if (isEdit || variantRows.size > 1) IconButton(onClick = { variantRows.removeAt(i) }) { Icon(Icons.Default.Delete, contentDescription = "Remove option", tint = MaterialTheme.colorScheme.error) }
+                                        }
+                                    }
+                                    if (variantRows.size < 12) OutlinedButton(onClick = { variantRows.add(VariantRow(null, "", "")) }, enabled = variantsLoaded) { Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Add size / option") }
                                 }
                             }
-                        } else {
+                        }
+                    }
+
+                    item {
+                        if (!isShop || variantRows.isEmpty()) {
                             OutlinedTextField(
                                 value = priceStr,
                                 onValueChange = { priceStr = it; errorMsg = null },
@@ -1580,9 +1600,9 @@ fun MenuScreen(
                         }
                     }
 
-                    // Unit / pack size (shops only): "500 g", "1 kg", "1 litre"...
-                    if (isShop) {
-                        item {
+                    // Unit / pack size (shops only, an older product without sizes): "500 g", "1 kg", "1 litre"...
+                    item {
+                        if (isShop && variantRows.isEmpty()) {
                             OutlinedTextField(
                                 value = unitStr,
                                 onValueChange = { unitStr = it; errorMsg = null },
@@ -1618,35 +1638,6 @@ fun MenuScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, colors = polishTextFieldColors(),
                                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)
                                 )
-                            }
-                        }
-                    }
-
-                    // Sizes / options (shops only): e.g. 500 g / 1 kg, S / M / L, Red / Blue; each with its own price
-                    if (isShop) {
-                        item {
-                            Surface(shape = RoundedCornerShape(12.dp), color = PolishBackgroundLight, border = BorderStroke(1.dp, PolishBorderLight), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Sizes / options (optional)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("e.g. 500 g and 1 kg, or S / M / L. The customer chooses one. The item price shown is the lowest.", fontSize = 11.sp, color = Slate500)
-                                    if (!variantsLoaded) Text("Loading sizes...", fontSize = 12.sp, color = Slate500)
-                                    variantRows.forEachIndexed { i, row ->
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedTextField(
-                                                value = row.label, onValueChange = { row.label = it; errorMsg = null }, label = { Text("Option") },
-                                                placeholder = { Text("1 kg") }, singleLine = true, colors = polishTextFieldColors(),
-                                                modifier = Modifier.weight(1.3f), shape = RoundedCornerShape(10.dp)
-                                            )
-                                            OutlinedTextField(
-                                                value = row.price, onValueChange = { row.price = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null }, label = { Text("Price ₹") },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, colors = polishTextFieldColors(),
-                                                modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)
-                                            )
-                                            IconButton(onClick = { variantRows.removeAt(i) }) { Icon(Icons.Default.Delete, contentDescription = "Remove option", tint = MaterialTheme.colorScheme.error) }
-                                        }
-                                    }
-                                    if (variantRows.size < 12) OutlinedButton(onClick = { variantRows.add(VariantRow(null, "", "")) }, enabled = variantsLoaded) { Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Add size / option") }
-                                }
                             }
                         }
                     }
@@ -1918,6 +1909,10 @@ fun MenuScreen(
                             errorMsg = "Each size needs a name and a price above 0 (or remove the empty row)"
                             return@Button
                         }
+                        if (isShop && !isEdit && variantInputs.isEmpty()) {
+                            errorMsg = "Add at least one size / option with its price"
+                            return@Button
+                        }
                         if (price == null || price <= 0) {
                             errorMsg = "Please enter a valid price greater than 0"
                             return@Button
@@ -1932,7 +1927,7 @@ fun MenuScreen(
                             errorMsg = "The original price (MRP) must be higher than the selling price, or leave it empty"
                             return@Button
                         }
-                        if (isShop && labels.unitFirst && unitStr.isBlank()) {
+                        if (isShop && labels.unitFirst && unitStr.isBlank() && variantRows.isEmpty()) {
                             errorMsg = "Please enter the unit (for example 1 kg or 500 g)"
                             return@Button
                         }
