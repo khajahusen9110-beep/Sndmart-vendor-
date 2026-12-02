@@ -494,7 +494,7 @@ fun OrdersScreen(
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         summaryItems.take(3).forEach { item ->
                                             Text(
-                                                text = "• ${item.intQuantity}x ${item.displayName}",
+                                                text = "• ${item.intQuantity}x ${item.nameWithVariant}",
                                                 fontSize = 12.sp,
                                                 color = Slate700
                                             )
@@ -836,7 +836,7 @@ fun OrdersScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${item.intQuantity}x ${item.displayName}",
+                                    text = "${item.intQuantity}x ${item.nameWithVariant}",
                                     modifier = Modifier.weight(1f),
                                     fontWeight = FontWeight.Medium,
                                     color = if (item.isRejected) Slate500 else Slate900,
@@ -860,7 +860,7 @@ fun OrdersScreen(
                                 }
                                 if (askReject) AlertDialog(
                                     onDismissRequest = { askReject = false },
-                                    title = { Text("${item.displayName} is not available?") },
+                                    title = { Text("${item.nameWithVariant} is not available?") },
                                     text = { Text("The customer and the delivery partner are told, the item is removed from the bill and any payment for it goes back to the customer. The item is also switched off in your menu.") },
                                     confirmButton = {
                                         TextButton(onClick = {

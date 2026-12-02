@@ -219,7 +219,7 @@ fun DashboardScreen(
                                     order.customer?.full_name?.takeIf { it.isNotBlank() } ?: order.customer?.fullName?.takeIf { it.isNotBlank() } ?: order.customerName ?: "Guest Customer",
                                     fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Slate900
                                 )
-                                val names = order.orderItems.orEmpty().joinToString(", ") { "${(it.quantity ?: 1.0).toInt()}x ${it.productName}" }
+                                val names = order.orderItems.orEmpty().joinToString(", ") { "${(it.quantity ?: 1.0).toInt()}x ${it.nameWithVariant}" }
                                 if (names.isNotBlank()) Text(names, fontSize = 12.sp, color = Slate600, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 com.example.ui.orders.scheduledWindowLabel(order.scheduled_for, order.scheduled_until)?.let { w ->
                                     Text("⏰ Scheduled: $w", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PolishAmberDark)
