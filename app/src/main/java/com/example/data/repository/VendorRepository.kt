@@ -1526,7 +1526,8 @@ class VendorRepository(
         var last: java.io.IOException? = null
         repeat(3) { attempt ->
             try {
-                val res = block()
+                // a try that hangs is given up after 25 s and replaced by a fresh one (the client alone would wait 40-75 s)
+                val res = try { kotlinx.coroutines.withTimeout(25_000L) { block() } } catch (t: kotlinx.coroutines.TimeoutCancellationException) { throw java.io.IOException("Upload timed out") }
                 if (res.code() in setOf(500, 502, 503, 504, 544) && attempt < 2) {
                     kotlinx.coroutines.delay(400L * (attempt + 1))
                     return@repeat
@@ -1550,7 +1551,9 @@ class VendorRepository(
         try {
             // Every vendor photo (product, category, shop banner) is brought to about 20 KB before it leaves the phone,
             // whatever its original size or type. The saved picture is always a JPEG.
-            val packed = com.example.util.ImageCompressor.compress(fileBytes)
+            // The quick path first (one small decode, at most three encodes); the thorough search only when that cannot read the photo.
+            val packed = com.example.util.ImageCompressor.compressQuick(fileBytes)
+                ?: com.example.util.ImageCompressor.compress(fileBytes)
                 ?: return@withContext Resource.Error("This file is not a readable photo. Please choose a JPG, PNG or WebP picture.")
             val storedName = fileName.substringBeforeLast('.', fileName) + ".jpg"
             val relativePath = "$vendorId/$storedName"
