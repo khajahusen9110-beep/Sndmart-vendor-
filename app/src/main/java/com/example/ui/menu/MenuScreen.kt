@@ -73,6 +73,7 @@ fun MenuScreen(
     loadVariants: suspend (String) -> List<ProductVariant> = { emptyList() },
     onBulkImport: (rows: List<ProductSheetRow>, skipExisting: Boolean, onProgress: (done: Int, total: Int) -> Unit, onDone: (BulkImportResult) -> Unit) -> Unit = { _, _, _, done -> done(BulkImportResult(0, 0, 0, listOf("Import is not available"))) },
     onSaveVariants: (productId: String, rows: List<VariantInput>, onComplete: (Boolean, String?) -> Unit) -> Unit = { _, _, done -> done(true, null) },
+    onDiscountAll: (percent: Int, onDone: (Boolean, String) -> Unit) -> Unit = { _, done -> done(false, "Not available") },
     onAddCategory: (name: String, imageUrl: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
     onUpdateCategory: (id: String, name: String, imageUrl: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
     onDeleteCategory: (id: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
@@ -111,6 +112,7 @@ fun MenuScreen(
     var showAddProductDialog by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
     var showBulkImport by remember { mutableStateOf(false) }
+    var showDiscountAll by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var productToDelete by remember { mutableStateOf<Product?>(null) }
 
@@ -291,6 +293,13 @@ fun MenuScreen(
                             FilledTonalButton(onClick = { showBulkImport = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
                                 Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Import sheet", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
+                        }
+                    }
+
+                    // Own discount: one percentage on every item (shop and hotel owners)
+                    item {
+                        FilledTonalButton(onClick = { showDiscountAll = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text("\uD83C\uDFF7\uFE0F  Discount on all items", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -1338,6 +1347,12 @@ fun MenuScreen(
             onDismiss = { showQuickAdd = false }
         )
     }
+    if (showDiscountAll) {
+        DiscountAllDialog(
+            onApply = onDiscountAll,
+            onDismiss = { showDiscountAll = false }
+        )
+    }
     if (showBulkImport) {
         BulkImportDialog(
             existingCategories = state.categories, labels = labels,
@@ -1611,6 +1626,24 @@ fun MenuScreen(
                                 colors = polishTextFieldColors(),
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp)
+                            )
+                        }
+                    }
+
+                    // Hotels: original price for an offer (the customer app shows the % OFF; 30%+ dishes appear in Today's Discounts)
+                    if (!isShop) {
+                        item {
+                            val mrpVal = mrpStr.toDoubleOrNull()
+                            val sellPrice = priceStr.toDoubleOrNull()
+                            OutlinedTextField(
+                                value = mrpStr, onValueChange = { mrpStr = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
+                                label = { Text("Original price ₹ (optional, for a discount)") },
+                                supportingText = {
+                                    if (mrpVal != null && sellPrice != null && mrpVal > sellPrice) Text("Customers see ${"%.0f".format((mrpVal - sellPrice) * 100 / mrpVal)}% OFF. You bear this discount; commission is on the selling price.", color = SprucePrimary)
+                                    else Text("Set it higher than the selling price to give a discount")
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, colors = polishTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
@@ -1923,7 +1956,7 @@ fun MenuScreen(
                             errorMsg = "Please enter a valid stock quantity (0 or greater)"
                             return@Button
                         }
-                        if (isShop && mrpStr.isNotBlank() && (mrpStr.toDoubleOrNull() == null || mrpStr.toDouble() <= price)) {
+                        if (mrpStr.isNotBlank() && (mrpStr.toDoubleOrNull() == null || mrpStr.toDouble() <= price)) {
                             errorMsg = "The original price (MRP) must be higher than the selling price, or leave it empty"
                             return@Button
                         }
@@ -1959,7 +1992,7 @@ fun MenuScreen(
                                         )
                                         if (categoryId != null) updates["category_id"] = categoryId
                                         if (isShop) updates["unit"] = unitStr.trim().ifBlank { "piece" }
-                                        if (isShop) { updates.putAll(customization.toMap()); updates.putAll(customization.shopMap()) }
+                                        if (isShop) { updates.putAll(customization.toMap()); updates.putAll(customization.shopMap()) } else updates["mrp"] = mrpStr.toDoubleOrNull()
                                         updates["description"] = description.ifBlank { null }
 
                                         onUpdateProduct(editingProduct!!.id, updates) { pSuccess, pErr ->
@@ -1987,7 +2020,7 @@ fun MenuScreen(
                                             finalStock,
                                             isActive && finalStock > 0,
                                             if (isShop) unitStr.trim().ifBlank { null } else null,
-                                            if (isShop) customization else null
+                                            if (isShop) customization else ProductCustomization(mrp = mrpStr.toDoubleOrNull())
                                         ) { pSuccess, pErr ->
                                             isSubmitting = false
                                             if (pSuccess) showAddProductDialog = false
@@ -2012,7 +2045,7 @@ fun MenuScreen(
                                 )
                                 if (categoryId != null) updates["category_id"] = categoryId
                                 if (isShop) updates["unit"] = unitStr.trim().ifBlank { "piece" }
-                                if (isShop) { updates.putAll(customization.toMap()); updates.putAll(customization.shopMap()) }
+                                if (isShop) { updates.putAll(customization.toMap()); updates.putAll(customization.shopMap()) } else updates["mrp"] = mrpStr.toDoubleOrNull()
                                 updates["description"] = description.ifBlank { null }
                                 updates["image_url"] = imageUrl.ifBlank { null }
 
@@ -2041,7 +2074,7 @@ fun MenuScreen(
                                     finalStock,
                                     isActive && finalStock > 0,
                                     if (isShop) unitStr.trim().ifBlank { null } else null,
-                                    if (isShop) customization else null
+                                    if (isShop) customization else ProductCustomization(mrp = mrpStr.toDoubleOrNull())
                                 ) { success, err ->
                                     isSubmitting = false
                                     if (success) showAddProductDialog = false
@@ -2109,4 +2142,43 @@ fun MenuScreen(
             onDismiss = { productToDelete = null }
         )
     }
+}
+
+
+/** One percentage on every item of the store; 0 removes it. The vendor bears the discount (commission is on the selling price). */
+@Composable
+private fun DiscountAllDialog(onApply: (Int, (Boolean, String) -> Unit) -> Unit, onDismiss: () -> Unit) {
+    var pctStr by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var ok by remember { mutableStateOf(true) }
+    val pct = pctStr.toIntOrNull()
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Discount on all items", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Every item gets this % OFF. Customers see the old price cut and the new price. You can remove it any time.", fontSize = 13.sp, color = Slate500)
+                OutlinedTextField(
+                    value = pctStr, onValueChange = { pctStr = it.filter { c -> c.isDigit() }.take(2); message = null },
+                    label = { Text("Discount %  (1 to 90)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth()
+                )
+                Text("Items with 30% or more appear in Today's Discounts (best discount first, up to 3 items per hotel). You bear the discount; the Sndmart commission is on the discounted price.", fontSize = 12.sp, color = Slate500)
+                message?.let { Text(it, fontSize = 12.sp, color = if (ok) SprucePrimary else MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && pct != null && pct in 1..90, onClick = {
+                busy = true
+                onApply(pct ?: 0) { success, msg -> busy = false; ok = success; message = msg }
+            }) { Text(if (busy) "Saving..." else "Apply") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = !busy, onClick = { busy = true; onApply(0) { success, msg -> busy = false; ok = success; message = msg } }) { Text("Remove discount") }
+                TextButton(enabled = !busy, onClick = onDismiss) { Text("Close") }
+            }
+        }
+    )
 }

@@ -1509,6 +1509,18 @@ class VendorRepository(
         }
     }
 
+    /** The same discount on every item (items with sizes are skipped). percent 0 removes the discount. Returns (changed, skipped). */
+    suspend fun setAllDiscount(percent: Int): Resource<Pair<Int, Int>> = withContext(Dispatchers.IO) {
+        try {
+            val res = api.setAllDiscount(mapOf("p_percent" to percent))
+            if (res.isSuccessful) {
+                invalidateLiveData()
+                val j = JSONObject(res.body()?.string().orEmpty().ifBlank { "{}" })
+                Resource.Success(j.optInt("updated") to j.optInt("skipped_with_sizes"))
+            } else Resource.Error(extractErrorMessage(res, "Could not save the discount"), res.code())
+        } catch (e: Exception) { Resource.Error(e.message ?: "Network error") }
+    }
+
     suspend fun clearStoreLogo(): Resource<Unit> = withContext(Dispatchers.IO) {
         try {
             val res = api.setStoreLogo(mapOf("p_url" to ""))

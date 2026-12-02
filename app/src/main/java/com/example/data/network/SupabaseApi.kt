@@ -231,6 +231,10 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/vendor_set_logo")
     suspend fun setStoreLogo(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 
+    // One discount on every item of the store (0 = remove it)
+    @POST("rest/v1/rpc/vendor_set_all_discount")
+    suspend fun setAllDiscount(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
     @POST("rest/v1/rpc/vendor_reject_order_item")
     suspend fun rejectOrderItem(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 

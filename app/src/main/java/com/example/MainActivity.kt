@@ -724,6 +724,7 @@ private fun MainVendorAppContent(
                                         loadVariants = { id -> viewModel.loadProductVariants(id) },
                                         onBulkImport = { rows, skip, progress, done -> viewModel.importProducts(rows, skip, progress, done) },
                                         onSaveVariants = { id, rows, done -> viewModel.saveProductVariants(id, rows, done) },
+                                        onDiscountAll = { pct, done -> viewModel.discountAllItems(pct, done) },
                                         isShop = (vendor.vendorType ?: "hotel") != "hotel",
                                         onAddCategory = { name, imageUrl, onComplete ->
                                             viewModel.addCategory(name, imageUrl, onComplete)
