@@ -2482,12 +2482,13 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         livePollingJob = viewModelScope.launch {
             var tick = 0
             while (isActive) {
-                delay(15_000L) // Live orders every 15 seconds while the app is visible
+                // Live orders every 30 seconds while the app is visible (new orders also ring by push)
+                delay(30_000L)
                 tick++
-                // Heavier checks only once a minute (they used to run every 15 s and queued behind the orders)
-                if (tick % 4 == 0 && !ensureThisDeviceIsActive()) break
+                // Heavier checks only once a minute
+                if (tick % 2 == 0 && !ensureThisDeviceIsActive()) break
                 loadOrders(vendorId)
-                if (tick % 4 == 0) loadDashboard(vendorId)
+                if (tick % 2 == 0) loadDashboard(vendorId)
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.example.ui.menu
 
 import androidx.compose.foundation.BorderStroke
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,7 +39,10 @@ fun QuotesScreen(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var answering by remember { mutableStateOf<VendorQuote?>(null) }
-    LaunchedEffect(Unit) { while (true) { onRefresh(); delay(30_000) } }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) {
+        lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { onRefresh(); delay(30_000) } }
+    }
     val waiting = quotes.filter { it.status == "requested" }
     val sent = quotes.filter { it.status in setOf("quoted", "accepted") }
     val done = quotes.filter { it.status in setOf("declined", "cancelled", "expired", "used") }
