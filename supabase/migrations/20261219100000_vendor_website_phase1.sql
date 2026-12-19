@@ -16,8 +16,9 @@
 --
 -- App orders are untouched: they keep channel = 'app', vendors.commission_percent (15%) and today's checkout RPCs.
 -- Everything here is additive except: guard_order_money_columns (three more locked columns), the
--- vendor_wallet_transactions type check (one more allowed type) and city_admin_vendor_wallet_reconciliation
--- (counts the new type).
+-- vendor_wallet_transactions type check (one more allowed type), city_admin_vendor_wallet_reconciliation
+-- (counts the new type), vendor_credit_note (website orders show the delivery fee; app note unchanged) and four
+-- reward triggers (scratch card, referral, agent commission) that now skip website orders.
 
 begin;
 
@@ -581,6 +582,58 @@ drop trigger if exists trg_website_order_delivered_charge on public.orders;
 create trigger trg_website_order_delivered_charge after update of status on public.orders
   for each row when (new.channel = 'website') execute function public.website_order_delivered_charge();
 
+-- The wallet note for a website order also shows the delivery fee the hotel's customer paid (it is part of vendor_amount).
+-- App orders keep today's note word for word.
+create or replace function public.vendor_credit_note(o public.orders)
+ returns text
+ language sql
+ immutable
+as $function$
+  select case when o.channel = 'website' then
+    format('Order #%s (website): items Rs %s - commission Rs %s (%s%%) + delivery fee Rs %s = Rs %s credited to wallet',
+           coalesce(o.order_number, left(o.id::text, 6)),
+           trim_scale(round(coalesce(o.subtotal, 0), 2)),
+           trim_scale(round(coalesce(o.commission_amount, 0), 2)),
+           trim_scale(round(case when coalesce(o.subtotal, 0) > 0 then coalesce(o.commission_amount, 0) * 100 / o.subtotal else 0 end, 1)),
+           trim_scale(round(coalesce(o.delivery_fee, 0), 2)),
+           trim_scale(round(public.vendor_credit_for_order(o), 2)))
+  else
+    format('Order #%s: items Rs %s - commission Rs %s (%s%%) = Rs %s credited to wallet',
+           coalesce(o.order_number, left(o.id::text, 6)),
+           trim_scale(round(coalesce(o.subtotal, 0), 2)),
+           trim_scale(round(coalesce(o.commission_amount, 0), 2)),
+           trim_scale(round(case when coalesce(o.subtotal, 0) > 0 then coalesce(o.commission_amount, 0) * 100 / o.subtotal else 0 end, 1)),
+           trim_scale(round(public.vendor_credit_for_order(o), 2)))
+  end
+$function$;
+
+-- Sndmart-paid rewards (scratch cards, referral bonus, agent commission) are for Sndmart app orders. A website order is
+-- the hotel's own customer and Sndmart keeps only 5% (0% on the Rs 999 plan), so a 10% agent commission or a scratch card
+-- would cost Sndmart more than it earns. The triggers stay the same and skip website orders.
+do $$
+begin
+  if exists (select 1 from pg_trigger where tgname = 'scratch_card_on_order_placed_trg' and tgrelid = 'public.orders'::regclass) then
+    drop trigger scratch_card_on_order_placed_trg on public.orders;
+    create trigger scratch_card_on_order_placed_trg after insert on public.orders for each row
+      when (new.channel is distinct from 'website') execute function public.scratch_card_on_order_placed();
+  end if;
+  if exists (select 1 from pg_trigger where tgname = 'scratch_card_on_order_total_set_trg' and tgrelid = 'public.orders'::regclass) then
+    drop trigger scratch_card_on_order_total_set_trg on public.orders;
+    create trigger scratch_card_on_order_total_set_trg after update of total_amount on public.orders for each row
+      when (old.total_amount = 0 and new.total_amount > 0 and new.channel is distinct from 'website') execute function public.scratch_card_on_order_placed();
+  end if;
+  if exists (select 1 from pg_trigger where tgname = 'referral_on_order_delivered_trg' and tgrelid = 'public.orders'::regclass) then
+    drop trigger referral_on_order_delivered_trg on public.orders;
+    create trigger referral_on_order_delivered_trg after update of status on public.orders for each row
+      when (new.channel is distinct from 'website') execute function public.referral_on_order_delivered();
+  end if;
+  if exists (select 1 from pg_trigger where tgname = 'agent_commission_on_order_delivered_trg' and tgrelid = 'public.orders'::regclass) then
+    drop trigger agent_commission_on_order_delivered_trg on public.orders;
+    create trigger agent_commission_on_order_delivered_trg after update of status on public.orders for each row
+      when (new.channel is distinct from 'website') execute function public.agent_commission_on_order_delivered();
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 9. Vendor RPCs ("Meri Website" screen)
 -- ---------------------------------------------------------------------------------------------
@@ -987,9 +1040,14 @@ begin
   if p_plan not in ('commission_5', 'subscription_999') then raise exception 'Invalid plan'; end if;
   if p_commission_percent is not null and (p_commission_percent < 0 or p_commission_percent > 50) then raise exception 'Commission must be 0 to 50'; end if;
   perform set_config('sndmart.storefront_admin', 'true', true);
-  update public.vendor_storefronts set plan = p_plan,
-         website_commission_percent = case when p_plan = 'subscription_999' then 0 else coalesce(p_commission_percent, website_commission_percent) end
-   where id = p_storefront_id returning * into st;
+  -- Back on the commission plan without a special rate = the city's website commission (not the 0% of the Rs 999 plan).
+  update public.vendor_storefronts s set plan = p_plan,
+         website_commission_percent = case when p_plan = 'subscription_999' then 0
+                                           else coalesce(p_commission_percent,
+                                                         case when s.plan = 'subscription_999'
+                                                              then (public.website_settings((select v.city_id from public.vendors v where v.id = s.vendor_id))).commission_percent
+                                                              else s.website_commission_percent end) end
+   where s.id = p_storefront_id returning * into st;
   if st.id is null then raise exception 'Website not found'; end if;
   return public.storefront_json(st);
 end $$;

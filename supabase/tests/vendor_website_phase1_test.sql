@@ -149,6 +149,9 @@ select t.eq('delivery charge debited', (select amount from public.vendor_wallet_
 select t.eq('balance after delivery', public.vendor_wallet_balance(t.id('vendor')), 394.60::numeric);
 update public.orders set status = 'delivered' where id = (select id from o1);
 select t.eq('charge only once', (select count(*) from public.vendor_wallet_transactions where order_id = (select id from o1) and type = 'website_delivery_charge'), 1::bigint);
+-- Sndmart-paid rewards skip website orders, app orders still get them
+select t.eq('no scratch card / referral / agent commission on website order', (select count(*) from public.reward_log where order_id = (select id from o1)), 0::bigint);
+select t.eq('app order still gets its rewards', (select count(*) from public.reward_log r join public.orders o on o.id = r.order_id where o.channel = 'app') > 0, true);
 
 -- ---------- wallet floor (-300) and alert (-200) ----------
 insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', -634.60, 'test: bring balance to -240');
@@ -159,6 +162,7 @@ select t.eq('-240 - 50 = -290 still allowed', (select channel from public.checko
 select t.fails('-240 - 80 = -320 is refused', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":3}]')$$, t.id('sf'), t.id('addr_far'), t.id('p4')), 'order nahi le raha');
 reset role;
 update public.orders set status = 'delivered' where id = (select id from o2);  -- +108-5.40+30 = 132.60, -80
+select t.eq('wallet note shows the customer delivery fee', (select description from public.vendor_wallet_transactions where order_id = (select id from o2) and type = 'credit') like '%+ delivery fee Rs 30 = Rs 132.6 credited%', true);
 select t.eq('balance after far order', public.vendor_wallet_balance(t.id('vendor')), -187.40::numeric);
 select t.eq('no alert above -200', (select count(*) from public.notifications where user_id = t.id('vendor_user') and data->>'type' = 'website_wallet_low'), 0::bigint);
 insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', -72.60, 'test: bring balance to -260');
@@ -262,6 +266,9 @@ select t.as_user(t.id('admin'));
 select t.eq('admin sees website', jsonb_array_length(public.admin_list_storefronts()), 1);
 select t.eq('wallet reconciliation has no difference', (public.city_admin_vendor_wallet_reconciliation(t.id('city'))->0->>'difference')::numeric, 0::numeric);
 select t.eq('admin moves to Rs 999 plan: 0%', (public.admin_set_storefront_plan(t.id('sf'), 'subscription_999')->>'website_commission_percent')::numeric, 0::numeric);
+select t.eq('back to 5% plan gets the city rate again', (public.admin_set_storefront_plan(t.id('sf'), 'commission_5')->>'website_commission_percent')::numeric, 5::numeric);
+select t.eq('admin special rate kept', (public.admin_set_storefront_plan(t.id('sf'), 'commission_5', 3)->>'website_commission_percent')::numeric, 3::numeric);
+select t.eq('admin moves to Rs 999 plan again', (public.admin_set_storefront_plan(t.id('sf'), 'subscription_999')->>'website_commission_percent')::numeric, 0::numeric);
 select t.eq('admin saves city rates', (public.admin_save_website_settings(t.id('city'), '{"base_charge":60}')->>'base_charge')::numeric, 60::numeric);
 reset role;
 select t.eq('new base charge used', public.website_delivery_charge(t.id('city'), 3), 60::numeric);

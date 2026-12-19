@@ -415,7 +415,7 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
 }
 
 /** HH:MM check for the website hours fields. */
-private fun validTime(t: String): Boolean = Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(t)
+private fun validTime(t: String): Boolean = WebsiteMath.isValidTime(t)
 
 @Composable
 private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit) {
@@ -554,12 +554,13 @@ private fun LookTab(
             InfoCard("Colour") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ThemeColors.forEach { hex ->
-                        val c = Color(android.graphics.Color.parseColor(hex))
+                        val c = Color(("FF" + hex.removePrefix("#")).toLong(16))
                         Surface(onClick = { color = hex }, shape = androidx.compose.foundation.shape.CircleShape, color = c,
                             border = if (color.equals(hex, ignoreCase = true)) BorderStroke(3.dp, Color.Black) else null, modifier = Modifier.size(30.dp)) {}
                     }
                 }
-                OutlinedTextField(value = color, onValueChange = { color = it.trim().take(7) }, singleLine = true, label = { Text("Or type a colour, like #E23744") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = color, onValueChange = { color = it.trim().take(7) }, singleLine = true, label = { Text("Or type a colour, like #E23744") },
+                    isError = !WebsiteMath.isValidColor(color), modifier = Modifier.fillMaxWidth())
             }
         }
         item {
@@ -571,12 +572,14 @@ private fun LookTab(
         }
         item {
             InfoCard("Contact and social") {
-                OutlinedTextField(value = phone, onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(13) }, singleLine = true, label = { Text("Call number shown on the website") },
+                OutlinedTextField(value = phone, onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(13) }, singleLine = true, label = { Text("Call number shown on the website") }, isError = !WebsiteMath.isValidPhone(phone),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it.filter { ch -> ch.isDigit() || ch == '+' }.take(13) }, singleLine = true, label = { Text("WhatsApp number") },
+                OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it.filter { ch -> ch.isDigit() || ch == '+' }.take(13) }, singleLine = true, label = { Text("WhatsApp number") }, isError = !WebsiteMath.isValidPhone(whatsapp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = instagram, onValueChange = { instagram = it.trim() }, singleLine = true, label = { Text("Instagram link (https://instagram.com/...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = facebook, onValueChange = { facebook = it.trim() }, singleLine = true, label = { Text("Facebook link (https://facebook.com/...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = instagram, onValueChange = { instagram = it.trim() }, singleLine = true, label = { Text("Instagram link (https://instagram.com/...)") },
+                    isError = !WebsiteMath.isValidInstagram(instagram), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = facebook, onValueChange = { facebook = it.trim() }, singleLine = true, label = { Text("Facebook link (https://facebook.com/...)") },
+                    isError = !WebsiteMath.isValidFacebook(facebook), modifier = Modifier.fillMaxWidth())
                 Text("Leave a box empty to hide it. These numbers are public on your website.", fontSize = 12.sp, color = Muted)
             }
         }
@@ -591,8 +594,8 @@ private fun LookTab(
                             Text(cat.name, fontWeight = FontWeight.SemiBold, color = if (id in hidden) Muted else Color.Unspecified)
                             Text("${cat.items} item(s)", fontSize = 12.sp, color = Muted)
                         }
-                        TextButton(enabled = i > 0, onClick = { order = order.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } }) { Text("↑") }
-                        TextButton(enabled = i < order.size - 1, onClick = { order = order.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) } }) { Text("↓") }
+                        TextButton(enabled = i > 0, onClick = { order = WebsiteMath.move(order, i, i - 1) }) { Text("↑") }
+                        TextButton(enabled = i < order.size - 1, onClick = { order = WebsiteMath.move(order, i, i + 1) }) { Text("↓") }
                         Switch(checked = id !in hidden, onCheckedChange = { on -> hidden = if (on) hidden - id else hidden + id })
                     }
                 }
@@ -613,7 +616,10 @@ private fun LookTab(
         }
         message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {
-            Button(enabled = !saving, modifier = Modifier.fillMaxWidth(), onClick = {
+            val lookOk = WebsiteMath.isValidColor(color) && WebsiteMath.isValidPhone(phone) && WebsiteMath.isValidPhone(whatsapp) &&
+                WebsiteMath.isValidInstagram(instagram) && WebsiteMath.isValidFacebook(facebook)
+            if (!lookOk) Text("Fix the boxes marked in red to save.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            Button(enabled = !saving && lookOk, modifier = Modifier.fillMaxWidth(), onClick = {
                 saving = true; message = null
                 onSave(mapOf(
                     "theme_color" to color.trim(), "tagline" to tagline.trim(), "about" to about.trim(), "announcement" to announcement.trim(),
