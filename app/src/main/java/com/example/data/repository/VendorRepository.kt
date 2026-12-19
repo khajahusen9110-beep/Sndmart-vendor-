@@ -1205,6 +1205,38 @@ class VendorRepository(
         } catch (e: Exception) { Result.failure(e) }
     }
 
+    // ---------- The hotel's own website ----------
+    private suspend fun <T> websiteCall(fallback: String, parse: (String) -> T, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<T> =
+        withContext(Dispatchers.IO) {
+            try {
+                val res = call()
+                val raw = res.body()?.string() ?: res.errorBody()?.string().orEmpty()
+                if (res.isSuccessful) Result.success(parse(raw)) else Result.failure(Exception(quoteError(raw, res.code(), fallback)))
+            } catch (e: Exception) { Result.failure(e) }
+        }
+
+    suspend fun getMyWebsite(): Result<MyWebsite> =
+        websiteCall("Could not load your website", { MyWebsite.from(it) }) { api.vendorGetMyWebsite() }
+
+    suspend fun checkWebsiteSlug(slug: String): Result<SlugCheck> =
+        websiteCall("Could not check the name", { SlugCheck.from(it) }) { api.vendorCheckWebsiteSlug(mapOf("p_slug" to slug)) }
+
+    /** Keys: slug, status, plan, tagline, theme_color, website_discount_percent, customer_delivery_fee_mode, customer_delivery_fee, free_delivery_above. */
+    suspend fun saveWebsite(changes: Map<String, Any?>): Result<MyWebsite> =
+        websiteCall("Could not save your website", { MyWebsite.from(it) }) { api.vendorSaveWebsite(mapOf("p" to changes)) }
+
+    suspend fun getWebsitePrices(): Result<WebsitePrices> =
+        websiteCall("Could not load website rates", { WebsitePrices.from(it) }) { api.vendorListWebsitePrices() }
+
+    suspend fun setWebsitePrices(changes: List<WebsitePriceChange>): Result<Unit> =
+        websiteCall("Could not save website rates", { Unit }) { api.vendorSetWebsitePrices(mapOf("p_items" to changes.map { it.toMap() })) }
+
+    suspend fun getWebsiteCustomers(): Result<List<WebsiteCustomer>> =
+        websiteCall("Could not load website customers", { WebsiteCustomer.listFrom(it) }) { api.vendorGetWebsiteCustomers(mapOf("p_limit" to 200)) }
+
+    suspend fun getWebsiteDeliveryCharges(): Result<List<WebsiteDeliveryCharge>> =
+        websiteCall("Could not load delivery charges", { WebsiteDeliveryCharge.listFrom(it) }) { api.vendorWebsiteDeliveryCharges(mapOf("p_limit" to 50)) }
+
     /** A short-lived link to the customer's photo for a made-to-order line, or null. */
     suspend fun getCustomPhotoUrl(path: String): String? = withContext(Dispatchers.IO) {
         try {

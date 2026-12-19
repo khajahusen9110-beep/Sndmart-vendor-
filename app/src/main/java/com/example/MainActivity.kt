@@ -471,6 +471,14 @@ private fun MainVendorAppContent(
     val openQuotesCount by viewModel.openQuotesRequest.collectAsState()
     LaunchedEffect(openQuotesCount) { if (openQuotesCount > 0) showingQuotesScreen = true }
     val quotesError by viewModel.quotesError.collectAsState()
+    // The hotel's own website ("My Website")
+    var showingWebsiteScreen by remember { mutableStateOf(initialTargetTab.equals("website", ignoreCase = true)) }
+    val myWebsite by viewModel.myWebsite.collectAsState()
+    val websiteError by viewModel.websiteError.collectAsState()
+    val websiteLoading by viewModel.websiteLoading.collectAsState()
+    val websitePrices by viewModel.websitePrices.collectAsState()
+    val websiteCustomers by viewModel.websiteCustomers.collectAsState()
+    val websiteCharges by viewModel.websiteCharges.collectAsState()
     var showingRegisterScreen by remember { mutableStateOf(false) }
     var showingForgotScreen by remember { mutableStateOf(false) }
 
@@ -574,6 +582,7 @@ private fun MainVendorAppContent(
                 com.example.remote.RemoteActions.handler = { name ->
                     when (name) {
                         "quotes" -> showingQuotesScreen = true
+                        "website" -> showingWebsiteScreen = true
                         "orders" -> currentTab = VendorNavTab.ORDERS
                         "earnings" -> currentTab = VendorNavTab.EARNINGS
                         "menu" -> currentTab = VendorNavTab.MENU
@@ -586,7 +595,25 @@ private fun MainVendorAppContent(
                 if ((vendor.vendorType ?: "hotel") != "hotel") { while (true) { viewModel.refreshQuotes(); kotlinx.coroutines.delay(60_000) } }
             }
 
-            if (showingQuotesScreen) {
+            // hotels: load the website card's state once
+            LaunchedEffect(vendor.id) { if ((vendor.vendorType ?: "hotel") == "hotel") viewModel.refreshWebsite() }
+
+            if (showingWebsiteScreen) {
+                com.example.ui.website.MyWebsiteScreen(
+                    website = myWebsite, loading = websiteLoading, error = websiteError,
+                    prices = websitePrices, customers = websiteCustomers, charges = websiteCharges,
+                    logoUrl = vendor.logoUrl, bannerUrl = vendor.bannerUrl,
+                    onRefresh = { viewModel.refreshWebsite() },
+                    onCheckSlug = { s -> viewModel.checkWebsiteSlug(s) },
+                    onSave = { changes, done -> viewModel.saveWebsite(changes, done) },
+                    onLoadPrices = { viewModel.loadWebsitePrices() },
+                    onSavePrices = { changes, done -> viewModel.saveWebsitePrices(changes, done) },
+                    onLoadCustomers = { viewModel.loadWebsiteCustomers() },
+                    onLoadCharges = { viewModel.loadWebsiteCharges() },
+                    onOpenProfile = { showingWebsiteScreen = false; showingProfileScreen = true },
+                    onBack = { showingWebsiteScreen = false }
+                )
+            } else if (showingQuotesScreen) {
                 com.example.ui.menu.QuotesScreen(
                     quotes = quotesList, error = quotesError, onRefresh = { viewModel.refreshQuotes() },
                     onSend = { id, price, note, done -> viewModel.sendQuote(id, price, note, done) },
@@ -714,7 +741,10 @@ private fun MainVendorAppContent(
                                         onDismissAutostartTip = onDismissAutostartTip,
                                         onOpenAppInfo = onOpenAppInfo,
                                         quotesWaiting = quotesList.count { it.status == "requested" },
-                                        onOpenQuotes = if ((vendor.vendorType ?: "hotel") != "hotel") ({ showingQuotesScreen = true }) else null
+                                        onOpenQuotes = if ((vendor.vendorType ?: "hotel") != "hotel") ({ showingQuotesScreen = true }) else null,
+                                        websiteLive = myWebsite?.storefront?.isLive == true,
+                                        websiteUrl = myWebsite?.storefront?.url,
+                                        onOpenWebsite = if ((vendor.vendorType ?: "hotel") == "hotel" && myWebsite?.eligible != false) ({ showingWebsiteScreen = true }) else null
                                     )
                                 }
 

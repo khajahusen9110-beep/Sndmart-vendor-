@@ -249,9 +249,12 @@ data class Order(
     val scheduled_for: String? = null,
     val scheduled_until: String? = null,
     // when the shop may start preparing a scheduled order (before this the server refuses "Preparing")
-    val prepare_from: String? = null
+    val prepare_from: String? = null,
+    // where the order came from: "app" or "website" (the hotel's own website)
+    val channel: String? = null
 ) {
     val isScheduled: Boolean get() = !scheduled_for.isNullOrBlank()
+    val isWebsiteOrder: Boolean get() = channel == "website"
     val scheduledForMillis: Long? get() = parseIsoMillis(scheduled_for)
     val prepareFromMillis: Long? get() = parseIsoMillis(prepare_from)
     val orderNumber: String? get() = order_number

@@ -359,6 +359,11 @@ fun OrdersScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = Slate900
                                     )
+                                    if (order.isWebsiteOrder) {
+                                        Surface(color = Color(0xFFDBEAFE), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF2563EB))) {
+                                            Text("🌐 Website", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        }
+                                    }
                                     scheduledWindowLabel(order.scheduled_for, order.scheduled_until)?.let { w ->
                                         Surface(color = PolishAmberLight, shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, PolishAmber)) {
                                             Text("⏰ $w", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PolishAmberDark)

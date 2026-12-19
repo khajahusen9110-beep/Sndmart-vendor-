@@ -783,6 +783,58 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { val r = repository.declineQuote(id, reason); if (r.isSuccess) refreshQuotes(); onDone(r.exceptionOrNull()?.message) }
     }
 
+    // The hotel's own website ("My Website" screen)
+    private val _myWebsite = MutableStateFlow<MyWebsite?>(null)
+    val myWebsite: StateFlow<MyWebsite?> = _myWebsite.asStateFlow()
+    private val _websiteError = MutableStateFlow<String?>(null)
+    val websiteError: StateFlow<String?> = _websiteError.asStateFlow()
+    private val _websiteLoading = MutableStateFlow(false)
+    val websiteLoading: StateFlow<Boolean> = _websiteLoading.asStateFlow()
+    private val _websitePrices = MutableStateFlow<WebsitePrices?>(null)
+    val websitePrices: StateFlow<WebsitePrices?> = _websitePrices.asStateFlow()
+    private val _websiteCustomers = MutableStateFlow<List<WebsiteCustomer>>(emptyList())
+    val websiteCustomers: StateFlow<List<WebsiteCustomer>> = _websiteCustomers.asStateFlow()
+    private val _websiteCharges = MutableStateFlow<List<WebsiteDeliveryCharge>>(emptyList())
+    val websiteCharges: StateFlow<List<WebsiteDeliveryCharge>> = _websiteCharges.asStateFlow()
+
+    fun refreshWebsite() {
+        viewModelScope.launch {
+            _websiteLoading.value = true
+            repository.getMyWebsite().onSuccess { _myWebsite.value = it; _websiteError.value = null }.onFailure { _websiteError.value = it.message }
+            _websiteLoading.value = false
+        }
+    }
+
+    suspend fun checkWebsiteSlug(slug: String): SlugCheck? = repository.checkWebsiteSlug(slug).getOrNull()
+
+    fun saveWebsite(changes: Map<String, Any?>, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.saveWebsite(changes)
+            r.onSuccess { _myWebsite.value = it; _websiteError.value = null }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+
+    fun loadWebsitePrices() {
+        viewModelScope.launch { repository.getWebsitePrices().onSuccess { _websitePrices.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    fun saveWebsitePrices(changes: List<WebsitePriceChange>, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.setWebsitePrices(changes)
+            if (r.isSuccess) loadWebsitePrices()
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+
+    fun loadWebsiteCustomers() {
+        viewModelScope.launch { repository.getWebsiteCustomers().onSuccess { _websiteCustomers.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    fun loadWebsiteCharges() {
+        viewModelScope.launch { repository.getWebsiteDeliveryCharges().onSuccess { _websiteCharges.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
     /** Refreshes the remote control data (banners, flags) for this vendor's city. */
     suspend fun refreshRemoteConfig(context: android.content.Context, cityId: String?) {
         com.example.remote.RemoteConfigStore.refresh(context, minGapMs = 30 * 60_000L) { repository.getRemoteConfigRaw(cityId, com.example.BuildConfig.VERSION_CODE) }

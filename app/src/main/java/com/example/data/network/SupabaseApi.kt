@@ -193,7 +193,7 @@ interface SupabaseApi {
     suspend fun getOrders(
         @Query("vendor_id") vendorIdFilter: String,
         @Query("status") statusFilter: String = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,scheduled_for,scheduled_until,prepare_from,customer_id,address_id,order_items(id,product_name,quantity,unit_price,total_price,custom_note,custom_photo_path,item_status,reject_reason),address:customer_addresses!orders_address_id_fkey(address_line,landmark,recipient_name,phone)",
+        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,scheduled_for,scheduled_until,prepare_from,customer_id,address_id,channel,order_items(id,product_name,quantity,unit_price,total_price,custom_note,custom_photo_path,item_status,reject_reason),address:customer_addresses!orders_address_id_fkey(address_line,landmark,recipient_name,phone)",
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
         @Query("offset") offset: Int? = 0
@@ -247,6 +247,28 @@ interface SupabaseApi {
 
     @POST("rest/v1/rpc/vendor_quote_decline")
     suspend fun vendorQuoteDecline(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    // The hotel's own website (slug.sndmart.in): "My Website" screen
+    @POST("rest/v1/rpc/vendor_get_my_website")
+    suspend fun vendorGetMyWebsite(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_check_website_slug")
+    suspend fun vendorCheckWebsiteSlug(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_save_website")
+    suspend fun vendorSaveWebsite(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_list_website_prices")
+    suspend fun vendorListWebsitePrices(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_set_website_prices")
+    suspend fun vendorSetWebsitePrices(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_get_website_customers")
+    suspend fun vendorGetWebsiteCustomers(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_website_delivery_charges")
+    suspend fun vendorWebsiteDeliveryCharges(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 
     // 7. Wallet Transactions
     @POST("rest/v1/rpc/get_my_vendor_wallet")
