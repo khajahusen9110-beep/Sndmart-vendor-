@@ -479,6 +479,8 @@ private fun MainVendorAppContent(
     val websitePrices by viewModel.websitePrices.collectAsState()
     val websiteCustomers by viewModel.websiteCustomers.collectAsState()
     val websiteCharges by viewModel.websiteCharges.collectAsState()
+    val websiteDashboard by viewModel.websiteDashboard.collectAsState()
+    val websiteCategories by viewModel.websiteCategories.collectAsState()
     var showingRegisterScreen by remember { mutableStateOf(false) }
     var showingForgotScreen by remember { mutableStateOf(false) }
 
@@ -601,9 +603,12 @@ private fun MainVendorAppContent(
             if (showingWebsiteScreen) {
                 com.example.ui.website.MyWebsiteScreen(
                     website = myWebsite, loading = websiteLoading, error = websiteError,
+                    dashboard = websiteDashboard, categories = websiteCategories,
                     prices = websitePrices, customers = websiteCustomers, charges = websiteCharges,
                     logoUrl = vendor.logoUrl, bannerUrl = vendor.bannerUrl,
                     onRefresh = { viewModel.refreshWebsite() },
+                    onLoadDashboard = { d -> viewModel.loadWebsiteDashboard(d) },
+                    onLoadCategories = { viewModel.loadWebsiteCategories() },
                     onCheckSlug = { s -> viewModel.checkWebsiteSlug(s) },
                     onSave = { changes, done -> viewModel.saveWebsite(changes, done) },
                     onLoadPrices = { viewModel.loadWebsitePrices() },

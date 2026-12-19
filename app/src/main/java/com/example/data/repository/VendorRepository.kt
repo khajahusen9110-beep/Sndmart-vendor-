@@ -1234,6 +1234,12 @@ class VendorRepository(
     suspend fun getWebsiteCustomers(): Result<List<WebsiteCustomer>> =
         websiteCall("Could not load website customers", { WebsiteCustomer.listFrom(it) }) { api.vendorGetWebsiteCustomers(mapOf("p_limit" to 200)) }
 
+    suspend fun getWebsiteDashboard(days: Int): Result<WebsiteDashboard> =
+        websiteCall("Could not load the dashboard", { WebsiteDashboard.from(it) }) { api.vendorWebsiteDashboard(mapOf("p_days" to days)) }
+
+    suspend fun getWebsiteCategories(): Result<List<WebsiteCategory>> =
+        websiteCall("Could not load menu categories", { WebsiteCategory.listFrom(it) }) { api.vendorListWebsiteCategories() }
+
     suspend fun getWebsiteDeliveryCharges(): Result<List<WebsiteDeliveryCharge>> =
         websiteCall("Could not load delivery charges", { WebsiteDeliveryCharge.listFrom(it) }) { api.vendorWebsiteDeliveryCharges(mapOf("p_limit" to 50)) }
 

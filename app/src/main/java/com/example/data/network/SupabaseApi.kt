@@ -267,6 +267,12 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/vendor_get_website_customers")
     suspend fun vendorGetWebsiteCustomers(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 
+    @POST("rest/v1/rpc/vendor_website_dashboard")
+    suspend fun vendorWebsiteDashboard(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_list_website_categories")
+    suspend fun vendorListWebsiteCategories(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
     @POST("rest/v1/rpc/vendor_website_delivery_charges")
     suspend fun vendorWebsiteDeliveryCharges(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 

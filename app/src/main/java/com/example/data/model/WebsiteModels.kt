@@ -10,6 +10,7 @@ private fun JSONObject.numOrNull(key: String): Double? = if (!has(key) || isNull
 private fun JSONObject.num(key: String, default: Double = 0.0): Double = numOrNull(key) ?: default
 private fun JSONObject.strOrNull(key: String): String? = if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+private fun JSONArray.strings(): List<String> = (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotBlank() } }
 
 data class WebsiteRules(
     val baseKm: Double,
@@ -51,7 +52,25 @@ data class Storefront(
     val deliveryFeeMode: String,  // free | fixed | free_above
     val deliveryFee: Double,
     val freeDeliveryAbove: Double?,
-    val suspendedReason: String?
+    val suspendedReason: String?,
+    // customisation
+    val about: String? = null,
+    val announcement: String? = null,
+    val seoTitle: String? = null,
+    val seoDescription: String? = null,
+    val contactPhone: String? = null,
+    val whatsappPhone: String? = null,
+    val instagramUrl: String? = null,
+    val facebookUrl: String? = null,
+    val categoryOrder: List<String> = emptyList(),
+    val hiddenCategoryIds: List<String> = emptyList(),
+    // settings
+    val minOrderAmount: Double = 0.0,
+    val deliveryRadiusKm: Double? = null,
+    val acceptCash: Boolean = true,
+    val acceptUpi: Boolean = true,
+    val openTime: String? = null,   // "HH:MM" India time; null = follow the hotel's open switch
+    val closeTime: String? = null
 ) {
     val isLive: Boolean get() = status == "live"
     val isSuspended: Boolean get() = status == "suspended"
@@ -72,7 +91,23 @@ data class Storefront(
                 deliveryFeeMode = o.optString("customer_delivery_fee_mode", "fixed"),
                 deliveryFee = o.num("customer_delivery_fee"),
                 freeDeliveryAbove = o.numOrNull("free_delivery_above"),
-                suspendedReason = o.strOrNull("suspended_reason")
+                suspendedReason = o.strOrNull("suspended_reason"),
+                about = o.strOrNull("about"),
+                announcement = o.strOrNull("announcement"),
+                seoTitle = o.strOrNull("seo_title"),
+                seoDescription = o.strOrNull("seo_description"),
+                contactPhone = o.strOrNull("contact_phone"),
+                whatsappPhone = o.strOrNull("whatsapp_phone"),
+                instagramUrl = o.strOrNull("instagram_url"),
+                facebookUrl = o.strOrNull("facebook_url"),
+                categoryOrder = o.optJSONArray("category_order")?.strings() ?: emptyList(),
+                hiddenCategoryIds = o.optJSONArray("hidden_category_ids")?.strings() ?: emptyList(),
+                minOrderAmount = o.num("min_order_amount"),
+                deliveryRadiusKm = o.numOrNull("delivery_radius_km"),
+                acceptCash = o.optBoolean("accept_cash", true),
+                acceptUpi = o.optBoolean("accept_upi", true),
+                openTime = o.strOrNull("website_open_time")?.take(5),
+                closeTime = o.strOrNull("website_close_time")?.take(5)
             )
         }
     }
@@ -207,6 +242,66 @@ data class WebsiteDeliveryCharge(val id: String, val orderNumber: String?, val a
     companion object {
         fun listFrom(raw: String): List<WebsiteDeliveryCharge> = JSONArray(raw).objects().map {
             WebsiteDeliveryCharge(it.optString("id"), it.strOrNull("order_number"), it.num("amount"), it.numOrNull("distance_km"), it.strOrNull("created_at"))
+        }
+    }
+}
+
+data class WebsiteTopItem(val name: String, val qty: Double, val sales: Double)
+data class WebsiteDay(val date: String, val orders: Int, val sales: Double)
+
+/** The "Dashboard" tab (vendor_website_dashboard). */
+data class WebsiteDashboard(
+    val days: Int,
+    val orders: Int,
+    val sales: Double,
+    val deliveryFeesCollected: Double,
+    val commission: Double,
+    val deliveryCharges: Double,
+    val netEarning: Double,
+    val avgOrder: Double,
+    val cancelled: Int,
+    val openOrders: Int,
+    val customers: Int,
+    val newCustomers: Int,
+    val repeatCustomers: Int,
+    val topItems: List<WebsiteTopItem>,
+    val daily: List<WebsiteDay>,
+    val walletBalance: Double,
+    val acceptingOrders: Boolean,
+    val closedReason: String?
+) {
+    companion object {
+        fun from(raw: String): WebsiteDashboard {
+            val o = JSONObject(raw)
+            return WebsiteDashboard(
+                days = o.optInt("days", 30),
+                orders = o.optInt("orders"),
+                sales = o.num("sales"),
+                deliveryFeesCollected = o.num("delivery_fees_collected"),
+                commission = o.num("commission"),
+                deliveryCharges = o.num("delivery_charges"),
+                netEarning = o.num("net_earning"),
+                avgOrder = o.num("avg_order"),
+                cancelled = o.optInt("cancelled"),
+                openOrders = o.optInt("open_orders"),
+                customers = o.optInt("customers"),
+                newCustomers = o.optInt("new_customers"),
+                repeatCustomers = o.optInt("repeat_customers"),
+                topItems = (o.optJSONArray("top_items") ?: JSONArray()).objects().map { WebsiteTopItem(it.optString("name"), it.num("qty"), it.num("sales")) },
+                daily = (o.optJSONArray("daily") ?: JSONArray()).objects().map { WebsiteDay(it.optString("date").take(10), it.optInt("orders"), it.num("sales")) },
+                walletBalance = o.num("wallet_balance"),
+                acceptingOrders = o.optBoolean("accepting_orders", false),
+                closedReason = o.strOrNull("closed_reason")
+            )
+        }
+    }
+}
+
+/** A menu category as the website shows it (vendor_list_website_categories), in website order. */
+data class WebsiteCategory(val id: String, val name: String, val items: Int, val hidden: Boolean) {
+    companion object {
+        fun listFrom(raw: String): List<WebsiteCategory> = JSONArray(raw).objects().map {
+            WebsiteCategory(it.optString("id"), it.optString("name"), it.optInt("items"), it.optBoolean("hidden", false))
         }
     }
 }

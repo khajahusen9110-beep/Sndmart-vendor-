@@ -797,6 +797,19 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     private val _websiteCharges = MutableStateFlow<List<WebsiteDeliveryCharge>>(emptyList())
     val websiteCharges: StateFlow<List<WebsiteDeliveryCharge>> = _websiteCharges.asStateFlow()
 
+    private val _websiteDashboard = MutableStateFlow<WebsiteDashboard?>(null)
+    val websiteDashboard: StateFlow<WebsiteDashboard?> = _websiteDashboard.asStateFlow()
+    private val _websiteCategories = MutableStateFlow<List<WebsiteCategory>>(emptyList())
+    val websiteCategories: StateFlow<List<WebsiteCategory>> = _websiteCategories.asStateFlow()
+
+    fun loadWebsiteDashboard(days: Int) {
+        viewModelScope.launch { repository.getWebsiteDashboard(days).onSuccess { _websiteDashboard.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    fun loadWebsiteCategories() {
+        viewModelScope.launch { repository.getWebsiteCategories().onSuccess { _websiteCategories.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
     fun refreshWebsite() {
         viewModelScope.launch {
             _websiteLoading.value = true

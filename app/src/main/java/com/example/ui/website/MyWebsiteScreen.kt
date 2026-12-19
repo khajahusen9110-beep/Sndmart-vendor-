@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,12 +47,16 @@ fun MyWebsiteScreen(
     website: MyWebsite?,
     loading: Boolean,
     error: String?,
+    dashboard: WebsiteDashboard?,
+    categories: List<WebsiteCategory>,
     prices: WebsitePrices?,
     customers: List<WebsiteCustomer>,
     charges: List<WebsiteDeliveryCharge>,
     logoUrl: String?,
     bannerUrl: String?,
     onRefresh: () -> Unit,
+    onLoadDashboard: (Int) -> Unit,
+    onLoadCategories: () -> Unit,
     onCheckSlug: suspend (String) -> SlugCheck?,
     onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
     onLoadPrices: () -> Unit,
@@ -79,8 +84,8 @@ fun MyWebsiteScreen(
                 website.storefront == null || website.storefront.status == "draft" ->
                     WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile)
                 else -> website.storefront?.let { store ->
-                    WebsiteHome(website, store, error, prices, customers, charges, onCheckSlug, onSave,
-                        onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges)
+                    WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
+                        onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile)
                 }
             }
         }
@@ -252,50 +257,181 @@ private fun WebsiteHome(
     website: MyWebsite,
     store: Storefront,
     error: String?,
+    dashboard: WebsiteDashboard?,
+    categories: List<WebsiteCategory>,
     prices: WebsitePrices?,
     customers: List<WebsiteCustomer>,
     charges: List<WebsiteDeliveryCharge>,
-    onCheckSlug: suspend (String) -> SlugCheck?,
+    logoUrl: String?,
+    bannerUrl: String?,
     onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
+    onLoadDashboard: (Int) -> Unit,
+    onLoadCategories: () -> Unit,
     onLoadPrices: () -> Unit,
     onSavePrices: (List<WebsitePriceChange>, (String?) -> Unit) -> Unit,
     onLoadCustomers: () -> Unit,
-    onLoadCharges: () -> Unit
+    onLoadCharges: () -> Unit,
+    onOpenProfile: () -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = listOf("Dashboard", "Settings", "Look", "Rates", "Customers", "Wallet")
     LaunchedEffect(tab) {
-        when (tab) { 1 -> onLoadPrices(); 2 -> onLoadCustomers(); 3 -> onLoadCharges() }
+        when (tab) { 2 -> onLoadCategories(); 3 -> onLoadPrices(); 4 -> onLoadCustomers(); 5 -> onLoadCharges() }
     }
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab) {
-            listOf("Website", "Rates", "Customers", "Wallet").forEachIndexed { i, t ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, fontWeight = FontWeight.Bold, fontSize = 13.sp) })
-            }
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+            tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, fontWeight = FontWeight.Bold, fontSize = 13.sp) }) }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         when (tab) {
-            0 -> OverviewTab(website, store, onCheckSlug, onSave)
-            1 -> RatesTab(prices, store, onSavePrices)
-            2 -> CustomersTab(customers)
+            0 -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
+            1 -> SettingsTab(website, store, onSave)
+            2 -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
+            3 -> RatesTab(prices, store, onSavePrices)
+            4 -> CustomersTab(customers)
             else -> WalletTab(website, charges)
         }
     }
 }
 
+/** On/off switch, link, share and QR poster: shown at the top of the dashboard. */
 @Composable
-private fun OverviewTab(website: MyWebsite, store: Storefront, onCheckSlug: suspend (String) -> SlugCheck?, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit) {
+private fun WebsiteStatusCard(website: MyWebsite, store: Storefront, saving: Boolean, onToggle: (Boolean) -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val uri = LocalUriHandler.current
+    Surface(shape = RoundedCornerShape(16.dp), color = when { store.isSuspended -> Rose; store.isLive && website.acceptingOrders -> Color(0xFFDCFCE7); else -> Amber },
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(when { store.isSuspended -> "Stopped by Sndmart"; store.isLive -> "Website is on"; else -> "Website is paused" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    Text(store.url, color = Blue, fontSize = 13.sp, modifier = Modifier.clickable { uri.openUri(store.url) })
+                }
+                if (!store.isSuspended) Switch(checked = store.isLive, enabled = !saving, onCheckedChange = onToggle)
+            }
+            if (store.isSuspended) Text("Reason: ${store.suspendedReason ?: "not given"}. Please contact Sndmart support.", fontSize = 13.sp)
+            else if (store.isLive && !website.acceptingOrders) Text(website.closedReason ?: "Not taking orders right now.", fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(store.url)); onMessage("Link copied") }) { Text("Copy link") }
+                OutlinedButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Order directly from our website: ${store.url}") }
+                    context.startActivity(Intent.createChooser(send, "Share website"))
+                }) { Text("Share") }
+                OutlinedButton(onClick = { uri.openUri("${store.url}/poster") }) { Text("QR poster") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatBox(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(12.dp), color = Color.White, border = BorderStroke(1.dp, Line), modifier = modifier) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label, fontSize = 12.sp, color = Muted)
+            Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: WebsiteDashboard?, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit, onLoadDashboard: (Int) -> Unit) {
+    var days by rememberSaveable { mutableIntStateOf(7) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(days) { onLoadDashboard(days) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            WebsiteStatusCard(website, store, saving, onToggle = { on ->
+                saving = true; message = null
+                onSave(mapOf("status" to if (on) "live" else "paused")) { err -> saving = false; message = err }
+            }, onMessage = { message = it })
+        }
+        message?.let { item { Text(it, color = if (it == "Link copied") Green else MaterialTheme.colorScheme.error) } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1 to "Today", 7 to "7 days", 30 to "30 days").forEach { (d, label) ->
+                    FilterChip(selected = days == d, onClick = { days = d }, label = { Text(label) })
+                }
+            }
+        }
+        val d = dashboard
+        if (d == null || d.days != days) item { Box(Modifier.fillMaxWidth().padding(24.dp)) { CircularProgressIndicator(Modifier.align(Alignment.Center)) } }
+        else {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatBox("Delivered orders", "${d.orders}", Modifier.weight(1f))
+                        StatBox("Sales", rs(d.sales), Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatBox("Your earning", rs(d.netEarning), Modifier.weight(1f))
+                        StatBox("Average order", rs(d.avgOrder), Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatBox("Customers", "${d.customers} (${d.newCustomers} new)", Modifier.weight(1f))
+                        StatBox("Wallet", rs(d.walletBalance), Modifier.weight(1f))
+                    }
+                }
+            }
+            item {
+                InfoCard("Money") {
+                    Text("Sales ${rs(d.sales)} + delivery fees from customers ${rs(d.deliveryFeesCollected)}", fontSize = 13.sp)
+                    Text("− commission ${rs(d.commission)} − Sndmart delivery charges ${rs(d.deliveryCharges)}", fontSize = 13.sp)
+                    Text("= ${rs(d.netEarning)} to your wallet", fontWeight = FontWeight.Bold)
+                    if (d.openOrders > 0) Text("${d.openOrders} website order(s) in progress (Orders tab, \"Website\" label).", fontSize = 13.sp, color = Muted)
+                    if (d.cancelled > 0) Text("${d.cancelled} cancelled or rejected.", fontSize = 13.sp, color = Muted)
+                    if (d.repeatCustomers > 0) Text("${d.repeatCustomers} customer(s) ordered more than once.", fontSize = 13.sp, color = Muted)
+                }
+            }
+            if (d.daily.size > 1) item {
+                InfoCard("Orders per day") {
+                    val max = (d.daily.maxOfOrNull { it.orders } ?: 0).coerceAtLeast(1)
+                    Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                        d.daily.forEach { day ->
+                            Box(Modifier.weight(1f).fillMaxHeight(fraction = (day.orders.toFloat() / max).coerceAtLeast(0.02f))
+                                .background(if (day.orders > 0) Blue else Line, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(d.daily.first().date.drop(5), fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f))
+                        Text(d.daily.last().date.drop(5), fontSize = 11.sp, color = Muted)
+                    }
+                }
+            }
+            item {
+                InfoCard("Top items") {
+                    if (d.topItems.isEmpty()) Text("No delivered website orders in this period yet.", color = Muted, fontSize = 13.sp)
+                    d.topItems.forEachIndexed { i, t ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text("${i + 1}. ${t.name}", modifier = Modifier.weight(1f))
+                            Text("${t.qty.toInt()} sold • ${rs(t.sales)}", color = Muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** HH:MM check for the website hours fields. */
+private fun validTime(t: String): Boolean = Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(t)
+
+@Composable
+private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit) {
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var ownHours by remember(store) { mutableStateOf(store.openTime != null) }
+    var openTime by remember(store) { mutableStateOf(store.openTime ?: "11:00") }
+    var closeTime by remember(store) { mutableStateOf(store.closeTime ?: "23:00") }
+    var minOrder by remember(store) { mutableStateOf(store.minOrderAmount.toInt().toString()) }
+    var radius by remember(store) { mutableStateOf(store.deliveryRadiusKm?.toInt()?.toString() ?: "") }
+    var cash by remember(store) { mutableStateOf(store.acceptCash) }
+    var upi by remember(store) { mutableStateOf(store.acceptUpi) }
     var discount by remember(store) { mutableStateOf(store.websiteDiscountPercent.toInt().toString()) }
     var feeMode by remember(store) { mutableStateOf(store.deliveryFeeMode) }
     var fee by remember(store) { mutableStateOf(store.deliveryFee.toInt().toString()) }
     var freeAbove by remember(store) { mutableStateOf(store.freeDeliveryAbove?.toInt()?.toString() ?: "300") }
-    var tagline by remember(store) { mutableStateOf(store.tagline ?: "") }
-    var color by remember(store) { mutableStateOf(store.themeColor ?: "") }
-    val stats = website.stats
 
     fun save(changes: Map<String, Any?>) {
         saving = true; message = null
@@ -304,34 +440,47 @@ private fun OverviewTab(website: MyWebsite, store: Storefront, onCheckSlug: susp
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = when { store.isSuspended -> Rose; store.isLive && website.acceptingOrders -> Color(0xFFDCFCE7); else -> Amber },
-                modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(when { store.isSuspended -> "Stopped by Sndmart"; store.isLive -> "Website is on"; else -> "Website is paused" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                            Text(store.url, color = Blue, fontSize = 13.sp, modifier = Modifier.clickable { uri.openUri(store.url) })
-                        }
-                        if (!store.isSuspended) Switch(checked = store.isLive, enabled = !saving, onCheckedChange = { on -> save(mapOf("status" to if (on) "live" else "paused")) })
-                    }
-                    if (store.isSuspended) Text("Reason: ${store.suspendedReason ?: "not given"}. Please contact Sndmart support.", fontSize = 13.sp)
-                    else if (store.isLive && !website.acceptingOrders) Text(website.closedReason ?: "Not taking orders right now.", fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(store.url)); message = "Link copied" }) { Text("Copy link") }
-                        OutlinedButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Order directly from our website: ${store.url}") }
-                            context.startActivity(Intent.createChooser(send, "Share website"))
-                        }) { Text("Share") }
-                        OutlinedButton(onClick = { uri.openUri("${store.url}/poster") }) { Text("QR poster") }
-                    }
+            InfoCard("Order hours") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Own hours for the website", modifier = Modifier.weight(1f))
+                    Switch(checked = ownHours, onCheckedChange = { ownHours = it })
+                }
+                Text(if (ownHours) "The website takes orders only between these times (it can run past midnight, like 18:00 to 02:00)."
+                     else "The website takes orders whenever your hotel is open in the app.", fontSize = 13.sp, color = Muted)
+                if (ownHours) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = openTime, onValueChange = { openTime = it.take(5) }, singleLine = true, label = { Text("Opens (HH:MM)") },
+                        isError = !validTime(openTime), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = closeTime, onValueChange = { closeTime = it.take(5) }, singleLine = true, label = { Text("Closes (HH:MM)") },
+                        isError = !validTime(closeTime), modifier = Modifier.weight(1f))
                 }
             }
         }
         item {
-            InfoCard("Last 30 days") {
-                Text("${stats.orders30d} delivered website orders, ${rs(stats.sales30d)} sales, ${stats.customers30d} customers")
-                Text("Commission ${rs(stats.commission30d)} • Delivery charges ${rs(stats.deliveryCharges30d)}", color = Muted, fontSize = 13.sp)
-                if (stats.openOrders > 0) Text("${stats.openOrders} website order(s) in progress. They show in your Orders tab with a \"Website\" label.", fontSize = 13.sp)
+            InfoCard("Orders") {
+                OutlinedTextField(value = minOrder, onValueChange = { minOrder = it.filter(Char::isDigit).take(4) }, singleLine = true,
+                    label = { Text("Minimum order (₹0 = none)") }, prefix = { Text("₹") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit).take(2) }, singleLine = true,
+                    label = { Text("Deliver up to (km, empty = Sndmart's city limit)") }, suffix = { Text("km") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                radius.toDoubleOrNull()?.let { km ->
+                    Text("Sndmart's delivery charge at $km km: ${rs(WebsiteMath.deliveryCharge(km, website.rules.baseKm, website.rules.baseCharge, website.rules.perKmAfter))}", fontSize = 12.sp, color = Muted)
+                }
+            }
+        }
+        item {
+            InfoCard("Payment") {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("UPI", modifier = Modifier.weight(1f)); Switch(checked = upi, onCheckedChange = { upi = it }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cash on delivery", modifier = Modifier.weight(1f)); Switch(checked = cash, onCheckedChange = { cash = it }) }
+                if (!cash && !upi) Text("Keep at least one on.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
+        }
+        item {
+            InfoCard("Delivery fee and website rates") {
+                DeliveryFeeEditor(feeMode, fee, freeAbove, { feeMode = it }, { fee = it }, { freeAbove = it })
+                OutlinedTextField(value = discount, onValueChange = { discount = it.filter(Char::isDigit).take(2) }, singleLine = true,
+                    label = { Text("% less than app rate (items without their own rate)") }, suffix = { Text("%") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
         item {
@@ -346,31 +495,133 @@ private fun OverviewTab(website: MyWebsite, store: Storefront, onCheckSlug: susp
                     TextButton(enabled = !saving, onClick = { save(mapOf("plan" to "commission_5")) }) { Text("Switch to 5% plan") }
             }
         }
+        message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {
-            InfoCard("Website rates and delivery fee") {
-                OutlinedTextField(value = discount, onValueChange = { discount = it.filter(Char::isDigit).take(2) }, singleLine = true,
-                    label = { Text("% less than app rate (items without their own website rate)") }, suffix = { Text("%") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                DeliveryFeeEditor(feeMode, fee, freeAbove, { feeMode = it }, { fee = it }, { freeAbove = it })
-            }
-        }
-        item {
-            InfoCard("Look") {
-                OutlinedTextField(value = tagline, onValueChange = { tagline = it.take(120) }, label = { Text("One line about your hotel") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = color, onValueChange = { color = it.trim().take(7) }, singleLine = true, label = { Text("Main colour, like #E23744 (optional)") }, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        message?.let { item { Text(it, color = if (it == "Saved" || it == "Link copied") Green else MaterialTheme.colorScheme.error) } }
-        item {
-            Button(enabled = !saving, modifier = Modifier.fillMaxWidth(), onClick = {
+            Button(enabled = !saving && (cash || upi) && (!ownHours || (validTime(openTime) && validTime(closeTime))), modifier = Modifier.fillMaxWidth(), onClick = {
                 save(mapOf(
+                    "website_open_time" to (if (ownHours) openTime else ""), "website_close_time" to (if (ownHours) closeTime else ""),
+                    "min_order_amount" to (minOrder.toDoubleOrNull() ?: 0.0), "delivery_radius_km" to (radius.toDoubleOrNull() ?: 0.0),
+                    "accept_cash" to cash, "accept_upi" to upi,
                     "website_discount_percent" to (discount.toDoubleOrNull() ?: 0.0),
                     "customer_delivery_fee_mode" to feeMode, "customer_delivery_fee" to (fee.toDoubleOrNull() ?: 0.0),
-                    "free_delivery_above" to (if (feeMode == "free_above") freeAbove.toDoubleOrNull() else null),
-                    "tagline" to tagline.trim(), "theme_color" to color.trim()
+                    "free_delivery_above" to (if (feeMode == "free_above") freeAbove.toDoubleOrNull() else null)
                 ))
-            }) { Text(if (saving) "Saving…" else "Save changes") }
+            }) { Text(if (saving) "Saving…" else "Save settings") }
+        }
+    }
+}
+
+private val ThemeColors = listOf("#E23744", "#F97316", "#EAB308", "#16A34A", "#0D9488", "#2563EB", "#7C3AED", "#DB2777", "#334155")
+
+@Composable
+private fun LookTab(
+    store: Storefront,
+    categories: List<WebsiteCategory>,
+    logoUrl: String?,
+    bannerUrl: String?,
+    onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
+    onLoadCategories: () -> Unit,
+    onOpenProfile: () -> Unit
+) {
+    val uri = LocalUriHandler.current
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var color by remember(store) { mutableStateOf(store.themeColor ?: "") }
+    var tagline by remember(store) { mutableStateOf(store.tagline ?: "") }
+    var about by remember(store) { mutableStateOf(store.about ?: "") }
+    var announcement by remember(store) { mutableStateOf(store.announcement ?: "") }
+    var phone by remember(store) { mutableStateOf(store.contactPhone ?: "") }
+    var whatsapp by remember(store) { mutableStateOf(store.whatsappPhone ?: "") }
+    var instagram by remember(store) { mutableStateOf(store.instagramUrl ?: "") }
+    var facebook by remember(store) { mutableStateOf(store.facebookUrl ?: "") }
+    var seoTitle by remember(store) { mutableStateOf(store.seoTitle ?: "") }
+    var seoDescription by remember(store) { mutableStateOf(store.seoDescription ?: "") }
+    // category ids in website order, and the hidden ones
+    var order by remember(categories) { mutableStateOf(categories.map { it.id }) }
+    var hidden by remember(categories) { mutableStateOf(categories.filter { it.hidden }.map { it.id }.toSet()) }
+    val byId = categories.associateBy { it.id }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            InfoCard("Logo and banner") {
+                Text(if (logoUrl.isNullOrBlank()) "Logo: not added yet" else "Logo: added ✓")
+                Text(if (bannerUrl.isNullOrBlank()) "Banner photo: not added yet" else "Banner photo: added ✓")
+                Text("The website uses the same logo and banner as the Sndmart app.", fontSize = 13.sp, color = Muted)
+                TextButton(onClick = onOpenProfile) { Text("Change logo or banner") }
+            }
+        }
+        item {
+            InfoCard("Colour") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ThemeColors.forEach { hex ->
+                        val c = Color(android.graphics.Color.parseColor(hex))
+                        Surface(onClick = { color = hex }, shape = androidx.compose.foundation.shape.CircleShape, color = c,
+                            border = if (color.equals(hex, ignoreCase = true)) BorderStroke(3.dp, Color.Black) else null, modifier = Modifier.size(30.dp)) {}
+                    }
+                }
+                OutlinedTextField(value = color, onValueChange = { color = it.trim().take(7) }, singleLine = true, label = { Text("Or type a colour, like #E23744") }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item {
+            InfoCard("About your hotel") {
+                OutlinedTextField(value = tagline, onValueChange = { tagline = it.take(120) }, singleLine = true, label = { Text("One line under your name") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = about, onValueChange = { about = it.take(600) }, minLines = 3, label = { Text("About us (${about.length}/600)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = announcement, onValueChange = { announcement = it.take(120) }, singleLine = true, label = { Text("Offer line at the top, like \"10% off on first order\"") }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item {
+            InfoCard("Contact and social") {
+                OutlinedTextField(value = phone, onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(13) }, singleLine = true, label = { Text("Call number shown on the website") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it.filter { ch -> ch.isDigit() || ch == '+' }.take(13) }, singleLine = true, label = { Text("WhatsApp number") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = instagram, onValueChange = { instagram = it.trim() }, singleLine = true, label = { Text("Instagram link (https://instagram.com/...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = facebook, onValueChange = { facebook = it.trim() }, singleLine = true, label = { Text("Facebook link (https://facebook.com/...)") }, modifier = Modifier.fillMaxWidth())
+                Text("Leave a box empty to hide it. These numbers are public on your website.", fontSize = 12.sp, color = Muted)
+            }
+        }
+        item {
+            InfoCard("Menu on the website") {
+                if (categories.isEmpty()) Text("No menu categories yet.", color = Muted, fontSize = 13.sp)
+                Text("Use the arrows to set the order. Switch off to hide a category on the website only.", fontSize = 13.sp, color = Muted)
+                order.forEachIndexed { i, id ->
+                    val cat = byId[id] ?: return@forEachIndexed
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text(cat.name, fontWeight = FontWeight.SemiBold, color = if (id in hidden) Muted else Color.Unspecified)
+                            Text("${cat.items} item(s)", fontSize = 12.sp, color = Muted)
+                        }
+                        TextButton(enabled = i > 0, onClick = { order = order.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } }) { Text("↑") }
+                        TextButton(enabled = i < order.size - 1, onClick = { order = order.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) } }) { Text("↓") }
+                        Switch(checked = id !in hidden, onCheckedChange = { on -> hidden = if (on) hidden - id else hidden + id })
+                    }
+                }
+            }
+        }
+        item {
+            InfoCard("Google search") {
+                OutlinedTextField(value = seoTitle, onValueChange = { seoTitle = it.take(70) }, singleLine = true, label = { Text("Title (${seoTitle.length}/70)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = seoDescription, onValueChange = { seoDescription = it.take(160) }, minLines = 2, label = { Text("Description (${seoDescription.length}/160)") }, modifier = Modifier.fillMaxWidth())
+                Text("Empty = your hotel name and a standard line.", fontSize = 12.sp, color = Muted)
+            }
+        }
+        item {
+            InfoCard("QR poster") {
+                Text("A printable poster with your website's QR code, for your counter and tables.", fontSize = 13.sp, color = Muted)
+                TextButton(onClick = { uri.openUri("${store.url}/poster") }) { Text("Open QR poster") }
+            }
+        }
+        message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
+        item {
+            Button(enabled = !saving, modifier = Modifier.fillMaxWidth(), onClick = {
+                saving = true; message = null
+                onSave(mapOf(
+                    "theme_color" to color.trim(), "tagline" to tagline.trim(), "about" to about.trim(), "announcement" to announcement.trim(),
+                    "contact_phone" to phone.trim(), "whatsapp_phone" to whatsapp.trim(), "instagram_url" to instagram.trim(), "facebook_url" to facebook.trim(),
+                    "seo_title" to seoTitle.trim(), "seo_description" to seoDescription.trim(),
+                    "category_order" to order, "hidden_category_ids" to hidden.toList()
+                )) { err -> saving = false; message = err ?: "Saved"; if (err == null) onLoadCategories() }
+            }) { Text(if (saving) "Saving…" else "Save look") }
         }
     }
 }
