@@ -1240,6 +1240,32 @@ class VendorRepository(
     suspend fun getWebsiteCategories(): Result<List<WebsiteCategory>> =
         websiteCall("Could not load menu categories", { WebsiteCategory.listFrom(it) }) { api.vendorListWebsiteCategories() }
 
+    // ---- website design (draft, templates, publish, versions, preview link) and own domain
+    private suspend fun designCall(fallback: String, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<WebsiteDesignState?> =
+        websiteCall(fallback, { WebsiteDesignState.parse(it) }, call)
+
+    suspend fun getWebsiteDesign(): Result<WebsiteDesignState?> = designCall("Could not load the design") { api.vendorGetWebsiteDesign() }
+    suspend fun saveWebsiteDesign(design: WebsiteDesign): Result<WebsiteDesignState?> =
+        designCall("Could not save the design") { api.vendorSaveWebsiteDesign(mapOf("p_design" to design.toMap())) }
+    suspend fun applyWebsiteTemplate(key: String, keepContent: Boolean): Result<WebsiteDesignState?> =
+        designCall("Could not change the template") { api.vendorApplyWebsiteTemplate(mapOf("p_template_key" to key, "p_keep_content" to keepContent)) }
+    suspend fun publishWebsiteDesign(): Result<WebsiteDesignState?> = designCall("Could not publish") { api.vendorPublishWebsiteDesign() }
+    suspend fun restoreWebsiteVersion(version: Int): Result<WebsiteDesignState?> =
+        designCall("Could not bring back that version") { api.vendorRestoreWebsiteVersion(mapOf("p_version" to version)) }
+    suspend fun discardWebsiteDraft(): Result<WebsiteDesignState?> = designCall("Could not undo the changes") { api.vendorDiscardWebsiteDraft() }
+    suspend fun resetWebsitePreviewLink(): Result<WebsiteDesignState?> = designCall("Could not make a new preview link") { api.vendorResetWebsitePreviewLink() }
+
+    suspend fun getWebsiteDomain(): Result<WebsiteDomain?> =
+        websiteCall("Could not load the domain", { WebsiteDomain.parse(it) }) { api.vendorGetWebsiteDomain() }
+    suspend fun setWebsiteDomain(domain: String): Result<WebsiteDomain?> =
+        websiteCall("Could not add the domain", { WebsiteDomain.parse(it) }) { api.vendorSetWebsiteDomain(mapOf("p_domain" to domain)) }
+    suspend fun removeWebsiteDomain(): Result<WebsiteDomain?> =
+        websiteCall("Could not remove the domain", { WebsiteDomain.parse(it) }) { api.vendorRemoveWebsiteDomain() }
+
+    /** A banner or gallery photo for the website (same public bucket as the shop banner). Returns its public link. */
+    suspend fun uploadWebsitePhoto(vendorId: String, fileBytes: ByteArray, mimeType: String): Resource<String> =
+        uploadPublicImage("restaurant-images", vendorId, "website-${System.currentTimeMillis()}.jpg", fileBytes, mimeType)
+
     suspend fun getWebsiteDeliveryCharges(): Result<List<WebsiteDeliveryCharge>> =
         websiteCall("Could not load delivery charges", { WebsiteDeliveryCharge.listFrom(it) }) { api.vendorWebsiteDeliveryCharges(mapOf("p_limit" to 50)) }
 

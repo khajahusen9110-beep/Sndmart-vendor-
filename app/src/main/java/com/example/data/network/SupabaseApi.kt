@@ -273,6 +273,36 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/vendor_list_website_categories")
     suspend fun vendorListWebsiteCategories(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
 
+    @POST("rest/v1/rpc/vendor_get_website_design")
+    suspend fun vendorGetWebsiteDesign(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_save_website_design")
+    suspend fun vendorSaveWebsiteDesign(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_apply_website_template")
+    suspend fun vendorApplyWebsiteTemplate(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_publish_website_design")
+    suspend fun vendorPublishWebsiteDesign(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_restore_website_version")
+    suspend fun vendorRestoreWebsiteVersion(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_discard_website_draft")
+    suspend fun vendorDiscardWebsiteDraft(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_reset_website_preview_link")
+    suspend fun vendorResetWebsitePreviewLink(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_get_website_domain")
+    suspend fun vendorGetWebsiteDomain(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_set_website_domain")
+    suspend fun vendorSetWebsiteDomain(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_remove_website_domain")
+    suspend fun vendorRemoveWebsiteDomain(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
     @POST("rest/v1/rpc/vendor_website_delivery_charges")
     suspend fun vendorWebsiteDeliveryCharges(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 

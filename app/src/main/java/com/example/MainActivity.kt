@@ -481,6 +481,8 @@ private fun MainVendorAppContent(
     val websiteCharges by viewModel.websiteCharges.collectAsState()
     val websiteDashboard by viewModel.websiteDashboard.collectAsState()
     val websiteCategories by viewModel.websiteCategories.collectAsState()
+    val websiteDesign by viewModel.websiteDesign.collectAsState()
+    val websiteDomain by viewModel.websiteDomain.collectAsState()
     var showingRegisterScreen by remember { mutableStateOf(false) }
     var showingForgotScreen by remember { mutableStateOf(false) }
 
@@ -616,6 +618,20 @@ private fun MainVendorAppContent(
                     onLoadCustomers = { viewModel.loadWebsiteCustomers() },
                     onLoadCharges = { viewModel.loadWebsiteCharges() },
                     onOpenProfile = { showingWebsiteScreen = false; showingProfileScreen = true },
+                    design = websiteDesign, domain = websiteDomain,
+                    designActions = com.example.ui.website.WebsiteDesignActions(
+                        onLoad = { viewModel.loadWebsiteDesign() },
+                        onSave = { d, done -> viewModel.saveWebsiteDesign(d, done) },
+                        onApplyTemplate = { key, keep, done -> viewModel.applyWebsiteTemplate(key, keep, done) },
+                        onPublish = { done -> viewModel.publishWebsiteDesign(done) },
+                        onRestore = { v, done -> viewModel.restoreWebsiteVersion(v, done) },
+                        onDiscard = { done -> viewModel.discardWebsiteDraft(done) },
+                        onResetPreviewLink = { done -> viewModel.resetWebsitePreviewLink(done) },
+                        onUploadPhoto = { bytes, done -> viewModel.uploadWebsitePhoto(bytes, done) },
+                        onLoadDomain = { viewModel.loadWebsiteDomain() },
+                        onSetDomain = { d, done -> viewModel.setWebsiteDomain(d, done) },
+                        onRemoveDomain = { done -> viewModel.removeWebsiteDomain(done) }
+                    ),
                     onBack = { showingWebsiteScreen = false }
                 )
             } else if (showingQuotesScreen) {

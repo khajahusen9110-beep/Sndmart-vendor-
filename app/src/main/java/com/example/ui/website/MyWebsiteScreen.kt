@@ -64,6 +64,9 @@ fun MyWebsiteScreen(
     onLoadCustomers: () -> Unit,
     onLoadCharges: () -> Unit,
     onOpenProfile: () -> Unit,
+    design: WebsiteDesignState?,
+    domain: WebsiteDomain?,
+    designActions: WebsiteDesignActions,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -85,7 +88,8 @@ fun MyWebsiteScreen(
                     WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile)
                 else -> website.storefront?.let { store ->
                     WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
-                        onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile)
+                        onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile,
+                        design, domain, designActions)
                 }
             }
         }
@@ -271,12 +275,15 @@ private fun WebsiteHome(
     onSavePrices: (List<WebsitePriceChange>, (String?) -> Unit) -> Unit,
     onLoadCustomers: () -> Unit,
     onLoadCharges: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    design: WebsiteDesignState?,
+    domain: WebsiteDomain?,
+    designActions: WebsiteDesignActions
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Dashboard", "Settings", "Look", "Rates", "Customers", "Wallet")
+    val tabs = listOf("Dashboard", "Design", "Settings", "Look", "Rates", "Customers", "Wallet")
     LaunchedEffect(tab) {
-        when (tab) { 2 -> onLoadCategories(); 3 -> onLoadPrices(); 4 -> onLoadCustomers(); 5 -> onLoadCharges() }
+        when (tab) { 3 -> onLoadCategories(); 4 -> onLoadPrices(); 5 -> onLoadCustomers(); 6 -> onLoadCharges() }
     }
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
@@ -285,10 +292,11 @@ private fun WebsiteHome(
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         when (tab) {
             0 -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
-            1 -> SettingsTab(website, store, onSave)
-            2 -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
-            3 -> RatesTab(prices, store, onSavePrices)
-            4 -> CustomersTab(customers)
+            1 -> WebsiteDesignTab(design, prices, designActions, onLoadPrices)
+            2 -> SettingsTab(website, store, onSave, domain, designActions)
+            3 -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
+            4 -> RatesTab(prices, store, onSavePrices)
+            5 -> CustomersTab(customers)
             else -> WalletTab(website, charges)
         }
     }
@@ -418,7 +426,7 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
 private fun validTime(t: String): Boolean = WebsiteMath.isValidTime(t)
 
 @Composable
-private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit) {
+private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit, domain: WebsiteDomain?, designActions: WebsiteDesignActions) {
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var ownHours by remember(store) { mutableStateOf(store.openTime != null) }
@@ -495,6 +503,7 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
                     TextButton(enabled = !saving, onClick = { save(mapOf("plan" to "commission_5")) }) { Text("Switch to 5% plan") }
             }
         }
+        item { WebsiteDomainCard(domain, designActions) }
         message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {
             Button(enabled = !saving && (cash || upi) && (!ownHours || (validTime(openTime) && validTime(closeTime))), modifier = Modifier.fillMaxWidth(), onClick = {
@@ -526,7 +535,6 @@ private fun LookTab(
     val uri = LocalUriHandler.current
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var color by remember(store) { mutableStateOf(store.themeColor ?: "") }
     var tagline by remember(store) { mutableStateOf(store.tagline ?: "") }
     var about by remember(store) { mutableStateOf(store.about ?: "") }
     var announcement by remember(store) { mutableStateOf(store.announcement ?: "") }
@@ -544,23 +552,11 @@ private fun LookTab(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             InfoCard("Logo and banner") {
+                Text("Rang, font, template aur website ka banner ab Design tab mein hain.", fontSize = 13.sp, color = Muted)
                 Text(if (logoUrl.isNullOrBlank()) "Logo: not added yet" else "Logo: added ✓")
                 Text(if (bannerUrl.isNullOrBlank()) "Banner photo: not added yet" else "Banner photo: added ✓")
                 Text("The website uses the same logo and banner as the Sndmart app.", fontSize = 13.sp, color = Muted)
                 TextButton(onClick = onOpenProfile) { Text("Change logo or banner") }
-            }
-        }
-        item {
-            InfoCard("Colour") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    ThemeColors.forEach { hex ->
-                        val c = Color(("FF" + hex.removePrefix("#")).toLong(16))
-                        Surface(onClick = { color = hex }, shape = androidx.compose.foundation.shape.CircleShape, color = c,
-                            border = if (color.equals(hex, ignoreCase = true)) BorderStroke(3.dp, Color.Black) else null, modifier = Modifier.size(30.dp)) {}
-                    }
-                }
-                OutlinedTextField(value = color, onValueChange = { color = it.trim().take(7) }, singleLine = true, label = { Text("Or type a colour, like #E23744") },
-                    isError = !WebsiteMath.isValidColor(color), modifier = Modifier.fillMaxWidth())
             }
         }
         item {
@@ -616,13 +612,13 @@ private fun LookTab(
         }
         message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {
-            val lookOk = WebsiteMath.isValidColor(color) && WebsiteMath.isValidPhone(phone) && WebsiteMath.isValidPhone(whatsapp) &&
+            val lookOk = WebsiteMath.isValidPhone(phone) && WebsiteMath.isValidPhone(whatsapp) &&
                 WebsiteMath.isValidInstagram(instagram) && WebsiteMath.isValidFacebook(facebook)
             if (!lookOk) Text("Fix the boxes marked in red to save.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             Button(enabled = !saving && lookOk, modifier = Modifier.fillMaxWidth(), onClick = {
                 saving = true; message = null
                 onSave(mapOf(
-                    "theme_color" to color.trim(), "tagline" to tagline.trim(), "about" to about.trim(), "announcement" to announcement.trim(),
+                    "tagline" to tagline.trim(), "about" to about.trim(), "announcement" to announcement.trim(),
                     "contact_phone" to phone.trim(), "whatsapp_phone" to whatsapp.trim(), "instagram_url" to instagram.trim(), "facebook_url" to facebook.trim(),
                     "seo_title" to seoTitle.trim(), "seo_description" to seoDescription.trim(),
                     "category_order" to order, "hidden_category_ids" to hidden.toList()

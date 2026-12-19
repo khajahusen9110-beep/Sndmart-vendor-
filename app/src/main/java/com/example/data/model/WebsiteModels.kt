@@ -305,3 +305,154 @@ data class WebsiteCategory(val id: String, val name: String, val items: Int, val
         }
     }
 }
+
+// ---------------------------------------------------------------- design, templates, publishing, domain
+// From vendor_get_website_design / vendor_get_website_domain (supabase/migrations/20261219110000_vendor_website_design.sql).
+
+data class WebsiteSection(val type: String, val visible: Boolean)
+
+/** A website design (the draft the hotel edits, or what is published). Shape matches website_clean_design on the server. */
+data class WebsiteDesign(
+    val layout: String = "classic",
+    val template: String? = null,
+    val primary: String? = null,
+    val accent: String? = null,
+    val background: String? = null,
+    val text: String? = null,
+    val font: String = "system",
+    val buttonStyle: String = "rounded",
+    val menuStyle: String = "list",
+    val showSearch: Boolean = true,
+    val showVegFilter: Boolean = true,
+    val heroStyle: String = "compact",
+    val heroTitle: String? = null,
+    val heroSubtitle: String? = null,
+    val heroButtonText: String? = null,
+    val heroImageUrl: String? = null,
+    val sections: List<WebsiteSection> = emptyList(),
+    val featuredProductIds: List<String> = emptyList(),
+    val gallery: List<String> = emptyList()
+) {
+    /** What vendor_save_website_design takes (layout and template are not sent: the template decides those). */
+    fun toMap(): Map<String, Any?> = mapOf(
+        "colors" to listOfNotNull(primary?.let { "primary" to it }, accent?.let { "accent" to it },
+            background?.let { "background" to it }, text?.let { "text" to it }).toMap(),
+        "font" to font, "button_style" to buttonStyle, "menu_style" to menuStyle,
+        "show_search" to showSearch, "show_veg_filter" to showVegFilter,
+        "hero" to mapOf("style" to heroStyle, "title" to (heroTitle ?: ""), "subtitle" to (heroSubtitle ?: ""),
+            "button_text" to (heroButtonText ?: ""), "image_url" to (heroImageUrl ?: "")),
+        "sections" to sections.map { mapOf("type" to it.type, "visible" to it.visible) },
+        "featured_product_ids" to featuredProductIds,
+        "gallery" to gallery
+    )
+
+    companion object {
+        val SECTION_TYPES = listOf("announcement", "hero", "featured", "menu", "gallery", "about", "hours", "contact", "map")
+
+        fun from(o: JSONObject?): WebsiteDesign? {
+            if (o == null) return null
+            val colors = o.optJSONObject("colors")
+            val hero = o.optJSONObject("hero")
+            return WebsiteDesign(
+                layout = o.optString("layout", "classic"),
+                template = o.strOrNull("template"),
+                primary = colors?.strOrNull("primary"),
+                accent = colors?.strOrNull("accent"),
+                background = colors?.strOrNull("background"),
+                text = colors?.strOrNull("text"),
+                font = o.optString("font", "system"),
+                buttonStyle = o.optString("button_style", "rounded"),
+                menuStyle = o.optString("menu_style", "list"),
+                showSearch = o.optBoolean("show_search", true),
+                showVegFilter = o.optBoolean("show_veg_filter", true),
+                heroStyle = hero?.optString("style", "compact") ?: "compact",
+                heroTitle = hero?.strOrNull("title"),
+                heroSubtitle = hero?.strOrNull("subtitle"),
+                heroButtonText = hero?.strOrNull("button_text"),
+                heroImageUrl = hero?.strOrNull("image_url"),
+                sections = o.optJSONArray("sections")?.objects()?.map { WebsiteSection(it.optString("type"), it.optBoolean("visible", true)) } ?: emptyList(),
+                featuredProductIds = o.optJSONArray("featured_product_ids")?.strings() ?: emptyList(),
+                gallery = o.optJSONArray("gallery")?.strings() ?: emptyList()
+            )
+        }
+    }
+}
+
+data class WebsiteTemplate(
+    val key: String,
+    val name: String,
+    val description: String?,
+    val layout: String,
+    val previewImageUrl: String?,
+    val primary: String?,
+    val background: String?,
+    val locked: Boolean,
+    val selected: Boolean
+) {
+    companion object {
+        fun listFrom(a: JSONArray?): List<WebsiteTemplate> = a?.objects()?.map {
+            val colors = it.optJSONObject("defaults")?.optJSONObject("colors")
+            WebsiteTemplate(
+                key = it.optString("key"), name = it.optString("name"), description = it.strOrNull("description"),
+                layout = it.optString("layout", "classic"), previewImageUrl = it.strOrNull("preview_image_url"),
+                primary = colors?.strOrNull("primary"), background = colors?.strOrNull("background"),
+                locked = it.optBoolean("locked", false), selected = it.optBoolean("selected", false)
+            )
+        } ?: emptyList()
+    }
+}
+
+data class WebsiteVersion(val version: Int, val publishedAt: String?)
+
+private fun objectOrNull(raw: String): JSONObject? = raw.trim().let { if (it.isEmpty() || it == "null") null else JSONObject(it) }
+
+data class WebsiteDesignState(
+    val draft: WebsiteDesign,
+    val published: WebsiteDesign?,
+    val hasUnpublishedChanges: Boolean,
+    val designVersion: Int,
+    val publishedAt: String?,
+    val previewUrl: String,
+    val templates: List<WebsiteTemplate>,
+    val versions: List<WebsiteVersion>
+) {
+    companion object {
+        fun parse(raw: String): WebsiteDesignState? = from(objectOrNull(raw))
+        fun from(o: JSONObject?): WebsiteDesignState? {
+            if (o == null) return null
+            return WebsiteDesignState(
+                draft = WebsiteDesign.from(o.optJSONObject("draft")) ?: WebsiteDesign(),
+                published = WebsiteDesign.from(o.optJSONObject("published")),
+                hasUnpublishedChanges = o.optBoolean("has_unpublished_changes", false),
+                designVersion = o.optInt("design_version", 0),
+                publishedAt = o.strOrNull("published_at"),
+                previewUrl = o.optString("preview_url"),
+                templates = WebsiteTemplate.listFrom(o.optJSONArray("templates")),
+                versions = o.optJSONArray("versions")?.objects()?.map { WebsiteVersion(it.optInt("version"), it.strOrNull("published_at")) } ?: emptyList()
+            )
+        }
+    }
+}
+
+data class WebsiteDnsRecord(val type: String, val name: String, val value: String)
+
+data class WebsiteDomain(
+    val domain: String?,
+    val status: String,        // none | pending | verified | failed
+    val verified: Boolean,
+    val allowed: Boolean,      // only on the Rs 999 plan
+    val note: String?,
+    val records: List<WebsiteDnsRecord>
+) {
+    companion object {
+        fun parse(raw: String): WebsiteDomain? = from(objectOrNull(raw))
+        fun from(o: JSONObject?): WebsiteDomain? {
+            if (o == null) return null
+            return WebsiteDomain(
+                domain = o.strOrNull("domain"), status = o.optString("status", "none"), verified = o.optBoolean("verified", false),
+                allowed = o.optBoolean("allowed", false), note = o.strOrNull("note"),
+                records = o.optJSONArray("records")?.objects()?.map { WebsiteDnsRecord(it.optString("type"), it.optString("name"), it.optString("value")) } ?: emptyList()
+            )
+        }
+    }
+}
