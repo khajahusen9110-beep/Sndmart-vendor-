@@ -10,7 +10,8 @@
 --   * a trigger that debits the Sndmart delivery charge from the hotel wallet when a website order is delivered,
 --     and alerts the hotel at -200 / when the website stops taking orders
 --   * public RPCs for the storefront (get_storefront, get_storefront_menu, get_website_quote)
---   * vendor RPCs for the "Meri Website" screen, admin RPCs for the panel
+--   * vendor RPCs for the "My Website" screen (dashboard, settings, customisation, rates, customers), admin RPCs for the panel
+--   * hotel's own website settings checked at checkout: order hours, minimum order, delivery distance, cash / UPI
 --   * guard_order_money_columns now also locks channel, storefront_id and vendor_delivery_charge
 --
 -- App orders are untouched: they keep channel = 'app', vendors.commission_percent (15%) and today's checkout RPCs.
@@ -86,6 +87,24 @@ create table if not exists public.vendor_storefronts (
   customer_delivery_fee       numeric not null default 0 check (customer_delivery_fee between 0 and 200),
   free_delivery_above         numeric check (free_delivery_above is null or free_delivery_above > 0),
   badge_enabled               boolean not null default true,
+  -- customisation (shown on the website)
+  about                       text check (about is null or length(about) <= 600),
+  contact_phone               text check (contact_phone is null or contact_phone ~ '^\+?[0-9]{10,13}$'),
+  whatsapp_phone              text check (whatsapp_phone is null or whatsapp_phone ~ '^\+?[0-9]{10,13}$'),
+  instagram_url               text check (instagram_url is null or instagram_url ~ '^https://(www\.)?instagram\.com/[A-Za-z0-9_.]+/?$'),
+  facebook_url                text check (facebook_url is null or facebook_url ~ '^https://(www\.|m\.)?facebook\.com/[A-Za-z0-9_.\-/]+$'),
+  announcement                text check (announcement is null or length(announcement) <= 120),
+  seo_title                   text check (seo_title is null or length(seo_title) <= 70),
+  seo_description             text check (seo_description is null or length(seo_description) <= 160),
+  category_order              uuid[] not null default '{}',
+  hidden_category_ids         uuid[] not null default '{}',
+  -- settings (checked by the website checkout)
+  min_order_amount            numeric not null default 0 check (min_order_amount between 0 and 5000),
+  delivery_radius_km          numeric check (delivery_radius_km is null or delivery_radius_km between 1 and 30),
+  accept_cash                 boolean not null default true,
+  accept_upi                  boolean not null default true,
+  website_open_time           time,
+  website_close_time          time,
   suspended_reason            text,
   suspended_at                timestamptz,
   suspended_by                uuid,
@@ -97,7 +116,9 @@ create table if not exists public.vendor_storefronts (
   constraint storefront_custom_domain_needs_subscription check (custom_domain is null or plan = 'subscription_999'),
   -- the "Powered by Sndmart" badge stays on every website
   constraint storefront_badge_always_on check (badge_enabled),
-  constraint storefront_free_above_needs_amount check (customer_delivery_fee_mode <> 'free_above' or free_delivery_above is not null)
+  constraint storefront_free_above_needs_amount check (customer_delivery_fee_mode <> 'free_above' or free_delivery_above is not null),
+  constraint storefront_one_payment_mode check (accept_cash or accept_upi),
+  constraint storefront_hours_both_or_none check ((website_open_time is null) = (website_close_time is null))
 );
 create index if not exists vendor_storefronts_status_idx on public.vendor_storefronts(status);
 comment on table public.vendor_storefronts is 'One website per hotel (slug.sndmart.in). Written only through the vendor_* / admin_* RPCs.';
@@ -224,6 +245,33 @@ $function$;
 -- ---------------------------------------------------------------------------------------------
 -- 5. Shared helpers for the storefront, quote and checkout
 -- ---------------------------------------------------------------------------------------------
+-- The website's own order hours (India time). No hours set = follow the hotel's open/closed switch only.
+create or replace function public.storefront_within_hours(p_storefront public.vendor_storefronts, p_at timestamptz default now())
+returns boolean language sql stable as $$
+  select case
+    when p_storefront.website_open_time is null or p_storefront.website_close_time is null then true
+    when p_storefront.website_open_time <= p_storefront.website_close_time
+      then (p_at at time zone 'Asia/Kolkata')::time between p_storefront.website_open_time and p_storefront.website_close_time
+    else (p_at at time zone 'Asia/Kolkata')::time >= p_storefront.website_open_time
+      or (p_at at time zone 'Asia/Kolkata')::time <= p_storefront.website_close_time  -- past midnight, e.g. 6 PM to 2 AM
+  end
+$$;
+
+-- Hotel's own limits for one website order: payment mode, minimum order, delivery distance. Null when fine.
+create or replace function public.storefront_order_problem(p_storefront public.vendor_storefronts, p_payment text, p_subtotal numeric, p_distance_km numeric)
+returns text language plpgsql stable as $$
+begin
+  if p_payment = 'cash' and not p_storefront.accept_cash then return 'Ye hotel website par cash on delivery nahi leta. UPI se pay karein.'; end if;
+  if p_payment = 'upi' and not p_storefront.accept_upi then return 'Ye hotel website par sirf cash on delivery leta hai.'; end if;
+  if coalesce(p_subtotal, 0) < p_storefront.min_order_amount then
+    return format('Is hotel ka minimum order Rs %s hai.', trim_scale(p_storefront.min_order_amount));
+  end if;
+  if p_storefront.delivery_radius_km is not null and coalesce(p_distance_km, 0) > p_storefront.delivery_radius_km then
+    return format('Ye hotel %s km tak hi deliver karta hai.', trim_scale(p_storefront.delivery_radius_km));
+  end if;
+  return null;
+end $$;
+
 -- Can this website take an order right now? Returns null when yes, otherwise the reason (Hinglish, shown to customers).
 create or replace function public.storefront_closed_reason(p_storefront public.vendor_storefronts, p_charge numeric default null)
 returns text language plpgsql stable security definer set search_path to 'public' as $$
@@ -233,6 +281,9 @@ begin
   select * into v from public.vendors where id = p_storefront.vendor_id;
   if v.id is null or not v.is_active or v.approval_status <> 'approved' then return 'Ye website abhi order nahi le rahi.'; end if;
   if not v.is_open then return 'Hotel abhi band hai. Thodi der baad try karein.'; end if;
+  if not public.storefront_within_hours(p_storefront) then
+    return format('Website par orders %s se %s tak liye jaate hain.', to_char(p_storefront.website_open_time, 'HH12:MI AM'), to_char(p_storefront.website_close_time, 'HH12:MI AM'));
+  end if;
   s := public.website_settings(v.city_id);
   bal := public.vendor_wallet_balance(v.id);
   if bal - coalesce(p_charge, s.base_charge) < s.wallet_floor then
@@ -270,6 +321,9 @@ begin
       select * into pv from public.product_variants v where v.id = (x->>'variant_id')::uuid and v.product_id = pr.id and v.is_active and v.is_available;
       if pv.id is null then raise exception '% (selected size) is no longer available. Please remove it from your cart.', pr.name; end if;
     end if;
+    if pr.category_id is not null and pr.category_id = any (p_storefront.hidden_category_ids) then
+      raise exception '% is not sold on this website right now. Please remove it from your cart.', pr.name;
+    end if;
     unit := public.website_unit_price(p_storefront, pr, pv);
     if unit is null then raise exception '% is not sold on this website right now. Please remove it from your cart.', pr.name; end if;
     product_id := pr.id; variant_id := pv.id; product_name := pr.name; variant_label := coalesce(pv.label, '');
@@ -306,6 +360,10 @@ begin
     'id', st.id, 'slug', st.slug, 'status', st.status,
     'url', 'https://' || st.slug || '.' || public.website_base_domain(),
     'tagline', st.tagline, 'theme', st.theme, 'badge_enabled', st.badge_enabled,
+    'about', st.about, 'announcement', st.announcement, 'seo_title', st.seo_title, 'seo_description', st.seo_description,
+    'contact', jsonb_build_object('phone', st.contact_phone, 'whatsapp', st.whatsapp_phone, 'instagram', st.instagram_url, 'facebook', st.facebook_url),
+    'rules', jsonb_build_object('min_order', st.min_order_amount, 'radius_km', st.delivery_radius_km, 'cash', st.accept_cash, 'upi', st.accept_upi,
+                                'open_time', st.website_open_time, 'close_time', st.website_close_time),
     'accepting_orders', reason is null, 'closed_reason', reason,
     'delivery', jsonb_build_object('mode', st.customer_delivery_fee_mode, 'fee', st.customer_delivery_fee, 'free_above', st.free_delivery_above),
     'vendor', jsonb_build_object('id', v.id, 'name', v.name, 'logo_url', v.logo_url, 'banner_url', v.banner_url, 'address', v.address,
@@ -329,11 +387,12 @@ begin
            exists (select 1 from public.product_variants pv where pv.product_id = p.id and pv.is_active and pv.is_available) as has_variants
       from public.products p
      where p.vendor_id = st.vendor_id and p.is_active and p.is_available
+       and (p.category_id is null or not (p.category_id = any (st.hidden_category_ids)))
   ), sellable as (
     select * from items i where (i.has_variants and jsonb_array_length(i.variants) > 0) or (not i.has_variants and i.web_price is not null)
   )
-  select coalesce(jsonb_agg(cat order by cat_sort, cat_name), '[]'::jsonb) into res from (
-    select coalesce(c.sort_order, 9999) cat_sort, coalesce(c.name, 'Menu') cat_name,
+  select coalesce(jsonb_agg(cat order by cat_pos, cat_sort, cat_name), '[]'::jsonb) into res from (
+    select coalesce(array_position(st.category_order, c.id), 100000) cat_pos, coalesce(c.sort_order, 9999) cat_sort, coalesce(c.name, 'Menu') cat_name,
            jsonb_build_object('category_id', c.id, 'category', coalesce(c.name, 'Menu'),
              'items', jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'description', s.description, 'image_url', s.image_url,
                                                    'is_veg', s.is_veg, 'food_type', s.food_type, 'price', s.web_price, 'variants', s.variants)
@@ -361,6 +420,8 @@ begin
   fee := public.storefront_customer_delivery_fee(st, sub);
   charge := public.website_delivery_charge(v.city_id, d);
   return jsonb_build_object('lines', lines, 'subtotal', sub, 'delivery_fee', fee, 'total', sub + fee, 'distance_km', d,
+                            'problem', public.storefront_order_problem(st, null, sub, d),
+                            'min_order', st.min_order_amount, 'cash', st.accept_cash, 'upi', st.accept_upi,
                             'accepting_orders', public.storefront_closed_reason(st, charge) is null,
                             'closed_reason', public.storefront_closed_reason(st, charge));
 end $$;
@@ -427,6 +488,8 @@ begin
   end loop;
 
   perform public.assert_delivery_allowed(v.city_id, v_distance, v_sub);
+  v_reason := public.storefront_order_problem(st, p_payment_method::text, v_sub, v_distance);
+  if v_reason is not null then raise exception '%', v_reason; end if;
   v_fee := public.storefront_customer_delivery_fee(st, v_sub);
   v_commission := round(v_sub * st.website_commission_percent / 100, 2);
 
@@ -649,6 +712,7 @@ begin
   if st.id is null then
     insert into public.vendor_storefronts(vendor_id, slug, status, plan) values (vid, new_slug, 'draft', new_plan) returning * into st;
   end if;
+  begin
   update public.vendor_storefronts set
     slug = new_slug,
     plan = new_plan,
@@ -658,8 +722,54 @@ begin
     website_discount_percent = coalesce((p->>'website_discount_percent')::numeric, website_discount_percent),
     customer_delivery_fee_mode = coalesce(p->>'customer_delivery_fee_mode', customer_delivery_fee_mode),
     customer_delivery_fee = coalesce((p->>'customer_delivery_fee')::numeric, customer_delivery_fee),
-    free_delivery_above = case when p ? 'free_delivery_above' then (p->>'free_delivery_above')::numeric else free_delivery_above end
+    free_delivery_above = case when p ? 'free_delivery_above' then (p->>'free_delivery_above')::numeric else free_delivery_above end,
+    -- customisation ("" clears a text)
+    about = case when p ? 'about' then nullif(trim(p->>'about'), '') else about end,
+    announcement = case when p ? 'announcement' then nullif(trim(p->>'announcement'), '') else announcement end,
+    seo_title = case when p ? 'seo_title' then nullif(trim(p->>'seo_title'), '') else seo_title end,
+    seo_description = case when p ? 'seo_description' then nullif(trim(p->>'seo_description'), '') else seo_description end,
+    contact_phone = case when p ? 'contact_phone' then nullif(regexp_replace(p->>'contact_phone', '[\s-]', '', 'g'), '') else contact_phone end,
+    whatsapp_phone = case when p ? 'whatsapp_phone' then nullif(regexp_replace(p->>'whatsapp_phone', '[\s-]', '', 'g'), '') else whatsapp_phone end,
+    instagram_url = case when p ? 'instagram_url' then nullif(trim(p->>'instagram_url'), '') else instagram_url end,
+    facebook_url = case when p ? 'facebook_url' then nullif(trim(p->>'facebook_url'), '') else facebook_url end,
+    category_order = case when jsonb_typeof(p->'category_order') = 'array'
+                          then array(select (e)::uuid from jsonb_array_elements_text(p->'category_order') e
+                                      where (e)::uuid in (select c.id from public.categories c where c.vendor_id = vid))
+                          else category_order end,
+    hidden_category_ids = case when jsonb_typeof(p->'hidden_category_ids') = 'array'
+                          then array(select (e)::uuid from jsonb_array_elements_text(p->'hidden_category_ids') e
+                                      where (e)::uuid in (select c.id from public.categories c where c.vendor_id = vid))
+                          else hidden_category_ids end,
+    -- settings (0 / "" clears a limit)
+    min_order_amount = coalesce((p->>'min_order_amount')::numeric, min_order_amount),
+    delivery_radius_km = case when p ? 'delivery_radius_km' then nullif((p->>'delivery_radius_km')::numeric, 0) else delivery_radius_km end,
+    accept_cash = coalesce((p->>'accept_cash')::boolean, accept_cash),
+    accept_upi = coalesce((p->>'accept_upi')::boolean, accept_upi),
+    website_open_time = case when p ? 'website_open_time' then nullif(p->>'website_open_time', '')::time else website_open_time end,
+    website_close_time = case when p ? 'website_close_time' then nullif(p->>'website_close_time', '')::time else website_close_time end
    where id = st.id returning * into st;
+  exception
+    when check_violation then
+      get stacked diagnostics problem = constraint_name;
+      raise exception '%', case
+        when problem like '%about%' then '"About us" 600 akshar tak ho.'
+        when problem like '%contact_phone%' or problem like '%whatsapp_phone%' then 'Mobile number 10 digit ka ho (jaise 9876543210).'
+        when problem like '%instagram%' then 'Instagram link aise ho: https://instagram.com/aapka_naam'
+        when problem like '%facebook%' then 'Facebook link aise ho: https://facebook.com/aapka_page'
+        when problem like '%announcement%' then 'Offer line 120 akshar tak ho.'
+        when problem like '%seo_title%' then 'Google title 70 akshar tak ho.'
+        when problem like '%seo_description%' then 'Google description 160 akshar tak ho.'
+        when problem like '%min_order%' then 'Minimum order Rs 0 se Rs 5000 tak ho.'
+        when problem like '%radius%' then 'Delivery doori 1 se 30 km tak ho.'
+        when problem like '%payment_mode%' then 'Cash ya UPI mein se kam se kam ek chalu rakhein.'
+        when problem like '%hours%' then 'Khulne aur band hone ka time dono daalein, ya dono khali chhodein.'
+        when problem like '%delivery_fee%' then 'Delivery fee Rs 0 se Rs 200 tak ho.'
+        when problem like '%free_above%' then '"Free above" ke liye amount daalein.'
+        when problem like '%discount%' then 'Discount 0 se 90% tak ho.'
+        else 'Kuch value sahi nahi hai. Dobara check karein.' end;
+    when invalid_datetime_format or invalid_text_representation then
+      raise exception 'Time ya number sahi format mein daalein.';
+  end;
   return public.vendor_get_my_website();
 end $$;
 
@@ -752,6 +862,66 @@ begin
       from public.vendor_wallet_transactions t left join public.orders o on o.id = t.order_id
      where t.vendor_id = vid and t.type = 'website_delivery_charge'
      order by t.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 200)) r;
+  return res;
+end $$;
+
+-- The "Dashboard" tab: website orders, money, customers, top items and a day-by-day graph for the last p_days days.
+create or replace function public.vendor_website_dashboard(p_days int default 30)
+returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
+declare vid uuid := public.current_vendor_id(); st public.vendor_storefronts; d int; since timestamptz; res jsonb;
+begin
+  if vid is null then raise exception 'Vendor access required'; end if;
+  d := least(greatest(coalesce(p_days, 30), 1), 90);
+  since := date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' - make_interval(days => d - 1);
+  select * into st from public.vendor_storefronts where vendor_id = vid;
+  with o as (
+    select * from public.orders where vendor_id = vid and channel = 'website' and created_at >= since
+  ), del as (select * from o where status = 'delivered'),
+  firsts as (
+    select customer_id, min(created_at) first_at from public.orders
+     where vendor_id = vid and channel = 'website' and status = 'delivered' group by customer_id
+  )
+  select jsonb_build_object(
+    'days', d,
+    'orders', (select count(*) from del),
+    'sales', coalesce((select sum(subtotal) from del), 0),
+    'delivery_fees_collected', coalesce((select sum(delivery_fee) from del), 0),
+    'commission', coalesce((select sum(commission_amount) from del), 0),
+    'delivery_charges', coalesce((select sum(vendor_delivery_charge) from del), 0),
+    'net_earning', coalesce((select sum(vendor_amount - vendor_delivery_charge) from del), 0),
+    'avg_order', coalesce((select round(avg(subtotal), 2) from del), 0),
+    'cancelled', (select count(*) from o where status in ('cancelled', 'rejected')),
+    'open_orders', (select count(*) from o where status in ('pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery')),
+    'customers', (select count(distinct customer_id) from del),
+    'new_customers', (select count(*) from firsts f where f.first_at >= since),
+    'repeat_customers', (select count(*) from (select customer_id from del group by customer_id having count(*) > 1) r),
+    'top_items', coalesce((select jsonb_agg(t order by t.qty desc, t.sales desc) from (
+        select oi.product_name as name, sum(oi.quantity) as qty, sum(oi.total_price) as sales
+          from public.order_items oi join del on del.id = oi.order_id
+         where oi.item_status is distinct from 'rejected'
+         group by oi.product_name order by sum(oi.quantity) desc, sum(oi.total_price) desc limit 5) t), '[]'::jsonb),
+    'daily', coalesce((select jsonb_agg(jsonb_build_object('date', g.day, 'orders', coalesce(x.n, 0), 'sales', coalesce(x.sales, 0)) order by g.day)
+        from generate_series((since at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date, interval '1 day') g(day)
+        left join (select (created_at at time zone 'Asia/Kolkata')::date as day, count(*) n, sum(subtotal) sales from del group by 1) x on x.day = g.day::date), '[]'::jsonb),
+    'wallet_balance', public.vendor_wallet_balance(vid),
+    'accepting_orders', st.id is not null and public.storefront_closed_reason(st) is null,
+    'closed_reason', case when st.id is not null then public.storefront_closed_reason(st) end
+  ) into res;
+  return res;
+end $$;
+
+-- Menu categories for the "Look" tab: their order on the website and whether they are hidden there.
+create or replace function public.vendor_list_website_categories()
+returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
+declare vid uuid := public.current_vendor_id(); st public.vendor_storefronts; res jsonb;
+begin
+  if vid is null then raise exception 'Vendor access required'; end if;
+  select * into st from public.vendor_storefronts where vendor_id = vid;
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name,
+           'items', (select count(*) from public.products p where p.category_id = c.id and p.vendor_id = vid and p.is_active),
+           'hidden', coalesce(c.id = any (st.hidden_category_ids), false))
+         order by coalesce(array_position(st.category_order, c.id), 100000), c.sort_order nulls last, c.name), '[]'::jsonb) into res
+    from public.categories c where c.vendor_id = vid and coalesce(c.is_active, true);
   return res;
 end $$;
 
@@ -892,7 +1062,9 @@ begin
     'public.trg_storefront_rules()', 'public.website_unit_price(public.vendor_storefronts, public.products, public.product_variants)',
     'public.storefront_closed_reason(public.vendor_storefronts, numeric)', 'public.storefront_customer_delivery_fee(public.vendor_storefronts, numeric)',
     'public.website_cart_lines(public.vendor_storefronts, jsonb)', 'public.website_order_delivered_charge()',
-    'public.website_slug_problem(text, uuid)', 'public.website_slug_suggestion(uuid)', 'public.storefront_json(public.vendor_storefronts)'] loop
+    'public.website_slug_problem(text, uuid)', 'public.website_slug_suggestion(uuid)', 'public.storefront_json(public.vendor_storefronts)',
+    'public.storefront_within_hours(public.vendor_storefronts, timestamp with time zone)',
+    'public.storefront_order_problem(public.vendor_storefronts, text, numeric, numeric)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;
@@ -908,6 +1080,7 @@ begin
     'public.vendor_check_website_slug(text)', 'public.vendor_get_my_website()', 'public.vendor_save_website(jsonb)',
     'public.vendor_list_website_prices()', 'public.vendor_set_website_prices(jsonb)',
     'public.vendor_get_website_customers(integer)', 'public.vendor_website_delivery_charges(integer)',
+    'public.vendor_website_dashboard(integer)', 'public.vendor_list_website_categories()',
     'public.admin_list_storefronts(uuid)', 'public.admin_set_storefront_status(uuid, text, text)',
     'public.admin_set_storefront_plan(uuid, text, numeric)', 'public.admin_get_website_settings(uuid)',
     'public.admin_save_website_settings(uuid, jsonb)'] loop

@@ -32,7 +32,7 @@ grant execute on function t.id(text) to anon, authenticated;
 -- ---------- fixtures (as the database owner) ----------
 insert into t.ids values ('city', gen_random_uuid()), ('vendor_user', gen_random_uuid()), ('vendor', gen_random_uuid()),
   ('cust', gen_random_uuid()), ('cust2', gen_random_uuid()), ('admin', gen_random_uuid()),
-  ('p1', gen_random_uuid()), ('p2', gen_random_uuid()), ('p3', gen_random_uuid()), ('p4', gen_random_uuid()), ('half', gen_random_uuid()), ('full', gen_random_uuid()),
+  ('p1', gen_random_uuid()), ('p2', gen_random_uuid()), ('p3', gen_random_uuid()), ('p4', gen_random_uuid()), ('p5', gen_random_uuid()), ('cat2', gen_random_uuid()), ('half', gen_random_uuid()), ('full', gen_random_uuid()),
   ('cat', gen_random_uuid()), ('addr_near', gen_random_uuid()), ('addr_far', gen_random_uuid()), ('addr2', gen_random_uuid());
 insert into public.cities(id, name) values (t.id('city'), 'Test City');
 insert into public.profiles(id, full_name, phone, role, is_active, city_id) values
@@ -43,12 +43,13 @@ insert into public.profiles(id, full_name, phone, role, is_active, city_id) valu
 insert into public.user_role_memberships(user_id, role, city_id) values (t.id('cust'), 'customer', t.id('city')), (t.id('cust2'), 'customer', t.id('city'));
 insert into public.vendors(id, user_id, name, vendor_type, latitude, longitude, city_id, is_open, is_active, approval_status, commission_percent)
 values (t.id('vendor'), t.id('vendor_user'), 'Biryani House', 'hotel', 15.0, 75.0, t.id('city'), true, true, 'approved', 15);
-insert into public.categories(id, name, sort_order, vendor_id) values (t.id('cat'), 'Biryani', 1, t.id('vendor'));
+insert into public.categories(id, name, sort_order, vendor_id) values (t.id('cat'), 'Biryani', 1, t.id('vendor')), (t.id('cat2'), 'Snacks', 2, t.id('vendor'));
 insert into public.products(id, vendor_id, category_id, name, price) values
   (t.id('p1'), t.id('vendor'), t.id('cat'), 'Chicken Biryani', 200),
   (t.id('p2'), t.id('vendor'), t.id('cat'), 'Mutton Biryani', 120),
   (t.id('p3'), t.id('vendor'), null, 'Water Bottle', 50),
-  (t.id('p4'), t.id('vendor'), t.id('cat'), 'Raita', 40);
+  (t.id('p4'), t.id('vendor'), t.id('cat'), 'Raita', 40),
+  (t.id('p5'), t.id('vendor'), t.id('cat2'), 'Samosa', 30);
 insert into public.product_variants(id, product_id, label, price) values (t.id('half'), t.id('p2'), 'Half', 120), (t.id('full'), t.id('p2'), 'Full', 200);
 -- near address ~3 km north, far address ~7.2 km north of the hotel
 insert into public.customer_addresses(id, user_id, label, recipient_name, phone, lat, lng, city_id) values
@@ -181,6 +182,81 @@ select t.as_user(t.id('cust'));
 select t.fails('customer is not a vendor', $$select public.vendor_get_website_customers()$$, 'Vendor access required');
 select t.fails('customer cannot list storefronts', $$select public.admin_list_storefronts()$$, 'Not allowed');
 
+
+-- ---------- settings and customisation ----------
+reset role;
+insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', 1000, 'test: top up');
+set local role authenticated;
+select t.as_user(t.id('vendor_user'));
+select t.fails('bad instagram link', $$select public.vendor_save_website('{"instagram_url":"http://insta.example/x"}')$$, 'instagram.com');
+select t.fails('cash and UPI both off', $$select public.vendor_save_website('{"accept_cash":false,"accept_upi":false}')$$, 'kam se kam ek');
+select t.fails('only an opening time', $$select public.vendor_save_website('{"website_open_time":"10:00"}')$$, 'dono');
+select t.fails('bad phone', $$select public.vendor_save_website('{"contact_phone":"12345"}')$$, '10 digit');
+select t.eq('save settings', public.vendor_save_website(jsonb_build_object(
+  'min_order_amount', 150, 'delivery_radius_km', 6, 'accept_cash', false,
+  'about', 'Family restaurant since 1998', 'announcement', '10% off on your first order', 'contact_phone', '98765 43210',
+  'whatsapp_phone', '+919876543210', 'instagram_url', 'https://instagram.com/biryani_house', 'seo_title', 'Biryani House, order online',
+  'category_order', jsonb_build_array(t.id('cat2'), t.id('cat'))))#>>'{storefront,about}', 'Family restaurant since 1998');
+select t.eq('phone spaces removed', (select contact_phone from public.vendor_storefronts where id = t.id('sf')), '9876543210');
+select t.eq('categories in website order', (select string_agg(c->>'name', ',' order by ord) from jsonb_array_elements(public.vendor_list_website_categories()) with ordinality x(c, ord)), 'Snacks,Biryani');
+reset role;
+set local role anon;
+select t.eq('website shows about', public.get_storefront('biryani-house')->>'about', 'Family restaurant since 1998');
+select t.eq('website shows offer line', public.get_storefront('biryani-house')->>'announcement', '10% off on your first order');
+select t.eq('website shows instagram', public.get_storefront('biryani-house')#>>'{contact,instagram}', 'https://instagram.com/biryani_house');
+select t.eq('website shows min order', (public.get_storefront('biryani-house')#>>'{rules,min_order}')::numeric, 150::numeric);
+select t.eq('website shows cash off', (public.get_storefront('biryani-house')#>>'{rules,cash}')::boolean, false);
+select t.eq('menu follows category order', public.get_storefront_menu(t.id('sf'))->0->>'category', 'Snacks');
+reset role;
+set local role authenticated;
+select t.as_user(t.id('cust'));
+select set_config('sndmart.internal_checkout', 'false', true);
+select t.fails('cash refused when hotel takes UPI only', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":5}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'cash on delivery nahi leta');
+select t.fails('below minimum order', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":2}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'minimum order');
+select t.fails('beyond hotel''s km limit', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":6}]')$$, t.id('sf'), t.id('addr_far'), t.id('p5')), '6 km');
+select t.eq('quote says minimum order', public.get_website_quote(t.id('sf'), t.id('addr_near'), jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 2)))->>'problem', 'Is hotel ka minimum order Rs 150 hai.');
+select t.eq('UPI order within the limits', (select subtotal from public.checkout_website_order(t.id('sf'), t.id('addr_near'), 'upi', jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 6)))), 162::numeric);  -- 6 x (30 less 10%)
+-- hide a category
+select t.as_user(t.id('vendor_user'));
+select t.eq('hide Snacks', jsonb_typeof(public.vendor_save_website(jsonb_build_object('hidden_category_ids', jsonb_build_array(t.id('cat2'))))), 'object');
+select t.eq('Snacks marked hidden', (select (c->>'hidden')::boolean from jsonb_array_elements(public.vendor_list_website_categories()) c where c->>'name' = 'Snacks'), true);
+select t.eq('hidden category not on the menu', (select count(*) from jsonb_array_elements(public.get_storefront_menu(t.id('sf'))) c where c->>'category' = 'Snacks'), 0::bigint);
+select t.as_user(t.id('cust'));
+select t.fails('hidden category cannot be ordered', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1},{"product_id":"%s","quantity":9}]')$$, t.id('sf'), t.id('addr_near'), t.id('p1'), t.id('p5')), 'not sold on this website');
+-- website hours: a window that is never "now", then cleared
+select t.as_user(t.id('vendor_user'));
+select public.vendor_save_website(jsonb_build_object('hidden_category_ids', '[]'::jsonb,
+  'website_open_time', to_char((now() at time zone 'Asia/Kolkata') + interval '2 hours', 'HH24:MI'),
+  'website_close_time', to_char((now() at time zone 'Asia/Kolkata') + interval '3 hours', 'HH24:MI')));
+select t.eq('closed outside website hours', (public.vendor_get_my_website()->>'accepting_orders')::boolean, false);
+select t.eq('reason names the hours', public.vendor_get_my_website()->>'closed_reason' like 'Website par orders %', true);
+select public.vendor_save_website('{"website_open_time":"","website_close_time":""}');
+select t.eq('open again without hours', (public.vendor_get_my_website()->>'accepting_orders')::boolean, true);
+-- overnight hours (6 PM to 2 AM)
+reset role;
+select t.eq('no hours set = always within hours', public.storefront_within_hours(null::public.vendor_storefronts, now()), true);
+update public.vendor_storefronts set website_open_time = '18:00', website_close_time = '02:00' where id = t.id('sf');
+select t.eq('overnight: 11 PM open', public.storefront_within_hours((select v from public.vendor_storefronts v where id = t.id('sf')), '2026-12-19 23:00+05:30'), true);
+select t.eq('overnight: 1 AM open', public.storefront_within_hours((select v from public.vendor_storefronts v where id = t.id('sf')), '2026-12-20 01:00+05:30'), true);
+select t.eq('overnight: noon closed', public.storefront_within_hours((select v from public.vendor_storefronts v where id = t.id('sf')), '2026-12-20 12:00+05:30'), false);
+update public.vendor_storefronts set website_open_time = null, website_close_time = null where id = t.id('sf');
+
+-- ---------- dashboard ----------
+update public.orders set status = 'delivered' where channel = 'website' and status = 'pending' and vendor_id = t.id('vendor');
+set local role authenticated;
+select t.as_user(t.id('vendor_user'));
+select t.eq('dashboard orders', (public.vendor_website_dashboard(30)->>'orders')::int >= 4, true);
+select t.eq('dashboard daily points', jsonb_array_length(public.vendor_website_dashboard(30)->'daily'), 30);
+select t.eq('dashboard today has the orders', (public.vendor_website_dashboard(1)->'daily'->0->>'orders')::int >= 4, true);
+select t.eq('dashboard top item', public.vendor_website_dashboard(30)->'top_items'->0->>'name', 'Samosa');
+select t.eq('dashboard new customers', (public.vendor_website_dashboard(30)->>'new_customers')::int, 1);
+select t.eq('dashboard repeat customers', (public.vendor_website_dashboard(30)->>'repeat_customers')::int, 1);
+select t.eq('dashboard net = vendor amount - charges', (public.vendor_website_dashboard(30)->>'net_earning')::numeric,
+  (select sum(vendor_amount - vendor_delivery_charge) from public.orders where channel = 'website' and status = 'delivered'));
+select t.as_user(t.id('cust'));
+select t.fails('customer cannot read the dashboard', $$select public.vendor_website_dashboard(30)$$, 'Vendor access required');
+reset role;
+set local role authenticated;
 -- ---------- admin: plan, suspend ----------
 select t.as_user(t.id('admin'));
 select t.eq('admin sees website', jsonb_array_length(public.admin_list_storefronts()), 1);
