@@ -67,6 +67,13 @@ begin
   return s.base_charge + ceil(greatest(d - s.base_km, 0)) * s.per_km_after;
 end $$;
 
+-- Sndmart's delivery charge for one website order of this hotel (20261219120000_vendor_own_delivery.sql makes it 0
+-- for a hotel that delivers its own orders).
+create or replace function public.website_order_delivery_charge(p_vendor public.vendors, p_distance_km numeric)
+returns numeric language sql stable security definer set search_path to 'public' as $$
+  select public.website_delivery_charge(p_vendor.city_id, p_distance_km)
+$$;
+
 create or replace function public.website_base_domain() returns text language sql immutable as $$ select 'sndmart.in'::text $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -287,7 +294,7 @@ begin
   end if;
   s := public.website_settings(v.city_id);
   bal := public.vendor_wallet_balance(v.id);
-  if bal - coalesce(p_charge, s.base_charge) < s.wallet_floor then
+  if bal - coalesce(p_charge, public.website_order_delivery_charge(v, 0)) < s.wallet_floor then
     return 'Hotel abhi website par order nahi le raha. Thodi der baad try karein.';
   end if;
   return null;
@@ -419,7 +426,7 @@ begin
     if a.id is not null and v.latitude is not null and a.lat is not null then d := public.fee_distance_km(a.lng, a.lat, v.longitude, v.latitude); end if;
   end if;
   fee := public.storefront_customer_delivery_fee(st, sub);
-  charge := public.website_delivery_charge(v.city_id, d);
+  charge := public.website_order_delivery_charge(v, d);
   return jsonb_build_object('lines', lines, 'subtotal', sub, 'delivery_fee', fee, 'total', sub + fee, 'distance_km', d,
                             'problem', public.storefront_order_problem(st, null, sub, d),
                             'min_order', st.min_order_amount, 'cash', st.accept_cash, 'upi', st.accept_upi,
@@ -469,7 +476,7 @@ begin
   end if;
 
   if v.latitude is not null and a.lat is not null then v_distance := public.fee_distance_km(a.lng, a.lat, v.longitude, v.latitude); end if;
-  v_charge := public.website_delivery_charge(v.city_id, v_distance);
+  v_charge := public.website_order_delivery_charge(v, v_distance);
   -- the hotel wallet may go down to the floor (-300), never below it
   v_reason := public.storefront_closed_reason(st, v_charge);
   if v_reason is not null then raise exception '%', v_reason; end if;
@@ -1116,7 +1123,7 @@ declare f text;
 begin
   -- internal helpers: server only
   foreach f in array array[
-    'public.website_settings(uuid)', 'public.website_delivery_charge(uuid, numeric)',
+    'public.website_settings(uuid)', 'public.website_delivery_charge(uuid, numeric)', 'public.website_order_delivery_charge(public.vendors, numeric)',
     'public.trg_storefront_rules()', 'public.website_unit_price(public.vendor_storefronts, public.products, public.product_variants)',
     'public.storefront_closed_reason(public.vendor_storefronts, numeric)', 'public.storefront_customer_delivery_fee(public.vendor_storefronts, numeric)',
     'public.website_cart_lines(public.vendor_storefronts, jsonb)', 'public.website_order_delivered_charge()',
