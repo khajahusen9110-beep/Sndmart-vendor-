@@ -599,8 +599,8 @@ private fun MainVendorAppContent(
                 if ((vendor.vendorType ?: "hotel") != "hotel") { while (true) { viewModel.refreshQuotes(); kotlinx.coroutines.delay(60_000) } }
             }
 
-            // hotels: load the website card's state once
-            LaunchedEffect(vendor.id) { if ((vendor.vendorType ?: "hotel") == "hotel") viewModel.refreshWebsite() }
+            // every seller (hotel or shop): load the website card's state once; the server says who is eligible
+            LaunchedEffect(vendor.id) { viewModel.refreshWebsite() }
             // own delivery or Sndmart delivery, for every kind of shop
             val deliveryMode by viewModel.deliveryMode.collectAsStateWithLifecycle()
             LaunchedEffect(vendor.id) { viewModel.loadDeliveryMode() }
@@ -770,7 +770,7 @@ private fun MainVendorAppContent(
                                         onOpenQuotes = if ((vendor.vendorType ?: "hotel") != "hotel") ({ showingQuotesScreen = true }) else null,
                                         websiteLive = myWebsite?.storefront?.isLive == true,
                                         websiteUrl = myWebsite?.storefront?.url,
-                                        onOpenWebsite = if ((vendor.vendorType ?: "hotel") == "hotel" && myWebsite?.eligible != false) ({ showingWebsiteScreen = true }) else null,
+                                        onOpenWebsite = if (myWebsite?.eligible == true) ({ showingWebsiteScreen = true }) else null,
                                         deliveryMode = deliveryMode,
                                         onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) }
                                     )

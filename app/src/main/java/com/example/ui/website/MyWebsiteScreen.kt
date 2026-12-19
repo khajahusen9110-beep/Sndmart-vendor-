@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.*
 import com.example.util.WebsiteMath
+import com.example.ui.LocalVendorLabels
 import com.example.ui.delivery.DeliveryModeCard
 import kotlinx.coroutines.delay
 
@@ -86,7 +87,7 @@ fun MyWebsiteScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = onRefresh) { Text("Try again") }
                 }
-                !website.eligible -> Text("The website is for approved hotels for now.", color = Muted, modifier = Modifier.padding(24.dp))
+                !website.eligible -> Text("Your website opens once your account is approved. It is not available for your category yet.", color = Muted, modifier = Modifier.padding(24.dp))
                 website.storefront == null || website.storefront.status == "draft" ->
                     WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile, deliveryMode, onSetDeliveryMode)
                 else -> website.storefront?.let { store ->
@@ -467,7 +468,7 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
                     Switch(checked = ownHours, onCheckedChange = { ownHours = it })
                 }
                 Text(if (ownHours) "The website takes orders only between these times (it can run past midnight, like 18:00 to 02:00)."
-                     else "The website takes orders whenever your hotel is open in the app.", fontSize = 13.sp, color = Muted)
+                     else "The website takes orders whenever you are open in the app.", fontSize = 13.sp, color = Muted)
                 if (ownHours) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = openTime, onValueChange = { openTime = it.take(5) }, singleLine = true, label = { Text("Opens (HH:MM)") },
                         isError = !validTime(openTime), modifier = Modifier.weight(1f))
@@ -574,7 +575,7 @@ private fun LookTab(
             }
         }
         item {
-            InfoCard("About your hotel") {
+            InfoCard(if (LocalVendorLabels.current.isShop) "About your shop" else "About your hotel") {
                 OutlinedTextField(value = tagline, onValueChange = { tagline = it.take(120) }, singleLine = true, label = { Text("One line under your name") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = about, onValueChange = { about = it.take(600) }, minLines = 3, label = { Text("About us (${about.length}/600)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = announcement, onValueChange = { announcement = it.take(120) }, singleLine = true, label = { Text("Offer line at the top, like \"10% off on first order\"") }, modifier = Modifier.fillMaxWidth())
@@ -594,8 +595,8 @@ private fun LookTab(
             }
         }
         item {
-            InfoCard("Menu on the website") {
-                if (categories.isEmpty()) Text("No menu categories yet.", color = Muted, fontSize = 13.sp)
+            InfoCard(if (LocalVendorLabels.current.isShop) "Products on the website" else "Menu on the website") {
+                if (categories.isEmpty()) Text(if (LocalVendorLabels.current.isShop) "No product categories yet." else "No menu categories yet.", color = Muted, fontSize = 13.sp)
                 Text("Use the arrows to set the order. Switch off to hide a category on the website only.", fontSize = 13.sp, color = Muted)
                 order.forEachIndexed { i, id ->
                     val cat = byId[id] ?: return@forEachIndexed
@@ -615,7 +616,7 @@ private fun LookTab(
             InfoCard("Google search") {
                 OutlinedTextField(value = seoTitle, onValueChange = { seoTitle = it.take(70) }, singleLine = true, label = { Text("Title (${seoTitle.length}/70)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = seoDescription, onValueChange = { seoDescription = it.take(160) }, minLines = 2, label = { Text("Description (${seoDescription.length}/160)") }, modifier = Modifier.fillMaxWidth())
-                Text("Empty = your hotel name and a standard line.", fontSize = 12.sp, color = Muted)
+                Text("Empty = your name and a standard line.", fontSize = 12.sp, color = Muted)
             }
         }
         item {

@@ -1066,6 +1066,7 @@ begin
            st.website_discount_percent, st.customer_delivery_fee_mode, st.customer_delivery_fee, st.free_delivery_above,
            st.suspended_reason, st.went_live_at, st.created_at,
            v.id as vendor_id, v.name as vendor_name, v.city_id, ci.name as city_name, public.vendor_wallet_balance(v.id) as wallet_balance,
+           public.website_vendor_kind(v) as kind, (select c.name from public.store_categories c where c.id = v.store_category_id) as category,
            coalesce(o.orders_30d, 0) as orders_30d, coalesce(o.sales_30d, 0) as sales_30d,
            coalesce(o.commission_30d, 0) as commission_30d, coalesce(o.delivery_charges_30d, 0) as delivery_charges_30d
       from public.vendor_storefronts st

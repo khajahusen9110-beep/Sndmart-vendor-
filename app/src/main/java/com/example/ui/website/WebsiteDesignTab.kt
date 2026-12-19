@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.*
+import com.example.ui.LocalVendorLabels
 import com.example.util.ImageShrink
 import com.example.util.WebsiteMath
 import kotlinx.coroutines.launch
@@ -52,7 +53,7 @@ private val OkGreen = Color(0xFF16A34A)
 private val Palette = listOf("#E23744", "#F97316", "#EAB308", "#16A34A", "#0D9488", "#2563EB", "#7C3AED", "#DB2777", "#111827", "#334155", "#FFFFFF", "#F8FAFC", "#0F172A")
 private val Fonts = listOf("system" to "Simple", "poppins" to "Poppins", "montserrat" to "Montserrat", "nunito" to "Nunito", "playfair" to "Playfair", "lora" to "Lora")
 private val SectionLabels = mapOf(
-    "announcement" to "Offer line", "hero" to "Banner", "featured" to "Specials", "menu" to "Menu (always on)",
+    "announcement" to "Offer line", "hero" to "Banner", "featured" to "Specials", "menu" to "Menu / products (always on)",
     "gallery" to "Photo gallery", "about" to "About us", "hours" to "Timings", "contact" to "Contact", "map" to "Map"
 )
 
@@ -109,6 +110,7 @@ fun WebsiteDesignTab(
     actions: WebsiteDesignActions,
     onLoadPrices: () -> Unit
 ) {
+    val shop = LocalVendorLabels.current.isShop
     val uri = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -214,14 +216,14 @@ fun WebsiteDesignTab(
             }
         }
         item {
-            Card("Font, buttons aur menu") {
+            Card(if (shop) "Font, buttons aur products" else "Font, buttons aur menu") {
                 Text("Font", fontSize = 13.sp, color = Muted)
                 ChipRow(Fonts, d.font) { d = d.copy(font = it) }
                 Text("Buttons", fontSize = 13.sp, color = Muted)
                 ChipRow(listOf("rounded" to "Gol kone", "pill" to "Pill", "square" to "Seedhe"), d.buttonStyle) { d = d.copy(buttonStyle = it) }
-                Text("Menu", fontSize = 13.sp, color = Muted)
+                Text(if (shop) "Products" else "Menu", fontSize = 13.sp, color = Muted)
                 ChipRow(listOf("list" to "List", "grid" to "Photo cards", "compact" to "Chhota (photo bina)"), d.menuStyle) { d = d.copy(menuStyle = it) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Menu search", Modifier.weight(1f)); Switch(d.showSearch, { d = d.copy(showSearch = it) }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Search box", Modifier.weight(1f)); Switch(d.showSearch, { d = d.copy(showSearch = it) }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("\"Veg only\" filter", Modifier.weight(1f)); Switch(d.showVegFilter, { d = d.copy(showVegFilter = it) }) }
             }
         }
@@ -232,11 +234,11 @@ fun WebsiteDesignTab(
                 ChipRow(listOf("banner" to "Badi photo", "split" to "Photo + text", "compact" to "Chhota", "none" to "Banner nahi"), d.heroStyle) { d = d.copy(heroStyle = it) }
                 if (d.heroStyle != "none") {
                     OutlinedTextField(value = d.heroTitle ?: "", onValueChange = { d = d.copy(heroTitle = it.take(60)) }, singleLine = true,
-                        label = { Text("Heading (khali = hotel ka naam)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (shop) "Heading (khali = dukaan ka naam)" else "Heading (khali = hotel ka naam)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroSubtitle ?: "", onValueChange = { d = d.copy(heroSubtitle = it.take(140)) },
                         label = { Text("Ek line, jaise \"Since 1998, best biryani in town\"") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroButtonText ?: "", onValueChange = { d = d.copy(heroButtonText = it.take(24)) }, singleLine = true,
-                        label = { Text("Button text (khali = See the menu)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (shop) "Button text (khali = Shop now)" else "Button text (khali = See the menu)") }, modifier = Modifier.fillMaxWidth())
                     if (d.heroImageUrl != null) {
                         coil.compose.AsyncImage(model = d.heroImageUrl, contentDescription = "Banner photo", contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
@@ -267,10 +269,10 @@ fun WebsiteDesignTab(
 
         // ---- specials
         item {
-            Card("Khaas dishes (specials)") {
+            Card(if (shop) "Khaas products (specials)" else "Khaas dishes (specials)") {
                 val names = d.featuredProductIds.mapNotNull { id -> items.firstOrNull { it.productId == id }?.name }
-                Text(if (names.isEmpty()) "Koi dish nahi chuni." else names.joinToString(", "), fontSize = 13.sp)
-                OutlinedButton(enabled = items.isNotEmpty(), onClick = { pickingSpecials = true }) { Text("Dishes chunein (8 tak)") }
+                Text(if (names.isEmpty()) (if (shop) "Koi product nahi chuna." else "Koi dish nahi chuni.") else names.joinToString(", "), fontSize = 13.sp)
+                OutlinedButton(enabled = items.isNotEmpty(), onClick = { pickingSpecials = true }) { Text(if (shop) "Products chunein (8 tak)" else "Dishes chunein (8 tak)") }
             }
         }
 
@@ -346,7 +348,7 @@ fun WebsiteDesignTab(
         var chosen by remember { mutableStateOf(d.featuredProductIds) }
         AlertDialog(
             onDismissRequest = { pickingSpecials = false },
-            title = { Text("Khaas dishes (${chosen.size}/8)") },
+            title = { Text(if (LocalVendorLabels.current.isShop) "Khaas products (${chosen.size}/8)" else "Khaas dishes (${chosen.size}/8)") },
             text = {
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(items) { it2 ->
