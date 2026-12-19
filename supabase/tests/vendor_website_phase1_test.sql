@@ -261,6 +261,71 @@ select t.as_user(t.id('cust'));
 select t.fails('customer cannot read the dashboard', $$select public.vendor_website_dashboard(30)$$, 'Vendor access required');
 reset role;
 set local role authenticated;
+
+-- ---------- design: templates, draft, preview, publish, versions ----------
+reset role;
+set local role authenticated;
+select t.as_user(t.id('vendor_user'));
+select t.eq('4 starter templates', jsonb_array_length(public.vendor_get_website_design()->'templates'), 4);
+select t.eq('starts on the first template', public.vendor_get_website_design()#>>'{draft,layout}', 'classic');
+select t.eq('nothing unpublished yet', (public.vendor_get_website_design()->>'has_unpublished_changes')::boolean, false);
+select t.eq('save draft', (public.vendor_save_website_design(jsonb_build_object(
+  'colors', jsonb_build_object('primary', '#123ABC'), 'hero', jsonb_build_object('style', 'banner', 'title', 'Best biryani in town', 'image_url', 'https://zennmoughfhennwgecgo.supabase.co/storage/v1/object/public/restaurant-images/v1/hero.jpg'),
+  'featured_product_ids', jsonb_build_array(t.id('p1'), gen_random_uuid()),
+  'sections', jsonb_build_array(jsonb_build_object('type', 'menu', 'visible', false), jsonb_build_object('type', 'hero', 'visible', true), jsonb_build_object('type', 'junk'))))
+  ->>'has_unpublished_changes')::boolean, true);
+select t.eq('colour lower-cased', public.vendor_get_website_design()#>>'{draft,colors,primary}', '#123abc');
+select t.eq('menu is always shown', (select (x->>'visible')::boolean from jsonb_array_elements(public.vendor_get_website_design()#>'{draft,sections}') x where x->>'type' = 'menu'), true);
+select t.eq('section order kept, all 9 kinds', (select array_agg(x->>'type') from jsonb_array_elements(public.vendor_get_website_design()#>'{draft,sections}') x)::text,
+  '{menu,hero,announcement,featured,gallery,about,hours,contact,map}');
+select t.eq('only own items featured', public.vendor_get_website_design()#>'{draft,featured_product_ids}', jsonb_build_array(t.id('p1')));
+select t.fails('bad colour', $$select public.vendor_save_website_design('{"colors":{"primary":"red"}}')$$, 'RRGGBB');
+select t.fails('outside photo link', $$select public.vendor_save_website_design('{"gallery":["https://evil.example/x.jpg"]}')$$, 'upload');
+select t.fails('long banner heading', format($$select public.vendor_save_website_design('{"hero":{"title":"%s"}}')$$, repeat('x', 61)), '60 akshar');
+select t.eq('gallery photo saved', jsonb_array_length(public.vendor_save_website_design(jsonb_build_object('gallery', jsonb_build_array('https://zennmoughfhennwgecgo.supabase.co/storage/v1/object/public/restaurant-images/v1/hero.jpg')))#>'{draft,gallery}'), 1);
+create temp table pv as select public.vendor_get_website_design()->>'preview_url' as url;
+grant select on pv to anon, authenticated;
+reset role;
+set local role anon;
+select t.eq('customers do not see the draft yet', public.get_storefront('biryani-house')#>>'{design,hero,title}', null::text);
+select t.eq('preview link shows the draft', public.get_storefront_preview('biryani-house', (select split_part(url, 'preview=', 2) from pv))#>>'{design,hero,title}', 'Best biryani in town');
+select t.eq('wrong preview token', public.get_storefront_preview('biryani-house', 'aaaaaaaaaaaaaaaaaaaaaaaa'), null::jsonb);
+reset role;
+set local role authenticated;
+select t.as_user(t.id('vendor_user'));
+select t.eq('publish = version 1', (public.vendor_publish_website_design()->>'design_version')::int, 1);
+reset role;
+set local role anon;
+select t.eq('customers see the published banner', public.get_storefront('biryani-house')#>>'{design,hero,title}', 'Best biryani in town');
+select t.eq('menu still served', jsonb_array_length(public.get_storefront_menu(t.id('sf'))) > 0, true);
+reset role;
+set local role authenticated;
+select t.as_user(t.id('vendor_user'));
+select t.eq('switch template keeps banner text', public.vendor_apply_website_template('modern', true)#>>'{draft,hero,title}', 'Best biryani in town');
+select t.eq('switch template takes its layout', public.vendor_get_website_design()#>>'{draft,layout}', 'modern');
+select t.eq('switch template takes its colours', public.vendor_get_website_design()#>>'{draft,colors,primary}', '#2563eb');
+select t.eq('publish = version 2', (public.vendor_publish_website_design()->>'design_version')::int, 2);
+select t.eq('two versions kept', jsonb_array_length(public.vendor_get_website_design()->'versions'), 2);
+select t.eq('restore version 1 brings back its layout', public.vendor_restore_website_version(1)#>>'{draft,layout}', 'classic');
+select t.eq('restored colour in draft', public.vendor_get_website_design()#>>'{draft,colors,primary}', '#123abc');
+select t.eq('discard draft', (public.vendor_discard_website_draft()->>'has_unpublished_changes')::boolean, false);
+select t.fails('unknown version', $$select public.vendor_restore_website_version(99)$$, 'nahi mila');
+select t.eq('new preview link', (select url from pv) <> public.vendor_reset_website_preview_link()->>'preview_url', true);
+select t.fails('domain needs the Rs 999 plan', $$select public.vendor_set_website_domain('biryanihouse.in')$$, 'Rs 999');
+select t.as_user(t.id('cust'));
+select t.fails('customer cannot edit a design', $$select public.vendor_save_website_design('{}')$$, 'Vendor access required');
+select t.fails('customer cannot add templates', $$select public.admin_save_website_template('{"key":"x1x","name":"X","layout":"bold"}')$$, 'Not allowed');
+select t.as_user(t.id('admin'));
+select t.eq('admin adds a template', public.admin_save_website_template(jsonb_build_object('key', 'festive', 'name', 'Festive', 'layout', 'bold',
+  'defaults', jsonb_build_object('colors', jsonb_build_object('primary', '#b91c1c'), 'font', 'playfair', 'menu_style', 'grid'), 'sort_order', 50))->>'layout', 'bold');
+select t.fails('template with a bad layout', $$select public.admin_save_website_template('{"key":"odd","name":"Odd","layout":"zigzag"}')$$, 'layout');
+select t.eq('admin lists 5 templates', jsonb_array_length(public.admin_list_website_templates()), 5);
+select t.eq('admin hides a template', (public.admin_save_website_template('{"key":"festive","is_active":false}')->>'is_active')::boolean, false);
+select t.as_user(t.id('vendor_user'));
+select t.eq('hidden template not offered', jsonb_array_length(public.vendor_list_website_templates()), 4);
+select t.fails('hidden template cannot be applied', $$select public.vendor_apply_website_template('festive')$$, 'ab nahi');
+reset role;
+set local role authenticated;
 -- ---------- admin: plan, suspend ----------
 select t.as_user(t.id('admin'));
 select t.eq('admin sees website', jsonb_array_length(public.admin_list_storefronts()), 1);
@@ -269,6 +334,33 @@ select t.eq('admin moves to Rs 999 plan: 0%', (public.admin_set_storefront_plan(
 select t.eq('back to 5% plan gets the city rate again', (public.admin_set_storefront_plan(t.id('sf'), 'commission_5')->>'website_commission_percent')::numeric, 5::numeric);
 select t.eq('admin special rate kept', (public.admin_set_storefront_plan(t.id('sf'), 'commission_5', 3)->>'website_commission_percent')::numeric, 3::numeric);
 select t.eq('admin moves to Rs 999 plan again', (public.admin_set_storefront_plan(t.id('sf'), 'subscription_999')->>'website_commission_percent')::numeric, 0::numeric);
+-- ---------- custom domain (Rs 999 plan) ----------
+select t.as_user(t.id('vendor_user'));
+select t.eq('add domain', public.vendor_set_website_domain('https://www.BiryaniHouse.in/')->>'domain', 'biryanihouse.in');
+select t.eq('domain pending', public.vendor_get_website_domain()->>'status', 'pending');
+select t.eq('two DNS records', jsonb_array_length(public.vendor_get_website_domain()->'records'), 2);
+select t.fails('sndmart domain refused', $$select public.vendor_set_website_domain('shop.sndmart.in')$$, 'nahi jod');
+select t.fails('bad domain', $$select public.vendor_set_website_domain('not a domain')$$, 'biryanihouse.in');
+reset role;
+set local role anon;
+select t.eq('unverified domain does not open the site', public.get_storefront('biryanihouse.in'), null::jsonb);
+reset role;
+set local role authenticated;
+select t.as_user(t.id('vendor_user'));
+select t.fails('vendor cannot verify own domain', format($$select public.admin_set_website_domain_status('%s', 'verified')$$, t.id('sf')), 'Not allowed');
+select t.as_user(t.id('admin'));
+select t.eq('admin sees the domain', jsonb_array_length(public.admin_list_website_domains()), 1);
+select t.eq('admin verifies', (public.admin_set_website_domain_status(t.id('sf'), 'verified')->>'verified')::boolean, true);
+reset role;
+set local role anon;
+select t.eq('verified domain opens the site', public.get_storefront('www.biryanihouse.in')->>'slug', 'biryani-house');
+select t.eq('site url is the domain', public.get_storefront('biryanihouse.in')->>'url', 'https://biryanihouse.in');
+reset role;
+set local role authenticated;
+select t.as_user(t.id('admin'));
+select t.eq('back to 5% plan clears the domain', public.admin_set_storefront_plan(t.id('sf'), 'commission_5')->>'custom_domain', null::text);
+select t.eq('domain status reset', (select domain_status from public.vendor_storefronts where id = t.id('sf')), 'none');
+select t.eq('monthly plan once more', (public.admin_set_storefront_plan(t.id('sf'), 'subscription_999')->>'plan'), 'subscription_999');
 select t.eq('admin saves city rates', (public.admin_save_website_settings(t.id('city'), '{"base_charge":60}')->>'base_charge')::numeric, 60::numeric);
 reset role;
 select t.eq('new base charge used', public.website_delivery_charge(t.id('city'), 3), 60::numeric);
@@ -281,6 +373,8 @@ select t.fails('vendor cannot change plan via admin RPC', format($$select public
 reset role;
 set local role anon;
 select t.eq('suspended site is gone', public.get_storefront('biryani-house'), null::jsonb);
+reset role;
+select t.eq('no preview for a suspended site', public.get_storefront_preview('biryani-house', (select preview_token from public.vendor_storefronts limit 1)), null::jsonb);
 
 reset role;
 select 'ALL VENDOR WEBSITE TESTS PASSED' as result;
