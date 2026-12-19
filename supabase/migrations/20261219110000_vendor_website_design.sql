@@ -28,6 +28,8 @@ create table if not exists public.website_templates (
   -- design defaults a hotel starts from (same shape as a hotel's design, see website_clean_design)
   defaults           jsonb not null default '{}'::jsonb,
   requires_plan      text check (requires_plan is null or requires_plan = 'subscription_999'),
+  -- who sees it: every seller, only hotels (food) or only shops (kirana, fruits, bakery, electronics...)
+  for_kind           text not null default 'all' check (for_kind in ('all', 'hotel', 'shop')),
   is_active          boolean not null default true,
   sort_order         int not null default 100,
   created_at         timestamptz not null default now(),
@@ -73,27 +75,37 @@ create index if not exists website_design_versions_sf_idx on public.website_desi
 create or replace function public.website_custom_domain_target() returns text language sql immutable as $$ select 'stores.sndmart.in'::text $$;
 
 -- Starter templates, one per built-in layout. The admin can edit them or add more.
-insert into public.website_templates(key, name, description, layout, defaults, sort_order) values
-  ('classic', 'Classic', 'Logo, offer line and the full menu in a list. Simple and fast.', 'classic',
+insert into public.website_templates(key, name, description, layout, defaults, sort_order, for_kind) values
+  ('classic', 'Classic', 'Logo, offer line and everything you sell in a list. Simple and fast.', 'classic',
    '{"colors":{"primary":"#e23744","accent":"#16a34a","background":"#ffffff","text":"#1e293b"},"font":"system","button_style":"rounded",
      "hero":{"style":"compact"},"menu_style":"list",
      "sections":[{"type":"announcement","visible":true},{"type":"hero","visible":true},{"type":"featured","visible":true},{"type":"menu","visible":true},
-                 {"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"gallery","visible":false},{"type":"map","visible":false}]}', 10),
-  ('modern', 'Modern', 'Big photo banner, dishes as cards with photos.', 'modern',
+                 {"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"gallery","visible":false},{"type":"map","visible":false}]}', 10, 'all'),
+  ('modern', 'Modern', 'Big photo banner, items as cards with photos.', 'modern',
    '{"colors":{"primary":"#2563eb","accent":"#f97316","background":"#f8fafc","text":"#0f172a"},"font":"poppins","button_style":"pill",
      "hero":{"style":"banner"},"menu_style":"grid",
      "sections":[{"type":"hero","visible":true},{"type":"announcement","visible":true},{"type":"featured","visible":true},{"type":"menu","visible":true},
-                 {"type":"gallery","visible":true},{"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"map","visible":true}]}', 20),
-  ('minimal', 'Minimal', 'Clean text-first menu with lots of white space.', 'minimal',
+                 {"type":"gallery","visible":true},{"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"map","visible":true}]}', 20, 'all'),
+  ('minimal', 'Minimal', 'Clean text-first list with lots of white space.', 'minimal',
    '{"colors":{"primary":"#111827","accent":"#059669","background":"#ffffff","text":"#111827"},"font":"lora","button_style":"square",
      "hero":{"style":"none"},"menu_style":"compact",
      "sections":[{"type":"announcement","visible":true},{"type":"menu","visible":true},{"type":"about","visible":true},{"type":"hours","visible":true},
-                 {"type":"contact","visible":true},{"type":"hero","visible":false},{"type":"featured","visible":false},{"type":"gallery","visible":false},{"type":"map","visible":false}]}', 30),
+                 {"type":"contact","visible":true},{"type":"hero","visible":false},{"type":"featured","visible":false},{"type":"gallery","visible":false},{"type":"map","visible":false}]}', 30, 'all'),
   ('bold', 'Bold', 'Dark colours, large headings and a split banner. Good for restaurants and cafes.', 'bold',
    '{"colors":{"primary":"#facc15","accent":"#f97316","background":"#0f172a","text":"#f8fafc"},"font":"montserrat","button_style":"pill",
      "hero":{"style":"split"},"menu_style":"grid",
      "sections":[{"type":"hero","visible":true},{"type":"featured","visible":true},{"type":"announcement","visible":true},{"type":"menu","visible":true},
-                 {"type":"gallery","visible":true},{"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"map","visible":true}]}', 40)
+                 {"type":"gallery","visible":true},{"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"map","visible":true}]}', 40, 'hotel'),
+  ('daily-needs', 'Daily Needs', 'Fresh green look, product photos in a grid with offers on top. Good for kirana, fruits & vegetables, dairy.', 'modern',
+   '{"colors":{"primary":"#16a34a","accent":"#f59e0b","background":"#f7fdf8","text":"#14532d"},"font":"poppins","button_style":"rounded",
+     "hero":{"style":"compact"},"menu_style":"grid",
+     "sections":[{"type":"announcement","visible":true},{"type":"hero","visible":true},{"type":"featured","visible":true},{"type":"menu","visible":true},
+                 {"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"about","visible":false},{"type":"gallery","visible":false},{"type":"map","visible":true}]}', 50, 'shop'),
+  ('showroom', 'Showroom', 'Large banner and big product cards. Good for electronics, gifts, jewellery, footwear and home decor.', 'bold',
+   '{"colors":{"primary":"#6366f1","accent":"#ec4899","background":"#ffffff","text":"#111827"},"font":"montserrat","button_style":"pill",
+     "hero":{"style":"split"},"menu_style":"grid",
+     "sections":[{"type":"hero","visible":true},{"type":"featured","visible":true},{"type":"announcement","visible":true},{"type":"menu","visible":true},
+                 {"type":"gallery","visible":true},{"type":"about","visible":true},{"type":"hours","visible":true},{"type":"contact","visible":true},{"type":"map","visible":true}]}', 60, 'shop')
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------------------------------------
@@ -239,6 +251,9 @@ begin
     'accepting_orders', reason is null and not (p_draft and st.status = 'draft'), 'closed_reason', coalesce(reason, case when p_draft and st.status = 'draft' then 'Ye preview hai. Website abhi live nahi hai.' end),
     'delivery', jsonb_build_object('mode', st.customer_delivery_fee_mode, 'fee', st.customer_delivery_fee, 'free_above', st.free_delivery_above),
     'design', public.storefront_design(st, p_draft),
+    -- 'hotel' sells food (menu, veg marks); 'shop' sells products (MRP, pack size, brand)
+    'kind', coalesce(public.website_vendor_kind(v), 'hotel'),
+    'category', (select c.name from public.store_categories c where c.id = v.store_category_id),
     'vendor', jsonb_build_object('id', v.id, 'name', v.name, 'logo_url', v.logo_url, 'banner_url', v.banner_url, 'address', v.address,
                                  'city_id', v.city_id, 'is_open', v.is_open, 'opening_time', v.opening_time, 'closing_time', v.closing_time,
                                  'latitude', v.latitude, 'longitude', v.longitude));
@@ -297,6 +312,7 @@ begin
       from public.products p
      where p.vendor_id = st.vendor_id and p.is_active and p.is_available
        and (p.category_id is null or not (p.category_id = any (st.hidden_category_ids)))
+       and public.website_item_problem(p) is null
   ), sellable as (
     select * from items i where (i.has_variants and jsonb_array_length(i.variants) > 0) or (not i.has_variants and i.web_price is not null)
   )
@@ -304,7 +320,15 @@ begin
     select coalesce(array_position(st.category_order, c.id), 100000) cat_pos, coalesce(c.sort_order, 9999) cat_sort, coalesce(c.name, 'Menu') cat_name,
            jsonb_build_object('category_id', c.id, 'category', coalesce(c.name, 'Menu'),
              'items', jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'description', s.description, 'image_url', s.image_url,
-                                                   'is_veg', s.is_veg, 'food_type', s.food_type, 'price', s.web_price, 'variants', s.variants)
+                                                   'is_veg', s.is_veg, 'food_type', s.food_type, 'price', s.web_price, 'variants', s.variants,
+                                                   -- shop items: MRP shown struck out only when it is above the website price
+                                                   'mrp', case when s.mrp > coalesce(s.web_price, 0) then s.mrp end,
+                                                   'unit', nullif(trim(s.unit), ''), 'brand', nullif(trim(s.brand), ''),
+                                                   'min_qty', greatest(coalesce(s.min_order_qty, 1), 1),
+                                                   'custom', case when coalesce(s.is_customizable, false) and coalesce(s.custom_allow_note, false) then
+                                                     jsonb_build_object('note_label', coalesce(nullif(trim(s.custom_note_label), ''), 'Message'),
+                                                                        'required', coalesce(s.custom_required, false),
+                                                                        'extra_charge', coalesce(s.custom_extra_charge, 0)) end)
                                 order by s.name)) cat
       from sellable s left join public.categories c on c.id = s.category_id
      group by c.id, c.sort_order, c.name
@@ -335,9 +359,10 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'key', t.key, 'name', t.name, 'description', t.description, 'layout', t.layout,
                                                        'preview_image_url', t.preview_image_url, 'defaults', t.defaults,
                                                        'locked', t.requires_plan is not null and coalesce(st.plan, 'commission_5') <> t.requires_plan,
-                                                       'selected', t.id = st.template_id)
+                                                       'selected', t.id = st.template_id, 'for_kind', t.for_kind)
                                      order by t.sort_order, t.name)
-                     from public.website_templates t where t.is_active), '[]'::jsonb);
+                     from public.website_templates t
+                    where t.is_active and t.for_kind in ('all', coalesce(public.website_vendor_kind((select v from public.vendors v where v.id = vid)), 'hotel'))), '[]'::jsonb);
 end $$;
 
 -- Everything the Design tab needs.
@@ -378,6 +403,9 @@ declare st public.vendor_storefronts := public.vendor_my_storefront_for_update()
 begin
   select * into t from public.website_templates where key = p_template_key and is_active;
   if t.id is null then raise exception 'Ye template ab nahi hai.'; end if;
+  if t.for_kind <> 'all' and t.for_kind is distinct from public.website_vendor_kind((select v from public.vendors v where v.id = st.vendor_id)) then
+    raise exception 'Ye template aapki category ke liye nahi hai.';
+  end if;
   if t.requires_plan is not null and st.plan <> t.requires_plan then raise exception 'Ye template Rs 999 wale plan ke saath milta hai.'; end if;
   cur := coalesce(st.draft_design, st.published_design, '{}'::jsonb);
   d := t.defaults;
@@ -525,7 +553,7 @@ begin
                                     order by t.sort_order, t.name) from public.website_templates t), '[]'::jsonb);
 end $$;
 
--- p: key (new or existing), name, description, layout, preview_image_url, defaults, requires_plan, is_active, sort_order.
+-- p: key (new or existing), name, description, layout, preview_image_url, defaults, requires_plan, for_kind, is_active, sort_order.
 create or replace function public.admin_save_website_template(p jsonb)
 returns jsonb language plpgsql security definer set search_path to 'public' as $$
 declare t public.website_templates; k text := lower(trim(coalesce(p->>'key', ''))); clean jsonb;
@@ -533,18 +561,19 @@ begin
   if not public.is_super_admin() then raise exception 'Not allowed'; end if;
   select * into t from public.website_templates where key = k;
   clean := public.website_clean_design(coalesce(p->'defaults', t.defaults, '{}'::jsonb), '{}'::jsonb, null) - 'featured_product_ids' - 'gallery';
-  insert into public.website_templates as w(key, name, description, layout, preview_image_url, defaults, requires_plan, is_active, sort_order, updated_at, updated_by)
+  insert into public.website_templates as w(key, name, description, layout, preview_image_url, defaults, requires_plan, for_kind, is_active, sort_order, updated_at, updated_by)
   values (k, coalesce(nullif(trim(p->>'name'), ''), t.name), coalesce(nullif(trim(p->>'description'), ''), t.description),
           coalesce(p->>'layout', t.layout), coalesce(nullif(trim(p->>'preview_image_url'), ''), t.preview_image_url), clean,
           case when p ? 'requires_plan' then nullif(p->>'requires_plan', '') else t.requires_plan end,
+          coalesce(nullif(p->>'for_kind', ''), t.for_kind, 'all'),
           coalesce((p->>'is_active')::boolean, t.is_active, true), coalesce((p->>'sort_order')::int, t.sort_order, 100), now(), auth.uid())
   on conflict (key) do update set name = excluded.name, description = excluded.description, layout = excluded.layout,
-     preview_image_url = excluded.preview_image_url, defaults = excluded.defaults, requires_plan = excluded.requires_plan,
+     preview_image_url = excluded.preview_image_url, defaults = excluded.defaults, requires_plan = excluded.requires_plan, for_kind = excluded.for_kind,
      is_active = excluded.is_active, sort_order = excluded.sort_order, updated_at = now(), updated_by = auth.uid()
   returning * into t;
   return to_jsonb(t);
 exception
-  when check_violation then raise exception 'Template sahi nahi hai: key (a-z, 0-9, -), naam 2-40 akshar, layout classic/modern/minimal/bold, photo link https se.';
+  when check_violation then raise exception 'Template sahi nahi hai: key (a-z, 0-9, -), naam 2-40 akshar, layout classic/modern/minimal/bold, kiske liye all/hotel/shop, photo link https se.';
   when not_null_violation then raise exception 'Naye template ke liye key, naam aur layout zaroori hain.';
 end $$;
 

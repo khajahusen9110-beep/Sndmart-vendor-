@@ -57,6 +57,28 @@ begin
   return s;
 end $$;
 
+-- Which sellers can have a website, and as what: 'hotel' (food) or 'shop' (a Sndmart store category such as Kirana & Grocery,
+-- Vegetables & Fruits, Bakery & Cakes, Electronics). Null = no website (for example the parked Medical & Pharmacy category).
+create or replace function public.website_vendor_kind(p_vendor public.vendors)
+returns text language sql stable security definer set search_path to 'public' as $$
+  select case
+    when p_vendor.id is null then null
+    when p_vendor.vendor_type::text = 'hotel' and p_vendor.store_category_id is null then 'hotel'
+    when p_vendor.store_category_id is not null and exists (
+           select 1 from public.store_categories c
+            where c.id = p_vendor.store_category_id and c.is_active and coalesce(c.template, 'standard') <> 'prescription') then 'shop'
+  end
+$$;
+
+-- The seller's commission on Sndmart app orders: a hotel's own rate, a shop's city category rate (as checkout_store_order uses).
+create or replace function public.vendor_app_commission_percent(p_vendor public.vendors)
+returns numeric language sql stable security definer set search_path to 'public' as $$
+  select case when public.website_vendor_kind(p_vendor) = 'shop'
+              then coalesce((select cc.commission_percent from public.city_store_categories cc
+                              where cc.city_id = p_vendor.city_id and cc.category_id = p_vendor.store_category_id), 10)
+              else p_vendor.commission_percent end
+$$;
+
 -- Sndmart's delivery charge to the hotel for one website order: base charge up to base_km, then per_km_after for every
 -- started km (5.5 km = 6 km = Rs 60, 7.2 km = 8 km = Rs 80).
 create or replace function public.website_delivery_charge(p_city_id uuid, p_distance_km numeric)
@@ -269,13 +291,13 @@ $$;
 create or replace function public.storefront_order_problem(p_storefront public.vendor_storefronts, p_payment text, p_subtotal numeric, p_distance_km numeric)
 returns text language plpgsql stable as $$
 begin
-  if p_payment = 'cash' and not p_storefront.accept_cash then return 'Ye hotel website par cash on delivery nahi leta. UPI se pay karein.'; end if;
-  if p_payment = 'upi' and not p_storefront.accept_upi then return 'Ye hotel website par sirf cash on delivery leta hai.'; end if;
+  if p_payment = 'cash' and not p_storefront.accept_cash then return 'Is website par cash on delivery nahi hai. UPI se pay karein.'; end if;
+  if p_payment = 'upi' and not p_storefront.accept_upi then return 'Is website par sirf cash on delivery hai.'; end if;
   if coalesce(p_subtotal, 0) < p_storefront.min_order_amount then
-    return format('Is hotel ka minimum order Rs %s hai.', trim_scale(p_storefront.min_order_amount));
+    return format('Is website par minimum order Rs %s hai.', trim_scale(p_storefront.min_order_amount));
   end if;
   if p_storefront.delivery_radius_km is not null and coalesce(p_distance_km, 0) > p_storefront.delivery_radius_km then
-    return format('Ye hotel %s km tak hi deliver karta hai.', trim_scale(p_storefront.delivery_radius_km));
+    return format('Ye website %s km tak hi deliver karti hai.', trim_scale(p_storefront.delivery_radius_km));
   end if;
   return null;
 end $$;
@@ -288,14 +310,14 @@ begin
   if p_storefront.id is null or p_storefront.status <> 'live' then return 'Ye website abhi order nahi le rahi.'; end if;
   select * into v from public.vendors where id = p_storefront.vendor_id;
   if v.id is null or not v.is_active or v.approval_status <> 'approved' then return 'Ye website abhi order nahi le rahi.'; end if;
-  if not v.is_open then return 'Hotel abhi band hai. Thodi der baad try karein.'; end if;
+  if not v.is_open then return 'Abhi band hai. Thodi der baad try karein.'; end if;
   if not public.storefront_within_hours(p_storefront) then
     return format('Website par orders %s se %s tak liye jaate hain.', to_char(p_storefront.website_open_time, 'HH12:MI AM'), to_char(p_storefront.website_close_time, 'HH12:MI AM'));
   end if;
   s := public.website_settings(v.city_id);
   bal := public.vendor_wallet_balance(v.id);
   if bal - coalesce(p_charge, public.website_order_delivery_charge(v, 0)) < s.wallet_floor then
-    return 'Hotel abhi website par order nahi le raha. Thodi der baad try karein.';
+    return 'Abhi website par order nahi liye ja rahe. Thodi der baad try karein.';
   end if;
   return null;
 end $$;
@@ -309,11 +331,28 @@ returns numeric language sql stable as $$
            else p_storefront.customer_delivery_fee end
 $$;
 
+-- Can this product be ordered on a website at all? Shop items that need a price quote, made-to-order items that need
+-- hours of notice (the website has no scheduled delivery yet) and items that need the customer's photo stay app-only.
+-- Returns null when it can, otherwise the reason.
+create or replace function public.website_item_problem(p public.products)
+returns text language sql stable as $$
+  select case
+    when coalesce(p.needs_quote, false) then format('%s needs a price quote from the shop. Please ask for it in the Sndmart app.', p.name)
+    when coalesce(p.is_customizable, false) and coalesce(p.custom_lead_hours, 0) > 0
+      then format('%s is made to order and needs %s hour(s) notice. Please order it in the Sndmart app.', p.name, p.custom_lead_hours)
+    when coalesce(p.is_customizable, false) and coalesce(p.custom_required, false) and coalesce(p.custom_allow_photo, false)
+      then format('%s needs your photo. Please order it in the Sndmart app.', p.name)
+  end
+$$;
+
 -- Prices a website cart. Raises when an item is not sold on the website.
+-- The same item rules as the app's shop checkout: minimum quantity, a size must be chosen, and a message on
+-- customisable items (cakes, gifts) with the item's extra charge.
+drop function if exists public.website_cart_lines(public.vendor_storefronts, jsonb);
 create or replace function public.website_cart_lines(p_storefront public.vendor_storefronts, p_items jsonb)
-returns table(product_id uuid, variant_id uuid, product_name text, variant_label text, quantity numeric, unit_price numeric)
+returns table(product_id uuid, variant_id uuid, product_name text, variant_label text, quantity numeric, unit_price numeric, custom_note text)
 language plpgsql stable security definer set search_path to 'public' as $$
-declare x jsonb; pr public.products; pv public.product_variants; qty numeric; unit numeric;
+declare x jsonb; pr public.products; pv public.product_variants; qty numeric; unit numeric; note text; problem text;
 begin
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Cart is empty'; end if;
   if jsonb_array_length(p_items) > 60 then raise exception 'Too many items in one order'; end if;
@@ -325,17 +364,36 @@ begin
     if pr.id is null then
       raise exception '% is no longer available. Please remove it from your cart.', coalesce((select p.name from public.products p where p.id = (x->>'product_id')::uuid), 'An item');
     end if;
+    problem := public.website_item_problem(pr);
+    if problem is not null then raise exception '%', problem; end if;
+    if qty < coalesce(pr.min_order_qty, 1) then
+      raise exception 'The minimum order for % is % (you chose %).', pr.name, pr.min_order_qty, trim_scale(qty);
+    end if;
     if nullif(x->>'variant_id', '') is not null then
       select * into pv from public.product_variants v where v.id = (x->>'variant_id')::uuid and v.product_id = pr.id and v.is_active and v.is_available;
       if pv.id is null then raise exception '% (selected size) is no longer available. Please remove it from your cart.', pr.name; end if;
+    elsif exists (select 1 from public.product_variants v where v.product_id = pr.id and v.is_active) then
+      raise exception 'Please choose a size / option for %.', pr.name;
     end if;
     if pr.category_id is not null and pr.category_id = any (p_storefront.hidden_category_ids) then
       raise exception '% is not sold on this website right now. Please remove it from your cart.', pr.name;
     end if;
     unit := public.website_unit_price(p_storefront, pr, pv);
     if unit is null then raise exception '% is not sold on this website right now. Please remove it from your cart.', pr.name; end if;
+    note := nullif(btrim(coalesce(x->>'custom_note', '')), '');
+    if nullif(btrim(coalesce(x->>'custom_photo_path', '')), '') is not null then
+      raise exception 'Photos cannot be added on the website yet. Please order % in the Sndmart app.', pr.name;
+    end if;
+    if note is not null and not (coalesce(pr.is_customizable, false) and coalesce(pr.custom_allow_note, false)) then
+      raise exception '% does not take a message.', pr.name;
+    end if;
+    if note is not null and char_length(note) > 300 then raise exception 'The message for % is too long (300 letters at most).', pr.name; end if;
+    if coalesce(pr.is_customizable, false) and pr.custom_required and coalesce(pr.custom_allow_note, false) and note is null then
+      raise exception 'Please write the message for %.', pr.name;
+    end if;
+    if note is not null and coalesce(pr.custom_extra_charge, 0) > 0 then unit := unit + pr.custom_extra_charge; end if;
     product_id := pr.id; variant_id := pv.id; product_name := pr.name; variant_label := coalesce(pv.label, '');
-    quantity := qty; unit_price := unit;
+    quantity := qty; unit_price := unit; custom_note := note;
     return next;
   end loop;
 end $$;
@@ -444,6 +502,7 @@ language plpgsql security definer set search_path to 'public' as $$
 declare
   o public.orders; st public.vendor_storefronts; v public.vendors; a public.customer_addresses; me public.profiles; l record;
   v_sub numeric := 0; v_fee numeric; v_charge numeric; v_commission numeric; v_distance numeric := 0; v_reason text; v_sig text; v_dup uuid;
+  v_cod_limit numeric;
 begin
   if public.is_maintenance_mode() then raise exception 'Service is temporarily unavailable for maintenance. Please try again shortly.'; end if;
   if auth.uid() is null then raise exception 'Authentication required'; end if;
@@ -459,7 +518,7 @@ begin
   select * into v from public.vendors where id = st.vendor_id;
   select * into a from public.customer_addresses where id = p_address_id and user_id = auth.uid();
   if a.id is null then raise exception 'Please choose a delivery address'; end if;
-  if a.city_id is not null and a.city_id <> v.city_id then raise exception 'This hotel does not deliver to the selected address'; end if;
+  if a.city_id is not null and a.city_id <> v.city_id then raise exception 'This website does not deliver to the selected address'; end if;
 
   -- same duplicate-order guard as the app checkout
   select string_agg(distinct (x->>'product_id'), ',' order by (x->>'product_id')) into v_sig from jsonb_array_elements(p_items) x;
@@ -490,8 +549,8 @@ begin
   returning * into o;
 
   for l in select * from public.website_cart_lines(st, p_items) loop
-    insert into public.order_items(order_id, product_id, variant_id, product_name, variant_label, quantity, unit_price, total_price, vendor_id)
-    values (o.id, l.product_id, l.variant_id, l.product_name, l.variant_label, l.quantity, l.unit_price, l.quantity * l.unit_price, v.id);
+    insert into public.order_items(order_id, product_id, variant_id, product_name, variant_label, quantity, unit_price, total_price, vendor_id, custom_note)
+    values (o.id, l.product_id, l.variant_id, l.product_name, l.variant_label, l.quantity, l.unit_price, l.quantity * l.unit_price, v.id, l.custom_note);
     v_sub := v_sub + l.quantity * l.unit_price;
   end loop;
 
@@ -500,6 +559,14 @@ begin
   if v_reason is not null then raise exception '%', v_reason; end if;
   v_fee := public.storefront_customer_delivery_fee(st, v_sub);
   v_commission := round(v_sub * st.website_commission_percent / 100, 2);
+  -- a shop keeps the same cash on delivery limit as on the app (its category's city limit and its own limit)
+  if p_payment_method = 'cash' and public.website_vendor_kind(v) = 'shop' then
+    v_cod_limit := least(coalesce((select cc.cod_limit from public.city_store_categories cc where cc.city_id = v.city_id and cc.category_id = v.store_category_id), 1000000000),
+                         coalesce(v.store_cod_limit, 1000000000));
+    if v_sub + v_fee > v_cod_limit then
+      raise exception 'Cash on delivery is available only for orders up to Rs % here. Please pay with UPI.', trim_scale(v_cod_limit);
+    end if;
+  end if;
 
   perform set_config('sndmart.internal_checkout', 'true', true);
   -- vendor_amount = items - website commission + the delivery fee the hotel's customer paid (that fee is the hotel's).
@@ -670,10 +737,10 @@ returns text language plpgsql stable security definer set search_path to 'public
 declare v public.vendors; base text; cand text; i int := 1;
 begin
   select * into v from public.vendors where id = p_vendor_id;
-  base := trim(both '-' from regexp_replace(lower(coalesce(v.name, 'hotel')), '[^a-z0-9]+', '-', 'g'));
+  base := trim(both '-' from regexp_replace(lower(coalesce(v.name, 'store')), '[^a-z0-9]+', '-', 'g'));
   base := regexp_replace(base, '(sndmart|swiggy|zomato)', '', 'g');
   base := trim(both '-' from regexp_replace(base, '-+', '-', 'g'));
-  if length(base) < 3 then base := base || '-hotel'; base := trim(both '-' from base); end if;
+  if length(base) < 3 then base := base || case when public.website_vendor_kind(v) = 'shop' then '-store' else '-hotel' end; base := trim(both '-' from base); end if;
   base := trim(both '-' from left(base, 26));
   cand := base;
   while public.website_slug_problem(cand, p_vendor_id) is not null and i < 50 loop
@@ -721,7 +788,8 @@ begin
     into stats
     from public.orders o where o.vendor_id = vid and o.channel = 'website' and o.created_at > now() - interval '30 days';
   return jsonb_build_object(
-    'eligible', v.vendor_type = 'hotel' and v.store_category_id is null and v.approval_status = 'approved' and v.is_active,
+    'eligible', public.website_vendor_kind(v) is not null and v.approval_status = 'approved' and v.is_active,
+    'kind', public.website_vendor_kind(v),
     'storefront', public.storefront_json(st),
     'suggested_slug', case when st.id is null then public.website_slug_suggestion(vid) end,
     'base_domain', public.website_base_domain(),
@@ -730,7 +798,7 @@ begin
     'closed_reason', case when st.id is not null then public.storefront_closed_reason(st) end,
     'rules', jsonb_build_object('base_km', s.base_km, 'base_charge', s.base_charge, 'per_km_after', s.per_km_after,
                                 'wallet_floor', s.wallet_floor, 'wallet_alert_at', s.wallet_alert_at,
-                                'commission_percent', s.commission_percent, 'app_commission_percent', v.commission_percent,
+                                'commission_percent', s.commission_percent, 'app_commission_percent', public.vendor_app_commission_percent(v),
                                 'subscription_plan_enabled', s.subscription_plan_enabled, 'subscription_price', s.subscription_price),
     -- orders per month above which the Rs 999 plan costs less than 5% per order
     'avg_order_value', avg_order,
@@ -747,7 +815,7 @@ declare vid uuid := public.current_vendor_id(); v public.vendors; st public.vend
 begin
   if vid is null then raise exception 'Vendor access required'; end if;
   select * into v from public.vendors where id = vid;
-  if v.vendor_type <> 'hotel' or v.store_category_id is not null then raise exception 'Website abhi sirf hotels ke liye hai.'; end if;
+  if public.website_vendor_kind(v) is null then raise exception 'Is category ke liye website abhi nahi hai.'; end if;
   if v.approval_status <> 'approved' or not v.is_active then raise exception 'Aapka account approve hone ke baad website chalu kar sakte hain.'; end if;
   s := public.website_settings(v.city_id);
   select * into st from public.vendor_storefronts where vendor_id = vid for update;
@@ -1129,7 +1197,8 @@ begin
     'public.website_cart_lines(public.vendor_storefronts, jsonb)', 'public.website_order_delivered_charge()',
     'public.website_slug_problem(text, uuid)', 'public.website_slug_suggestion(uuid)', 'public.storefront_json(public.vendor_storefronts)',
     'public.storefront_within_hours(public.vendor_storefronts, timestamp with time zone)',
-    'public.storefront_order_problem(public.vendor_storefronts, text, numeric, numeric)'] loop
+    'public.storefront_order_problem(public.vendor_storefronts, text, numeric, numeric)',
+    'public.website_vendor_kind(public.vendors)', 'public.vendor_app_commission_percent(public.vendors)', 'public.website_item_problem(public.products)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;

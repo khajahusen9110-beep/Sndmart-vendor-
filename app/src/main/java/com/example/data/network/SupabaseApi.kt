@@ -193,7 +193,7 @@ interface SupabaseApi {
     suspend fun getOrders(
         @Query("vendor_id") vendorIdFilter: String,
         @Query("status") statusFilter: String = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,scheduled_for,scheduled_until,prepare_from,customer_id,address_id,channel,order_items(id,product_name,quantity,unit_price,total_price,custom_note,custom_photo_path,item_status,reject_reason),address:customer_addresses!orders_address_id_fkey(address_line,landmark,recipient_name,phone)",
+        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,scheduled_for,scheduled_until,prepare_from,customer_id,address_id,channel,delivery_by,order_items(id,product_name,quantity,unit_price,total_price,custom_note,custom_photo_path,item_status,reject_reason),address:customer_addresses!orders_address_id_fkey(address_line,landmark,recipient_name)",
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
         @Query("offset") offset: Int? = 0
@@ -272,6 +272,15 @@ interface SupabaseApi {
 
     @POST("rest/v1/rpc/vendor_list_website_categories")
     suspend fun vendorListWebsiteCategories(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_get_delivery_mode")
+    suspend fun vendorGetDeliveryMode(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_set_delivery_mode")
+    suspend fun vendorSetDeliveryMode(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_order_contact")
+    suspend fun vendorOrderContact(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
 
     @POST("rest/v1/rpc/vendor_get_website_design")
     suspend fun vendorGetWebsiteDesign(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>

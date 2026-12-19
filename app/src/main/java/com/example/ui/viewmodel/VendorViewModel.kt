@@ -806,6 +806,21 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { repository.getWebsiteDashboard(days).onSuccess { _websiteDashboard.value = it }.onFailure { _websiteError.value = it.message } }
     }
 
+    // Own delivery or Sndmart delivery (all orders of this shop)
+    private val _deliveryMode = MutableStateFlow<DeliveryMode?>(null)
+    val deliveryMode: StateFlow<DeliveryMode?> = _deliveryMode.asStateFlow()
+    fun loadDeliveryMode() {
+        viewModelScope.launch { repository.getDeliveryMode().onSuccess { _deliveryMode.value = it } }
+    }
+    fun setDeliveryMode(mode: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.setDeliveryMode(mode)
+            r.onSuccess { _deliveryMode.value = it }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    suspend fun orderContact(orderId: String): OrderContact? = repository.getOrderContact(orderId).getOrNull()
+
     // Website design (Design tab) and the hotel's own domain
     private val _websiteDesign = MutableStateFlow<WebsiteDesignState?>(null)
     val websiteDesign: StateFlow<WebsiteDesignState?> = _websiteDesign.asStateFlow()

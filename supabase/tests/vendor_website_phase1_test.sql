@@ -159,7 +159,7 @@ select t.eq('balance -240', public.vendor_wallet_balance(t.id('vendor')), -240::
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select t.eq('-240 - 50 = -290 still allowed', (select channel from public.checkout_website_order(t.id('sf'), t.id('addr_near'), 'cash', jsonb_build_array(jsonb_build_object('product_id', t.id('p1'), 'quantity', 1)))), 'website');
-select t.fails('-240 - 80 = -320 is refused', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":3}]')$$, t.id('sf'), t.id('addr_far'), t.id('p4')), 'order nahi le raha');
+select t.fails('-240 - 80 = -320 is refused', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":3}]')$$, t.id('sf'), t.id('addr_far'), t.id('p4')), 'order nahi liye ja rahe');
 reset role;
 update public.orders set status = 'delivered' where id = (select id from o2);  -- +108-5.40+30 = 132.60, -80
 select t.eq('wallet note shows the customer delivery fee', (select description from public.vendor_wallet_transactions where order_id = (select id from o2) and type = 'credit') like '%+ delivery fee Rs 30 = Rs 132.6 credited%', true);
@@ -215,10 +215,10 @@ reset role;
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select set_config('sndmart.internal_checkout', 'false', true);
-select t.fails('cash refused when hotel takes UPI only', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":5}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'cash on delivery nahi leta');
+select t.fails('cash refused when hotel takes UPI only', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":5}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'cash on delivery nahi hai');
 select t.fails('below minimum order', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":2}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'minimum order');
 select t.fails('beyond hotel''s km limit', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":6}]')$$, t.id('sf'), t.id('addr_far'), t.id('p5')), '6 km');
-select t.eq('quote says minimum order', public.get_website_quote(t.id('sf'), t.id('addr_near'), jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 2)))->>'problem', 'Is hotel ka minimum order Rs 150 hai.');
+select t.eq('quote says minimum order', public.get_website_quote(t.id('sf'), t.id('addr_near'), jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 2)))->>'problem', 'Is website par minimum order Rs 150 hai.');
 select t.eq('UPI order within the limits', (select subtotal from public.checkout_website_order(t.id('sf'), t.id('addr_near'), 'upi', jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 6)))), 162::numeric);  -- 6 x (30 less 10%)
 -- hide a category
 select t.as_user(t.id('vendor_user'));
@@ -319,7 +319,7 @@ select t.as_user(t.id('admin'));
 select t.eq('admin adds a template', public.admin_save_website_template(jsonb_build_object('key', 'festive', 'name', 'Festive', 'layout', 'bold',
   'defaults', jsonb_build_object('colors', jsonb_build_object('primary', '#b91c1c'), 'font', 'playfair', 'menu_style', 'grid'), 'sort_order', 50))->>'layout', 'bold');
 select t.fails('template with a bad layout', $$select public.admin_save_website_template('{"key":"odd","name":"Odd","layout":"zigzag"}')$$, 'layout');
-select t.eq('admin lists 5 templates', jsonb_array_length(public.admin_list_website_templates()), 5);
+select t.eq('admin lists 7 templates', jsonb_array_length(public.admin_list_website_templates()), 7);
 select t.eq('admin hides a template', (public.admin_save_website_template('{"key":"festive","is_active":false}')->>'is_active')::boolean, false);
 select t.as_user(t.id('vendor_user'));
 select t.eq('hidden template not offered', jsonb_array_length(public.vendor_list_website_templates()), 4);

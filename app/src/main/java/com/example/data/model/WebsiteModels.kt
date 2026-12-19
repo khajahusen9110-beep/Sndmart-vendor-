@@ -456,3 +456,25 @@ data class WebsiteDomain(
         }
     }
 }
+
+// ---------------------------------------------------------------- own delivery (20261219120000_vendor_own_delivery.sql)
+
+data class DeliveryMode(val mode: String, val openOwnDeliveries: Int, val openRiderDeliveries: Int) {
+    val isOwn: Boolean get() = mode == "own"
+    companion object {
+        fun parse(raw: String): DeliveryMode {
+            val o = JSONObject(raw)
+            return DeliveryMode(o.optString("mode", "sndmart"), o.optInt("open_own_deliveries"), o.optInt("open_rider_deliveries"))
+        }
+    }
+}
+
+/** The customer's contact for one order the shop delivers itself (or a website order). */
+data class OrderContact(val name: String?, val phone: String?, val address: String?, val landmark: String?, val lat: Double?, val lng: Double?) {
+    companion object {
+        fun parse(raw: String): OrderContact {
+            val o = JSONObject(raw)
+            return OrderContact(o.strOrNull("name"), o.strOrNull("phone"), o.strOrNull("address"), o.strOrNull("landmark"), o.numOrNull("lat"), o.numOrNull("lng"))
+        }
+    }
+}

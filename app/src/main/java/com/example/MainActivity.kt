@@ -601,6 +601,9 @@ private fun MainVendorAppContent(
 
             // hotels: load the website card's state once
             LaunchedEffect(vendor.id) { if ((vendor.vendorType ?: "hotel") == "hotel") viewModel.refreshWebsite() }
+            // own delivery or Sndmart delivery, for every kind of shop
+            val deliveryMode by viewModel.deliveryMode.collectAsStateWithLifecycle()
+            LaunchedEffect(vendor.id) { viewModel.loadDeliveryMode() }
 
             if (showingWebsiteScreen) {
                 com.example.ui.website.MyWebsiteScreen(
@@ -632,6 +635,8 @@ private fun MainVendorAppContent(
                         onSetDomain = { d, done -> viewModel.setWebsiteDomain(d, done) },
                         onRemoveDomain = { done -> viewModel.removeWebsiteDomain(done) }
                     ),
+                    deliveryMode = deliveryMode,
+                    onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) },
                     onBack = { showingWebsiteScreen = false }
                 )
             } else if (showingQuotesScreen) {
@@ -765,7 +770,9 @@ private fun MainVendorAppContent(
                                         onOpenQuotes = if ((vendor.vendorType ?: "hotel") != "hotel") ({ showingQuotesScreen = true }) else null,
                                         websiteLive = myWebsite?.storefront?.isLive == true,
                                         websiteUrl = myWebsite?.storefront?.url,
-                                        onOpenWebsite = if ((vendor.vendorType ?: "hotel") == "hotel" && myWebsite?.eligible != false) ({ showingWebsiteScreen = true }) else null
+                                        onOpenWebsite = if ((vendor.vendorType ?: "hotel") == "hotel" && myWebsite?.eligible != false) ({ showingWebsiteScreen = true }) else null,
+                                        deliveryMode = deliveryMode,
+                                        onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) }
                                     )
                                 }
 
@@ -819,6 +826,7 @@ private fun MainVendorAppContent(
                                     OrdersScreen(
                                         state = ordersState,
                                         loadCustomPhotoUrl = { p -> viewModel.customPhotoUrl(p) },
+                                        loadOrderContact = { id -> viewModel.orderContact(id) },
                                         onFilterChange = { filter ->
                                             viewModel.setOrdersFilter(filter)
                                         },

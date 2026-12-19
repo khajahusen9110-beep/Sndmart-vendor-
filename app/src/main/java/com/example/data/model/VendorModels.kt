@@ -251,10 +251,15 @@ data class Order(
     // when the shop may start preparing a scheduled order (before this the server refuses "Preparing")
     val prepare_from: String? = null,
     // where the order came from: "app" or "website" (the hotel's own website)
-    val channel: String? = null
+    val channel: String? = null,
+    // who delivers it: "sndmart" (rider) or "vendor" (own delivery), fixed when the order was placed
+    val delivery_by: String? = null
 ) {
     val isScheduled: Boolean get() = !scheduled_for.isNullOrBlank()
     val isWebsiteOrder: Boolean get() = channel == "website"
+    val isOwnDelivery: Boolean get() = delivery_by == "vendor"
+    /** The customer's number and address are shown only for orders the shop delivers itself and for its website orders. */
+    val showsCustomerContact: Boolean get() = isOwnDelivery || isWebsiteOrder
     val scheduledForMillis: Long? get() = parseIsoMillis(scheduled_for)
     val prepareFromMillis: Long? get() = parseIsoMillis(prepare_from)
     val orderNumber: String? get() = order_number

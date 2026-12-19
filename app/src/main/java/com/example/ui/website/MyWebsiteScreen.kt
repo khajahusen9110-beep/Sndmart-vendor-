@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.*
 import com.example.util.WebsiteMath
+import com.example.ui.delivery.DeliveryModeCard
 import kotlinx.coroutines.delay
 
 private val Blue = Color(0xFF2563EB)
@@ -67,6 +68,8 @@ fun MyWebsiteScreen(
     design: WebsiteDesignState?,
     domain: WebsiteDomain?,
     designActions: WebsiteDesignActions,
+    deliveryMode: DeliveryMode? = null,
+    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -85,11 +88,11 @@ fun MyWebsiteScreen(
                 }
                 !website.eligible -> Text("The website is for approved hotels for now.", color = Muted, modifier = Modifier.padding(24.dp))
                 website.storefront == null || website.storefront.status == "draft" ->
-                    WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile)
+                    WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile, deliveryMode, onSetDeliveryMode)
                 else -> website.storefront?.let { store ->
                     WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
                         onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile,
-                        design, domain, designActions)
+                        design, domain, designActions, deliveryMode, onSetDeliveryMode)
                 }
             }
         }
@@ -105,7 +108,9 @@ private fun WebsiteSetup(
     bannerUrl: String?,
     onCheckSlug: suspend (String) -> SlugCheck?,
     onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    deliveryMode: DeliveryMode?,
+    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit
 ) {
     val rules = website.rules
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -178,8 +183,14 @@ private fun WebsiteSetup(
                             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                     }
                     4 -> DeliveryFeeEditor(feeMode, fee, freeAbove, { feeMode = it }, { fee = it }, { freeAbove = it })
-                    5 -> {
-                        Text("Sndmart riders deliver your website orders. For each delivered website order Sndmart takes a delivery charge from your wallet:", fontSize = 14.sp)
+                    5 -> if (deliveryMode?.isOwn == true) {
+                        DeliveryModeCard(deliveryMode, onSetDeliveryMode)
+                        Text("You deliver your website orders yourself, so Sndmart takes no delivery charge for them.", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("• The delivery fee your customer pays (your setting) is yours.", fontSize = 14.sp)
+                        Text("• Your wallet can go down to ${rs(rules.walletFloor)}. At ${rs(rules.walletFloor)} the website stops taking orders until the balance goes up.", fontSize = 14.sp)
+                    } else {
+                        DeliveryModeCard(deliveryMode, onSetDeliveryMode)
+                        Text("Sndmart riders deliver your website orders. For each delivered website order Sndmart takes a delivery charge from your wallet:", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                         Text("• ${rs(rules.baseCharge)} up to ${rules.baseKm.toInt()} km, then ${rs(rules.perKmAfter)} for every km (5.5 km counts as 6 km).", fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                         Text("• Your wallet can go down to ${rs(rules.walletFloor)}. At ${rs(rules.walletFloor)} the website stops taking orders until the balance goes up.", fontSize = 14.sp)
                         Text("• A minus balance is recovered automatically from your next order earnings. You get an alert at ${rs(rules.walletAlertAt)}.", fontSize = 14.sp)
@@ -278,7 +289,9 @@ private fun WebsiteHome(
     onOpenProfile: () -> Unit,
     design: WebsiteDesignState?,
     domain: WebsiteDomain?,
-    designActions: WebsiteDesignActions
+    designActions: WebsiteDesignActions,
+    deliveryMode: DeliveryMode?,
+    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Dashboard", "Design", "Settings", "Look", "Rates", "Customers", "Wallet")
@@ -293,7 +306,7 @@ private fun WebsiteHome(
         when (tab) {
             0 -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
             1 -> WebsiteDesignTab(design, prices, designActions, onLoadPrices)
-            2 -> SettingsTab(website, store, onSave, domain, designActions)
+            2 -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode)
             3 -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
             4 -> RatesTab(prices, store, onSavePrices)
             5 -> CustomersTab(customers)
@@ -426,7 +439,7 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
 private fun validTime(t: String): Boolean = WebsiteMath.isValidTime(t)
 
 @Composable
-private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit, domain: WebsiteDomain?, designActions: WebsiteDesignActions) {
+private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit, domain: WebsiteDomain?, designActions: WebsiteDesignActions, deliveryMode: DeliveryMode?, onSetDeliveryMode: (String, (String?) -> Unit) -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var ownHours by remember(store) { mutableStateOf(store.openTime != null) }
@@ -503,6 +516,7 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
                     TextButton(enabled = !saving, onClick = { save(mapOf("plan" to "commission_5")) }) { Text("Switch to 5% plan") }
             }
         }
+        item { DeliveryModeCard(deliveryMode, onSetDeliveryMode) }
         item { WebsiteDomainCard(domain, designActions) }
         message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {

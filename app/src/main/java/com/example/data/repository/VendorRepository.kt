@@ -656,7 +656,7 @@ class VendorRepository(
                 val errorBodyStr = try { response.errorBody()?.string() } catch (_: Exception) { null }
                 if (errorBodyStr?.contains("orders_address_id_fkey") == true || errorBodyStr?.contains("customer_addresses") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true) {
                     android.util.Log.w("VendorRepository", "Address join not resolved, retrying without constraint hint: $errorBodyStr")
-                    val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,order_items(id,product_name,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name,phone)"
+                    val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name)"
                     response = api.getOrders(
                         vendorIdFilter = "eq.$vendorId",
                         statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
@@ -667,7 +667,7 @@ class VendorRepository(
 
                     if (!response.isSuccessful && response.code() == 400) {
                         android.util.Log.w("VendorRepository", "Customer addresses join not resolved, retrying base query")
-                        val baseSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,order_items(id,product_name,quantity,unit_price,total_price)"
+                        val baseSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,quantity,unit_price,total_price)"
                         response = api.getOrders(
                             vendorIdFilter = "eq.$vendorId",
                             statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
@@ -1239,6 +1239,15 @@ class VendorRepository(
 
     suspend fun getWebsiteCategories(): Result<List<WebsiteCategory>> =
         websiteCall("Could not load menu categories", { WebsiteCategory.listFrom(it) }) { api.vendorListWebsiteCategories() }
+
+    // ---- own delivery: the shop delivers its orders itself
+    suspend fun getDeliveryMode(): Result<DeliveryMode> =
+        websiteCall("Could not load the delivery setting", { DeliveryMode.parse(it) }) { api.vendorGetDeliveryMode() }
+    suspend fun setDeliveryMode(mode: String): Result<DeliveryMode> =
+        websiteCall("Could not change the delivery setting", { DeliveryMode.parse(it) }) { api.vendorSetDeliveryMode(mapOf("p_mode" to mode)) }
+    /** The customer's number and address for an order this shop delivers itself (or a website order). */
+    suspend fun getOrderContact(orderId: String): Result<OrderContact> =
+        websiteCall("Could not load the customer's details", { OrderContact.parse(it) }) { api.vendorOrderContact(mapOf("p_order_id" to orderId)) }
 
     // ---- website design (draft, templates, publish, versions, preview link) and own domain
     private suspend fun designCall(fallback: String, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<WebsiteDesignState?> =
