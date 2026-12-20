@@ -286,6 +286,13 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/vendor_order_contact")
     suspend fun vendorOrderContact(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
 
+    // own delivery finishes only with the customer's OTP (20261220100000_own_delivery_approval_otp.sql)
+    @POST("rest/v1/rpc/vendor_complete_own_delivery")
+    suspend fun vendorCompleteOwnDelivery(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    @POST("rest/v1/rpc/vendor_send_own_delivery_otp")
+    suspend fun vendorSendOwnDeliveryOtp(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
     @POST("rest/v1/rpc/vendor_get_website_design")
     suspend fun vendorGetWebsiteDesign(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
 

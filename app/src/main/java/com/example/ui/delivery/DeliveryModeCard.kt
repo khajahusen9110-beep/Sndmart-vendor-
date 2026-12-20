@@ -21,6 +21,7 @@ private val Teal = Color(0xFF0F766E)
  * Who delivers this shop's orders: Sndmart riders, or the shop itself.
  * With own delivery no order goes to a Sndmart rider, from the app or from the website.
  * A change applies to new orders only; orders already placed keep the way they were placed with.
+ * Own delivery needs the City Admin's approval ([DeliveryMode.allowed]); until then that choice is locked.
  */
 @Composable
 fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit) -> Unit, modifier: Modifier = Modifier) {
@@ -42,8 +43,11 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(selected = !own, enabled = !saving, onClick = { if (own) confirm = "sndmart" }, label = { Text("🛵 Sndmart delivery") })
-                    FilterChip(selected = own, enabled = !saving, onClick = { if (!own) confirm = "own" }, label = { Text("🏠 Own delivery") })
+                    FilterChip(selected = own, enabled = !saving && mode.canChooseOwn, onClick = { if (!own) confirm = "own" },
+                        label = { Text(if (mode.canChooseOwn) "🏠 Own delivery" else "🔒 Own delivery") })
                 }
+                if (!mode.canChooseOwn)
+                    Text("Own delivery needs the City Admin's approval. Ask Sndmart to switch it on for your shop.", fontSize = 12.sp, color = Muted)
                 if (own && mode.openRiderDeliveries > 0)
                     Text("${mode.openRiderDeliveries} order(s) placed earlier still go with a Sndmart rider.", fontSize = 12.sp, color = Muted)
                 if (!own && mode.openOwnDeliveries > 0)
@@ -60,7 +64,8 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (target == "own") {
                         Text("• No order goes to a Sndmart rider, neither app orders nor website orders.", fontSize = 13.sp)
-                        Text("• You see the customer's number and address, and you mark each order out for delivery and delivered.", fontSize = 13.sp)
+                        Text("• You see the customer's number and address, and you mark each order out for delivery.", fontSize = 13.sp)
+                        Text("• To mark it delivered you type the customer's 4-digit OTP, which they see in their order.", fontSize = 13.sp)
                         Text("• The delivery fee the customer pays on app orders comes to your wallet. Website orders have no Sndmart delivery charge.", fontSize = 13.sp)
                         Text("• On cash orders you keep the cash, so Sndmart's commission and fees come out of your wallet. A minus balance is taken from your next earnings.", fontSize = 13.sp)
                         Text("• This applies to new orders only.", fontSize = 13.sp, color = Muted)

@@ -1248,6 +1248,14 @@ class VendorRepository(
     /** The customer's number and address for an order this shop delivers itself (or a website order). */
     suspend fun getOrderContact(orderId: String): Result<OrderContact> =
         websiteCall("Could not load the customer's details", { OrderContact.parse(it) }) { api.vendorOrderContact(mapOf("p_order_id" to orderId)) }
+    /** Marks an own-delivery order delivered with the customer's 4-digit OTP. A wrong OTP comes back as ok = false, not as an error. */
+    suspend fun completeOwnDelivery(orderId: String, otp: String): Result<OwnDeliveryResult> =
+        websiteCall("Could not mark it delivered", { OwnDeliveryResult.parse(it) }) {
+            api.vendorCompleteOwnDelivery(mapOf("p_order_id" to orderId, "p_otp" to otp))
+        }
+    /** Sends the OTP again to the customer (app notification, and WhatsApp when set up). */
+    suspend fun sendOwnDeliveryOtp(orderId: String): Result<OwnDeliveryOtpSent> =
+        websiteCall("Could not send the OTP", { OwnDeliveryOtpSent.parse(it) }) { api.vendorSendOwnDeliveryOtp(mapOf("p_order_id" to orderId)) }
 
     // ---- website design (draft, templates, publish, versions, preview link) and own domain
     private suspend fun designCall(fallback: String, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<WebsiteDesignState?> =

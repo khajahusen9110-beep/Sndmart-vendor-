@@ -459,12 +459,59 @@ data class WebsiteDomain(
 
 // ---------------------------------------------------------------- own delivery (20261219120000_vendor_own_delivery.sql)
 
-data class DeliveryMode(val mode: String, val openOwnDeliveries: Int, val openRiderDeliveries: Int) {
+/**
+ * [allowed]: the City Admin's approval for own delivery (20261220100000_own_delivery_approval_otp.sql). Off by default;
+ * while off the shop stays on Sndmart riders. A server without that migration sends no "allowed" and decides by itself.
+ */
+data class DeliveryMode(val mode: String, val openOwnDeliveries: Int, val openRiderDeliveries: Int, val allowed: Boolean = true) {
     val isOwn: Boolean get() = mode == "own"
+    /** The "Own delivery" choice can be pressed: approved, or already on it. */
+    val canChooseOwn: Boolean get() = allowed || isOwn
     companion object {
         fun parse(raw: String): DeliveryMode {
             val o = JSONObject(raw)
-            return DeliveryMode(o.optString("mode", "sndmart"), o.optInt("open_own_deliveries"), o.optInt("open_rider_deliveries"))
+            return DeliveryMode(o.optString("mode", "sndmart"), o.optInt("open_own_deliveries"), o.optInt("open_rider_deliveries"),
+                if (o.has("allowed") && !o.isNull("allowed")) o.optBoolean("allowed") else true)
+        }
+    }
+}
+
+/** Answer of vendor_complete_own_delivery: delivered, a wrong OTP (with tries left), or locked for a while. */
+data class OwnDeliveryResult(val ok: Boolean, val reason: String? = null, val triesLeft: Int? = null, val waitMinutes: Int? = null) {
+    /** What to tell the shop when the order was not marked delivered; null when it was. */
+    val message: String? get() = when {
+        ok -> null
+        reason == "wrong_otp" && (triesLeft ?: 0) > 0 -> "Wrong OTP. Ask the customer again. $triesLeft ${if (triesLeft == 1) "try" else "tries"} left."
+        reason == "wrong_otp" -> "Wrong OTP 5 times. Try again after 15 minutes."
+        reason == "locked" -> "Too many wrong OTPs. Try again after ${waitMinutes ?: 15} minute${if ((waitMinutes ?: 15) == 1) "" else "s"}."
+        else -> "Could not mark it delivered. Please try again."
+    }
+    companion object {
+        fun parse(raw: String): OwnDeliveryResult {
+            val o = JSONObject(raw)
+            return OwnDeliveryResult(o.optBoolean("ok"), o.strOrNull("reason"),
+                if (o.has("tries_left") && !o.isNull("tries_left")) o.optInt("tries_left") else null,
+                if (o.has("wait_minutes") && !o.isNull("wait_minutes")) o.optInt("wait_minutes") else null)
+        }
+    }
+}
+
+/** Answer of vendor_send_own_delivery_otp ("Send OTP to the customer"), in words for the shop. */
+data class OwnDeliveryOtpSent(val ok: Boolean, val reason: String? = null, val seconds: Int? = null, val whatsapp: String? = null) {
+    val message: String get() = when {
+        ok && whatsapp != null -> "OTP sent to the customer's Sndmart app and WhatsApp."
+        ok -> "OTP sent to the customer's Sndmart app notifications."
+        reason == "wait" -> "Sent just now. You can send again in ${seconds ?: 60} seconds."
+        reason == "limit" -> "OTP already sent 5 times. Ask the customer to open this order in the Sndmart app or website."
+        reason == "not_ready" -> "Mark the order out for delivery first."
+        reason == "no_customer" -> "This order has no customer account to send the OTP to."
+        else -> "Could not send the OTP. Please try again."
+    }
+    companion object {
+        fun parse(raw: String): OwnDeliveryOtpSent {
+            val o = JSONObject(raw)
+            return OwnDeliveryOtpSent(o.optBoolean("ok"), o.strOrNull("reason"),
+                if (o.has("seconds") && !o.isNull("seconds")) o.optInt("seconds") else null, o.strOrNull("whatsapp"))
         }
     }
 }

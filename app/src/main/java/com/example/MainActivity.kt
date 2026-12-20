@@ -844,6 +844,8 @@ private fun MainVendorAppContent(
                                             viewModel.updateOrderStatus(orderId, fromStatus, newStatus, onComplete)
                                         },
                                         onRejectItem = { itemId, reason, onComplete -> viewModel.rejectOrderItem(itemId, reason, onComplete) },
+                                        onCompleteOwnDelivery = { orderId, otp, onComplete -> viewModel.completeOwnDelivery(orderId, otp, onComplete) },
+                                        onSendOwnDeliveryOtp = { orderId, onResult -> viewModel.sendOwnDeliveryOtp(orderId, onResult) },
                                         onRefresh = { viewModel.refreshAll() },
                                         onLoadMore = { viewModel.loadMoreOrders() },
                                         onSearchQueryChange = { viewModel.setOrdersSearchQuery(it) }

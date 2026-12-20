@@ -24,4 +24,9 @@ class SupabaseApiShapeTest {
     @Test fun variantsBodyHasNoWildcard() = noWildcardError { api.createProductVariants(listOf(mapOf("label" to "1kg", "price" to 240))) }
 
     @Test fun bulkProductsBodyHasNoWildcard() = noWildcardError { api.createProductsBulk(listOf(mapOf("name" to "cake"))) }
+
+    @Test fun ownDeliveryBodiesHaveNoWildcard() {
+        noWildcardError { api.vendorCompleteOwnDelivery(mapOf("p_order_id" to "x", "p_otp" to "1234")) }
+        noWildcardError { api.vendorSendOwnDeliveryOtp(mapOf("p_order_id" to "x")) }
+    }
 }

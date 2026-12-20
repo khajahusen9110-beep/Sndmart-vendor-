@@ -16,8 +16,8 @@ android {
     minSdk = 24
     targetSdk = 36
     // Play Store requires a higher versionCode for every uploaded release.
-    versionCode = 11
-    versionName = "1.0.8"
+    versionCode = 12
+    versionName = "1.0.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -104,6 +104,8 @@ dependencies {
   implementation(libs.play.app.update)
   implementation(libs.retrofit)
   testImplementation(libs.junit)
+  // real org.json in local tests (Android's copy is only a stub there), for the JSON parsers
+  testImplementation("org.json:json:20240303")
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.moshi.kotlin.codegen)
 }

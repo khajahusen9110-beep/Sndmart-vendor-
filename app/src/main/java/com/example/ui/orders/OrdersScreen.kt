@@ -70,6 +70,9 @@ fun OrdersScreen(
     onSelectOrder: (Order?) -> Unit,
     onUpdateOrderStatus: (orderId: String, fromStatus: String, newStatus: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
     onRejectItem: (itemId: String, reason: String?, onComplete: (Boolean, String?) -> Unit) -> Unit = { _, _, _ -> },
+    // own delivery: "delivered" needs the customer's 4-digit OTP; the OTP can be sent to the customer again
+    onCompleteOwnDelivery: (orderId: String, otp: String, onComplete: (Boolean, String?) -> Unit) -> Unit = { _, _, _ -> },
+    onSendOwnDeliveryOtp: (orderId: String, onResult: (String) -> Unit) -> Unit = { _, _ -> },
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
@@ -1153,39 +1156,25 @@ fun OrdersScreen(
         )
     }
 
-    // --- Own delivery: confirm the order reached the customer ---
+    // --- Own delivery: the customer's OTP confirms the order reached them ---
     orderToDeliver?.let { targetOrder ->
         // the server stores cash on delivery as "cash" (payment_method enum: cash, upi, card, online)
         val cashToCollect = targetOrder.paymentMethod?.lowercase() in setOf("cash", "cod") && targetOrder.paymentStatus?.lowercase() != "paid"
-        AlertDialog(
-            modifier = androidx.compose.ui.Modifier.then(com.example.util.TapFeedbackModifier),
-            onDismissRequest = { if (!state.isUpdating) orderToDeliver = null },
-            title = { Text("Delivered order #${targetOrder.orderNumber ?: targetOrder.id.take(6).uppercase()}?", fontWeight = FontWeight.Bold, color = Slate900) },
-            text = {
-                Text(
-                    text = if (cashToCollect) "Mark it delivered only after the customer has the food. You keep the cash, so Sndmart's commission and fees for this order come out of your wallet."
-                           else "Mark it delivered only after the customer has the food. Your earnings for this order go to your wallet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Slate500
-                )
+        OwnDeliveryOtpDialog(
+            orderLabel = targetOrder.orderNumber ?: targetOrder.id.take(6).uppercase(),
+            cashToCollect = cashToCollect,
+            busy = state.isUpdating,
+            onConfirm = { otp, onResult ->
+                onCompleteOwnDelivery(targetOrder.id, otp) { success, err ->
+                    if (success) {
+                        orderToDeliver = null
+                        Toast.makeText(context, "Order delivered", Toast.LENGTH_SHORT).show()
+                    }
+                    onResult(success, err)
+                }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdateOrderStatus(targetOrder.id, "out_for_delivery", "delivered") { success, err ->
-                            orderToDeliver = null
-                            if (!success) Toast.makeText(context, err ?: "Could not mark it delivered. Please try again.", Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    enabled = !state.isUpdating,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PolishEmeraldDark)
-                ) { Text("Yes, delivered", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { orderToDeliver = null }, enabled = !state.isUpdating, shape = RoundedCornerShape(12.dp)) { Text("Not yet") }
-            },
-            shape = RoundedCornerShape(24.dp)
+            onSendOtp = { onResult -> onSendOwnDeliveryOtp(targetOrder.id, onResult) },
+            onDismiss = { orderToDeliver = null }
         )
     }
 

@@ -821,6 +821,43 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     }
     suspend fun orderContact(orderId: String): OrderContact? = repository.getOrderContact(orderId).getOrNull()
 
+    /** Own delivery: "delivered" only with the customer's OTP. onDone(false, message) on a wrong OTP or an error. */
+    fun completeOwnDelivery(orderId: String, otp: String, onDone: (Boolean, String?) -> Unit) {
+        if (_ordersState.value.isUpdating) return
+        _ordersState.update { it.copy(isUpdating = true, errorMessage = null) }
+        viewModelScope.launch {
+            val r = repository.completeOwnDelivery(orderId, otp)
+            val res = r.getOrNull()
+            if (res?.ok == true) {
+                _ordersState.update {
+                    it.copy(
+                        orders = it.orders.map { o -> if (o.id == orderId) o.copy(status = "delivered") else o },
+                        selectedOrder = if (it.selectedOrder?.id == orderId) it.selectedOrder.copy(status = "delivered") else it.selectedOrder,
+                        isUpdating = false
+                    )
+                }
+                loadDashboard()
+                if (_ordersState.value.selectedOrder?.id == orderId) {
+                    val historyRes = repository.getOrderStatusHistory(orderId)
+                    if (historyRes is Resource.Success) _ordersState.update { it.copy(selectedOrderHistory = historyRes.data) }
+                }
+                onDone(true, null)
+            } else {
+                _ordersState.update { it.copy(isUpdating = false) }
+                // the order may have moved on elsewhere (City Admin closed it): show the list as it is now
+                if (res == null) loadOrders()
+                onDone(false, res?.message ?: r.exceptionOrNull()?.message ?: "Could not mark it delivered. Please try again.")
+            }
+        }
+    }
+
+    fun sendOwnDeliveryOtp(orderId: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.sendOwnDeliveryOtp(orderId)
+            onDone(r.getOrNull()?.message ?: r.exceptionOrNull()?.message ?: "Could not send the OTP. Please try again.")
+        }
+    }
+
     // Website design (Design tab) and the hotel's own domain
     private val _websiteDesign = MutableStateFlow<WebsiteDesignState?>(null)
     val websiteDesign: StateFlow<WebsiteDesignState?> = _websiteDesign.asStateFlow()
