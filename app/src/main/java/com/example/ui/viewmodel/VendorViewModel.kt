@@ -783,6 +783,135 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { val r = repository.declineQuote(id, reason); if (r.isSuccess) refreshQuotes(); onDone(r.exceptionOrNull()?.message) }
     }
 
+    // The hotel's own website ("My Website" screen)
+    private val _myWebsite = MutableStateFlow<MyWebsite?>(null)
+    val myWebsite: StateFlow<MyWebsite?> = _myWebsite.asStateFlow()
+    private val _websiteError = MutableStateFlow<String?>(null)
+    val websiteError: StateFlow<String?> = _websiteError.asStateFlow()
+    private val _websiteLoading = MutableStateFlow(false)
+    val websiteLoading: StateFlow<Boolean> = _websiteLoading.asStateFlow()
+    private val _websitePrices = MutableStateFlow<WebsitePrices?>(null)
+    val websitePrices: StateFlow<WebsitePrices?> = _websitePrices.asStateFlow()
+    private val _websiteCustomers = MutableStateFlow<List<WebsiteCustomer>>(emptyList())
+    val websiteCustomers: StateFlow<List<WebsiteCustomer>> = _websiteCustomers.asStateFlow()
+    private val _websiteCharges = MutableStateFlow<List<WebsiteDeliveryCharge>>(emptyList())
+    val websiteCharges: StateFlow<List<WebsiteDeliveryCharge>> = _websiteCharges.asStateFlow()
+
+    private val _websiteDashboard = MutableStateFlow<WebsiteDashboard?>(null)
+    val websiteDashboard: StateFlow<WebsiteDashboard?> = _websiteDashboard.asStateFlow()
+    private val _websiteCategories = MutableStateFlow<List<WebsiteCategory>>(emptyList())
+    val websiteCategories: StateFlow<List<WebsiteCategory>> = _websiteCategories.asStateFlow()
+
+    fun loadWebsiteDashboard(days: Int) {
+        viewModelScope.launch { repository.getWebsiteDashboard(days).onSuccess { _websiteDashboard.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    // Own delivery or Sndmart delivery (all orders of this shop)
+    private val _deliveryMode = MutableStateFlow<DeliveryMode?>(null)
+    val deliveryMode: StateFlow<DeliveryMode?> = _deliveryMode.asStateFlow()
+    fun loadDeliveryMode() {
+        viewModelScope.launch { repository.getDeliveryMode().onSuccess { _deliveryMode.value = it } }
+    }
+    fun setDeliveryMode(mode: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.setDeliveryMode(mode)
+            r.onSuccess { _deliveryMode.value = it }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    suspend fun orderContact(orderId: String): OrderContact? = repository.getOrderContact(orderId).getOrNull()
+
+    // Website design (Design tab) and the hotel's own domain
+    private val _websiteDesign = MutableStateFlow<WebsiteDesignState?>(null)
+    val websiteDesign: StateFlow<WebsiteDesignState?> = _websiteDesign.asStateFlow()
+    private val _websiteDomain = MutableStateFlow<WebsiteDomain?>(null)
+    val websiteDomain: StateFlow<WebsiteDomain?> = _websiteDomain.asStateFlow()
+
+    fun loadWebsiteDesign() {
+        viewModelScope.launch { repository.getWebsiteDesign().onSuccess { _websiteDesign.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    /** Runs one design call; a new design state replaces the old one, and onDone gets the error message or null. */
+    private fun designStep(onDone: (String?) -> Unit, call: suspend () -> Result<WebsiteDesignState?>) {
+        viewModelScope.launch {
+            val r = call()
+            r.onSuccess { it?.let { s -> _websiteDesign.value = s } }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    fun saveWebsiteDesign(design: WebsiteDesign, onDone: (String?) -> Unit) = designStep(onDone) { repository.saveWebsiteDesign(design) }
+    fun applyWebsiteTemplate(key: String, keepContent: Boolean, onDone: (String?) -> Unit) = designStep(onDone) { repository.applyWebsiteTemplate(key, keepContent) }
+    fun publishWebsiteDesign(onDone: (String?) -> Unit) = designStep(onDone) { repository.publishWebsiteDesign() }
+    fun restoreWebsiteVersion(version: Int, onDone: (String?) -> Unit) = designStep(onDone) { repository.restoreWebsiteVersion(version) }
+    fun discardWebsiteDraft(onDone: (String?) -> Unit) = designStep(onDone) { repository.discardWebsiteDraft() }
+    fun resetWebsitePreviewLink(onDone: (String?) -> Unit) = designStep(onDone) { repository.resetWebsitePreviewLink() }
+
+    fun uploadWebsitePhoto(bytes: ByteArray, onDone: (String?, String?) -> Unit) {
+        val vendorId = currentVendorId() ?: return onDone(null, "Please log in again")
+        viewModelScope.launch {
+            when (val r = repository.uploadWebsitePhoto(vendorId, bytes, "image/jpeg")) {
+                is Resource.Success -> onDone(r.data, null)
+                is Resource.Error -> onDone(null, r.message)
+                else -> onDone(null, "Upload failed")
+            }
+        }
+    }
+
+    fun loadWebsiteDomain() {
+        viewModelScope.launch { repository.getWebsiteDomain().onSuccess { _websiteDomain.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+    private fun domainStep(onDone: (String?) -> Unit, call: suspend () -> Result<WebsiteDomain?>) {
+        viewModelScope.launch {
+            val r = call()
+            r.onSuccess { _websiteDomain.value = it }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    fun setWebsiteDomain(domain: String, onDone: (String?) -> Unit) = domainStep(onDone) { repository.setWebsiteDomain(domain) }
+    fun removeWebsiteDomain(onDone: (String?) -> Unit) = domainStep(onDone) { repository.removeWebsiteDomain() }
+
+    fun loadWebsiteCategories() {
+        viewModelScope.launch { repository.getWebsiteCategories().onSuccess { _websiteCategories.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    fun refreshWebsite() {
+        viewModelScope.launch {
+            _websiteLoading.value = true
+            repository.getMyWebsite().onSuccess { _myWebsite.value = it; _websiteError.value = null }.onFailure { _websiteError.value = it.message }
+            _websiteLoading.value = false
+        }
+    }
+
+    suspend fun checkWebsiteSlug(slug: String): SlugCheck? = repository.checkWebsiteSlug(slug).getOrNull()
+
+    fun saveWebsite(changes: Map<String, Any?>, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.saveWebsite(changes)
+            r.onSuccess { _myWebsite.value = it; _websiteError.value = null }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+
+    fun loadWebsitePrices() {
+        viewModelScope.launch { repository.getWebsitePrices().onSuccess { _websitePrices.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    fun saveWebsitePrices(changes: List<WebsitePriceChange>, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.setWebsitePrices(changes)
+            if (r.isSuccess) loadWebsitePrices()
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+
+    fun loadWebsiteCustomers() {
+        viewModelScope.launch { repository.getWebsiteCustomers().onSuccess { _websiteCustomers.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
+    fun loadWebsiteCharges() {
+        viewModelScope.launch { repository.getWebsiteDeliveryCharges().onSuccess { _websiteCharges.value = it }.onFailure { _websiteError.value = it.message } }
+    }
+
     /** Refreshes the remote control data (banners, flags) for this vendor's city. */
     suspend fun refreshRemoteConfig(context: android.content.Context, cityId: String?) {
         com.example.remote.RemoteConfigStore.refresh(context, minGapMs = 30 * 60_000L) { repository.getRemoteConfigRaw(cityId, com.example.BuildConfig.VERSION_CODE) }

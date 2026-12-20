@@ -656,7 +656,7 @@ class VendorRepository(
                 val errorBodyStr = try { response.errorBody()?.string() } catch (_: Exception) { null }
                 if (errorBodyStr?.contains("orders_address_id_fkey") == true || errorBodyStr?.contains("customer_addresses") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true) {
                     android.util.Log.w("VendorRepository", "Address join not resolved, retrying without constraint hint: $errorBodyStr")
-                    val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,order_items(id,product_name,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name,phone)"
+                    val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name)"
                     response = api.getOrders(
                         vendorIdFilter = "eq.$vendorId",
                         statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
@@ -667,7 +667,7 @@ class VendorRepository(
 
                     if (!response.isSuccessful && response.code() == 400) {
                         android.util.Log.w("VendorRepository", "Customer addresses join not resolved, retrying base query")
-                        val baseSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,order_items(id,product_name,quantity,unit_price,total_price)"
+                        val baseSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,quantity,unit_price,total_price)"
                         response = api.getOrders(
                             vendorIdFilter = "eq.$vendorId",
                             statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
@@ -1204,6 +1204,79 @@ class VendorRepository(
             if (res.isSuccessful) Result.success(Unit) else Result.failure(Exception(quoteError(raw, res.code(), "Could not decline")))
         } catch (e: Exception) { Result.failure(e) }
     }
+
+    // ---------- The hotel's own website ----------
+    private suspend fun <T> websiteCall(fallback: String, parse: (String) -> T, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<T> =
+        withContext(Dispatchers.IO) {
+            try {
+                val res = call()
+                val raw = res.body()?.string() ?: res.errorBody()?.string().orEmpty()
+                if (res.isSuccessful) Result.success(parse(raw)) else Result.failure(Exception(quoteError(raw, res.code(), fallback)))
+            } catch (e: Exception) { Result.failure(e) }
+        }
+
+    suspend fun getMyWebsite(): Result<MyWebsite> =
+        websiteCall("Could not load your website", { MyWebsite.from(it) }) { api.vendorGetMyWebsite() }
+
+    suspend fun checkWebsiteSlug(slug: String): Result<SlugCheck> =
+        websiteCall("Could not check the name", { SlugCheck.from(it) }) { api.vendorCheckWebsiteSlug(mapOf("p_slug" to slug)) }
+
+    /** Keys: slug, status, plan, tagline, theme_color, website_discount_percent, customer_delivery_fee_mode, customer_delivery_fee, free_delivery_above. */
+    suspend fun saveWebsite(changes: Map<String, Any?>): Result<MyWebsite> =
+        websiteCall("Could not save your website", { MyWebsite.from(it) }) { api.vendorSaveWebsite(mapOf("p" to changes)) }
+
+    suspend fun getWebsitePrices(): Result<WebsitePrices> =
+        websiteCall("Could not load website rates", { WebsitePrices.from(it) }) { api.vendorListWebsitePrices() }
+
+    suspend fun setWebsitePrices(changes: List<WebsitePriceChange>): Result<Unit> =
+        websiteCall("Could not save website rates", { Unit }) { api.vendorSetWebsitePrices(mapOf("p_items" to changes.map { it.toMap() })) }
+
+    suspend fun getWebsiteCustomers(): Result<List<WebsiteCustomer>> =
+        websiteCall("Could not load website customers", { WebsiteCustomer.listFrom(it) }) { api.vendorGetWebsiteCustomers(mapOf("p_limit" to 200)) }
+
+    suspend fun getWebsiteDashboard(days: Int): Result<WebsiteDashboard> =
+        websiteCall("Could not load the dashboard", { WebsiteDashboard.from(it) }) { api.vendorWebsiteDashboard(mapOf("p_days" to days)) }
+
+    suspend fun getWebsiteCategories(): Result<List<WebsiteCategory>> =
+        websiteCall("Could not load menu categories", { WebsiteCategory.listFrom(it) }) { api.vendorListWebsiteCategories() }
+
+    // ---- own delivery: the shop delivers its orders itself
+    suspend fun getDeliveryMode(): Result<DeliveryMode> =
+        websiteCall("Could not load the delivery setting", { DeliveryMode.parse(it) }) { api.vendorGetDeliveryMode() }
+    suspend fun setDeliveryMode(mode: String): Result<DeliveryMode> =
+        websiteCall("Could not change the delivery setting", { DeliveryMode.parse(it) }) { api.vendorSetDeliveryMode(mapOf("p_mode" to mode)) }
+    /** The customer's number and address for an order this shop delivers itself (or a website order). */
+    suspend fun getOrderContact(orderId: String): Result<OrderContact> =
+        websiteCall("Could not load the customer's details", { OrderContact.parse(it) }) { api.vendorOrderContact(mapOf("p_order_id" to orderId)) }
+
+    // ---- website design (draft, templates, publish, versions, preview link) and own domain
+    private suspend fun designCall(fallback: String, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<WebsiteDesignState?> =
+        websiteCall(fallback, { WebsiteDesignState.parse(it) }, call)
+
+    suspend fun getWebsiteDesign(): Result<WebsiteDesignState?> = designCall("Could not load the design") { api.vendorGetWebsiteDesign() }
+    suspend fun saveWebsiteDesign(design: WebsiteDesign): Result<WebsiteDesignState?> =
+        designCall("Could not save the design") { api.vendorSaveWebsiteDesign(mapOf("p_design" to design.toMap())) }
+    suspend fun applyWebsiteTemplate(key: String, keepContent: Boolean): Result<WebsiteDesignState?> =
+        designCall("Could not change the template") { api.vendorApplyWebsiteTemplate(mapOf("p_template_key" to key, "p_keep_content" to keepContent)) }
+    suspend fun publishWebsiteDesign(): Result<WebsiteDesignState?> = designCall("Could not publish") { api.vendorPublishWebsiteDesign() }
+    suspend fun restoreWebsiteVersion(version: Int): Result<WebsiteDesignState?> =
+        designCall("Could not bring back that version") { api.vendorRestoreWebsiteVersion(mapOf("p_version" to version)) }
+    suspend fun discardWebsiteDraft(): Result<WebsiteDesignState?> = designCall("Could not undo the changes") { api.vendorDiscardWebsiteDraft() }
+    suspend fun resetWebsitePreviewLink(): Result<WebsiteDesignState?> = designCall("Could not make a new preview link") { api.vendorResetWebsitePreviewLink() }
+
+    suspend fun getWebsiteDomain(): Result<WebsiteDomain?> =
+        websiteCall("Could not load the domain", { WebsiteDomain.parse(it) }) { api.vendorGetWebsiteDomain() }
+    suspend fun setWebsiteDomain(domain: String): Result<WebsiteDomain?> =
+        websiteCall("Could not add the domain", { WebsiteDomain.parse(it) }) { api.vendorSetWebsiteDomain(mapOf("p_domain" to domain)) }
+    suspend fun removeWebsiteDomain(): Result<WebsiteDomain?> =
+        websiteCall("Could not remove the domain", { WebsiteDomain.parse(it) }) { api.vendorRemoveWebsiteDomain() }
+
+    /** A banner or gallery photo for the website (same public bucket as the shop banner). Returns its public link. */
+    suspend fun uploadWebsitePhoto(vendorId: String, fileBytes: ByteArray, mimeType: String): Resource<String> =
+        uploadPublicImage("restaurant-images", vendorId, "website-${System.currentTimeMillis()}.jpg", fileBytes, mimeType)
+
+    suspend fun getWebsiteDeliveryCharges(): Result<List<WebsiteDeliveryCharge>> =
+        websiteCall("Could not load delivery charges", { WebsiteDeliveryCharge.listFrom(it) }) { api.vendorWebsiteDeliveryCharges(mapOf("p_limit" to 50)) }
 
     /** A short-lived link to the customer's photo for a made-to-order line, or null. */
     suspend fun getCustomPhotoUrl(path: String): String? = withContext(Dispatchers.IO) {

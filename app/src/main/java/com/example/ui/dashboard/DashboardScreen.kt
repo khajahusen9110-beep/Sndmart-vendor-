@@ -47,6 +47,11 @@ fun DashboardScreen(
     onOpenAppInfo: () -> Unit = {},
     quotesWaiting: Int = 0,
     onOpenQuotes: (() -> Unit)? = null,
+    websiteLive: Boolean = false,
+    websiteUrl: String? = null,
+    onOpenWebsite: (() -> Unit)? = null,
+    deliveryMode: com.example.data.model.DeliveryMode? = null,
+    onSetDeliveryMode: ((String, (String?) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val remoteCfg by com.example.remote.RemoteConfigStore.config.collectAsState()
@@ -61,6 +66,19 @@ fun DashboardScreen(
         // Announcements from the City Admin (no app update needed)
         if (hasRemote) item { com.example.remote.RemoteBlocksStrip("home", onScreen = { com.example.remote.RemoteActions.open(it) }, modifier = Modifier.offset(x = (-16).dp)) }
 
+        // Hotels: their own website (slug.sndmart.in)
+        if (onSetDeliveryMode != null) item { com.example.ui.delivery.DeliveryModeCard(deliveryMode, onSetDeliveryMode) }
+        if (onOpenWebsite != null) item {
+            Surface(onClick = onOpenWebsite, shape = RoundedCornerShape(16.dp), color = if (websiteLive) Color(0xFFDCFCE7) else Color(0xFFEFF6FF), border = BorderStroke(1.dp, if (websiteLive) Color(0xFF16A34A) else Color(0xFF93C5FD)), modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(if (websiteLive) "My Website" else "Apni website banayein", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        Text(if (websiteLive) (websiteUrl ?: "Your website is on") else if (deliveryMode?.isOwn == true) "Take orders on your own website at your own rates. You deliver them yourself." else "Take orders on your own website at your own rates. Sndmart riders deliver.", fontSize = 12.sp, color = Color(0xFF64748B))
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF64748B))
+                }
+            }
+        }
         // Shops: price requests from customers (custom work)
         if (onOpenQuotes != null) item {
             Surface(onClick = onOpenQuotes, shape = RoundedCornerShape(16.dp), color = if (quotesWaiting > 0) androidx.compose.ui.graphics.Color(0xFFFEF3C7) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (quotesWaiting > 0) androidx.compose.ui.graphics.Color(0xFFF59E0B) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)), modifier = Modifier.fillMaxWidth()) {

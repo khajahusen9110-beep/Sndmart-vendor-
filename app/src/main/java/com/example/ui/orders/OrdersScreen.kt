@@ -64,6 +64,8 @@ private fun matchesOrderFilter(o: Order, key: String): Boolean = when (key) {
 fun OrdersScreen(
     state: OrdersUiState,
     loadCustomPhotoUrl: suspend (String) -> String? = { null },
+    // the customer's number and address, only for orders this shop delivers itself and website orders
+    loadOrderContact: suspend (String) -> com.example.data.model.OrderContact? = { null },
     onFilterChange: (String) -> Unit,
     onSelectOrder: (Order?) -> Unit,
     onUpdateOrderStatus: (orderId: String, fromStatus: String, newStatus: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
@@ -78,6 +80,7 @@ fun OrdersScreen(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); nowMs = System.currentTimeMillis() } }
     var orderToCancel by remember { mutableStateOf<Order?>(null) }
+    var orderToDeliver by remember { mutableStateOf<Order?>(null) }
     var localSearchText by remember { mutableStateOf(state.searchQuery) }
 
     // Rule 5: Debounce search inputs by 400ms
@@ -359,6 +362,16 @@ fun OrdersScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = Slate900
                                     )
+                                    if (order.isWebsiteOrder) {
+                                        Surface(color = Color(0xFFDBEAFE), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF2563EB))) {
+                                            Text("🌐 Website", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        }
+                                    }
+                                    if (order.isOwnDelivery) {
+                                        Surface(color = Color(0xFFFFEDD5), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFEA580C))) {
+                                            Text("🛵 Own delivery", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C))
+                                        }
+                                    }
                                     scheduledWindowLabel(order.scheduled_for, order.scheduled_until)?.let { w ->
                                         Surface(color = PolishAmberLight, shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, PolishAmber)) {
                                             Text("⏰ $w", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PolishAmberDark)
@@ -557,7 +570,26 @@ fun OrdersScreen(
                                             }
                                         }
                                     }
-                                    "preparing" -> {
+                                    "preparing", "ready", "out_for_delivery" -> if (order.isOwnDelivery) {
+                                        val st = order.status!!.lowercase()
+                                        val outNow = st == "out_for_delivery"
+                                        Button(
+                                            onClick = {
+                                                if (outNow) orderToDeliver = order
+                                                else onUpdateOrderStatus(order.id, st, "out_for_delivery") { success, err ->
+                                                    if (!success) Toast.makeText(context, err ?: "Could not update the order. Please try again.", Toast.LENGTH_LONG).show()
+                                                }
+                                            },
+                                            enabled = !state.isUpdating,
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (outNow) PolishEmeraldDark else Color(0xFFEA580C)),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(imageVector = if (outNow) Icons.Default.CheckCircle else Icons.Default.DeliveryDining, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(if (outNow) "Mark delivered" else "Out for delivery (you deliver)", fontWeight = FontWeight.Bold)
+                                        }
+                                    } else if (order.status?.lowercase() == "preparing") {
                                         Surface(
                                             color = SpruceContainer,
                                             shape = RoundedCornerShape(12.dp),
@@ -583,8 +615,7 @@ fun OrdersScreen(
                                                 )
                                             }
                                         }
-                                    }
-                                    "ready", "out_for_delivery" -> {
+                                    } else {
                                         Surface(
                                             color = PolishPurpleLight,
                                             shape = RoundedCornerShape(12.dp),
@@ -730,9 +761,16 @@ fun OrdersScreen(
                                     ?: order.customer?.fullName?.takeIf { it.isNotBlank() }
                                     ?: order.customerName
                                     ?: "Guest Customer"
-                                Text("Name: $detailCustName", color = Slate700)
-                                val detailCustPhone = order.customer?.phone?.takeIf { it.isNotBlank() }
-                                    ?: order.customerPhone
+                                // the number and address are shown only when this shop delivers the order itself, or for a website order
+                                val contact by produceState<com.example.data.model.OrderContact?>(null, order.id, order.showsCustomerContact) {
+                                    value = if (order.showsCustomerContact) loadOrderContact(order.id) else null
+                                }
+                                Text("Name: ${contact?.name ?: detailCustName}", color = Slate700)
+                                val detailCustPhone = if (!order.showsCustomerContact) null
+                                    else contact?.phone ?: order.customer?.phone?.takeIf { it.isNotBlank() } ?: order.customerPhone
+                                if (!order.showsCustomerContact) {
+                                    Text("A Sndmart rider delivers this order, so the customer's number and address stay with the rider.", fontSize = 12.sp, color = Slate500)
+                                }
                                 if (!detailCustPhone.isNullOrBlank()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -775,8 +813,17 @@ fun OrdersScreen(
                                     val lmk = order.address.landmark?.takeIf { it.isNotBlank() }
                                     if (lmk != null) "$line (Near $lmk)" else line
                                 } ?: order.deliveryAddress
-                                if (!displayAddress.isNullOrBlank()) {
-                                    Text("Delivery Address: $displayAddress", fontSize = 12.sp, color = Slate500)
+                                val contactAddress = contact?.address?.let { line -> contact?.landmark?.let { "$line (Near $it)" } ?: line }
+                                val shownAddress = if (order.showsCustomerContact) contactAddress ?: displayAddress else null
+                                if (!shownAddress.isNullOrBlank()) {
+                                    Text("Delivery Address: $shownAddress", fontSize = 12.sp, color = Slate500)
+                                    val lat = contact?.lat; val lng = contact?.lng
+                                    if (lat != null && lng != null) {
+                                        TextButton(onClick = {
+                                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng"))) }
+                                            catch (_: Exception) { Toast.makeText(context, "No maps app found", Toast.LENGTH_SHORT).show() }
+                                        }, contentPadding = PaddingValues(0.dp)) { Text("Open in Maps", fontSize = 12.sp) }
+                                    }
                                 }
                                 val payStatus = order.paymentStatus
                                 if (!payStatus.isNullOrBlank()) {
@@ -1101,6 +1148,41 @@ fun OrdersScreen(
                 ) {
                     Text("Close", fontWeight = FontWeight.Bold)
                 }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // --- Own delivery: confirm the order reached the customer ---
+    orderToDeliver?.let { targetOrder ->
+        val cashToCollect = targetOrder.paymentMethod?.lowercase() == "cod" && targetOrder.paymentStatus?.lowercase() != "paid"
+        AlertDialog(
+            modifier = androidx.compose.ui.Modifier.then(com.example.util.TapFeedbackModifier),
+            onDismissRequest = { if (!state.isUpdating) orderToDeliver = null },
+            title = { Text("Delivered order #${targetOrder.orderNumber ?: targetOrder.id.take(6).uppercase()}?", fontWeight = FontWeight.Bold, color = Slate900) },
+            text = {
+                Text(
+                    text = if (cashToCollect) "Mark it delivered only after the customer has the food. You keep the cash, so Sndmart's commission and fees for this order come out of your wallet."
+                           else "Mark it delivered only after the customer has the food. Your earnings for this order go to your wallet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate500
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateOrderStatus(targetOrder.id, "out_for_delivery", "delivered") { success, err ->
+                            orderToDeliver = null
+                            if (!success) Toast.makeText(context, err ?: "Could not mark it delivered. Please try again.", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    enabled = !state.isUpdating,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PolishEmeraldDark)
+                ) { Text("Yes, delivered", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { orderToDeliver = null }, enabled = !state.isUpdating, shape = RoundedCornerShape(12.dp)) { Text("Not yet") }
             },
             shape = RoundedCornerShape(24.dp)
         )
