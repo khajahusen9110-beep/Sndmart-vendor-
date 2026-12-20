@@ -1155,7 +1155,8 @@ fun OrdersScreen(
 
     // --- Own delivery: confirm the order reached the customer ---
     orderToDeliver?.let { targetOrder ->
-        val cashToCollect = targetOrder.paymentMethod?.lowercase() == "cod" && targetOrder.paymentStatus?.lowercase() != "paid"
+        // the server stores cash on delivery as "cash" (payment_method enum: cash, upi, card, online)
+        val cashToCollect = targetOrder.paymentMethod?.lowercase() in setOf("cash", "cod") && targetOrder.paymentStatus?.lowercase() != "paid"
         AlertDialog(
             modifier = androidx.compose.ui.Modifier.then(com.example.util.TapFeedbackModifier),
             onDismissRequest = { if (!state.isUpdating) orderToDeliver = null },
