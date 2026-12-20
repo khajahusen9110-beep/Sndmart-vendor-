@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.data.model.Vendor
 import com.example.util.globalTapFeedback
 import com.example.service.OrderAlarmService
@@ -594,9 +595,14 @@ private fun MainVendorAppContent(
                     }
                 }
             }
-            // shops: keep the count of waiting price requests fresh
+            // shops: keep the count of waiting price requests fresh (only while the app is on screen)
+            val quotesLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             LaunchedEffect(vendor.id) {
-                if ((vendor.vendorType ?: "hotel") != "hotel") { while (true) { viewModel.refreshQuotes(); kotlinx.coroutines.delay(60_000) } }
+                if ((vendor.vendorType ?: "hotel") != "hotel") {
+                    quotesLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                        while (true) { viewModel.refreshQuotes(); kotlinx.coroutines.delay(60_000) }
+                    }
+                }
             }
 
             // every seller (hotel or shop): load the website card's state once; the server says who is eligible
@@ -782,6 +788,7 @@ private fun MainVendorAppContent(
                                         loadVariants = { id -> viewModel.loadProductVariants(id) },
                                         onBulkImport = { rows, skip, progress, done -> viewModel.importProducts(rows, skip, progress, done) },
                                         onSaveVariants = { id, rows, done -> viewModel.saveProductVariants(id, rows, done) },
+                                        onDiscountAll = { pct, done -> viewModel.discountAllItems(pct, done) },
                                         isShop = (vendor.vendorType ?: "hotel") != "hotel",
                                         onAddCategory = { name, imageUrl, onComplete ->
                                             viewModel.addCategory(name, imageUrl, onComplete)

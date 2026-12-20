@@ -215,6 +215,8 @@ data class OrderItem(
     val unitPrice: Double get() = unit_price ?: 0.0
     val totalPrice: Double get() = total_price ?: 0.0
     val displayName: String get() = product_name ?: name ?: "Item"
+    /** The item with the size / weight / colour the customer chose, e.g. "Brinjal (500 g)". Just the name when there is no variant. */
+    val nameWithVariant: String get() = displayName + (variant_label?.trim()?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
     val intQuantity: Int get() = quantity?.toInt() ?: 1
 }
 

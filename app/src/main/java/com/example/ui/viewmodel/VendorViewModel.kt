@@ -1442,6 +1442,22 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** One discount on all items of the store (0 removes it); reloads the menu and reports a short message. */
+    fun discountAllItems(percent: Int, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repository.setAllDiscount(percent)) {
+                is Resource.Success -> {
+                    loadMenu(forceRefresh = true)
+                    val (n, skipped) = r.data
+                    val extra = if (skipped > 0) " $skipped item(s) with sizes were not changed: set their offer price inside the item." else ""
+                    onDone(true, (if (percent == 0) "Discount removed on $n item(s)." else "$percent% OFF applied on $n item(s).") + extra)
+                }
+                is Resource.Error -> onDone(false, r.message)
+                Resource.Loading -> {}
+            }
+        }
+    }
+
     /**
      * Imports products read from a sheet: creates the categories that do not exist yet, skips products already in the
      * catalogue (optional) and adds the rest 50 at a time. Progress and a final summary are reported back.
@@ -2595,12 +2611,13 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         livePollingJob = viewModelScope.launch {
             var tick = 0
             while (isActive) {
-                delay(15_000L) // Live orders every 15 seconds while the app is visible
+                // Live orders every 30 seconds while the app is visible (new orders also ring by push)
+                delay(30_000L)
                 tick++
-                // Heavier checks only once a minute (they used to run every 15 s and queued behind the orders)
-                if (tick % 4 == 0 && !ensureThisDeviceIsActive()) break
+                // Heavier checks only once a minute
+                if (tick % 2 == 0 && !ensureThisDeviceIsActive()) break
                 loadOrders(vendorId)
-                if (tick % 4 == 0) loadDashboard(vendorId)
+                if (tick % 2 == 0) loadDashboard(vendorId)
             }
         }
     }

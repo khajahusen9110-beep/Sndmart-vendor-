@@ -193,7 +193,7 @@ interface SupabaseApi {
     suspend fun getOrders(
         @Query("vendor_id") vendorIdFilter: String,
         @Query("status") statusFilter: String = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,scheduled_for,scheduled_until,prepare_from,customer_id,address_id,channel,delivery_by,order_items(id,product_name,quantity,unit_price,total_price,custom_note,custom_photo_path,item_status,reject_reason),address:customer_addresses!orders_address_id_fkey(address_line,landmark,recipient_name)",
+        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,scheduled_for,scheduled_until,prepare_from,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price,custom_note,custom_photo_path,item_status,reject_reason),address:customer_addresses!orders_address_id_fkey(address_line,landmark,recipient_name)",
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
         @Query("offset") offset: Int? = 0
@@ -230,6 +230,10 @@ interface SupabaseApi {
     // The shop's own logo (shown on its card and page in the customer app)
     @POST("rest/v1/rpc/vendor_set_logo")
     suspend fun setStoreLogo(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
+    // One discount on every item of the store (0 = remove it)
+    @POST("rest/v1/rpc/vendor_set_all_discount")
+    suspend fun setAllDiscount(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 
     @POST("rest/v1/rpc/vendor_reject_order_item")
     suspend fun rejectOrderItem(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>

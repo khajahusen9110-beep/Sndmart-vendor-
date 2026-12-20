@@ -61,6 +61,67 @@ object ImageCompressor {
             (at(4) == 'f'.code && at(5) == 't'.code && at(6) == 'y'.code && at(7) == 'p'.code)   // HEIC / HEIF / AVIF
     }
 
+    /** After an encode of [size] bytes at [side] px: the side that should land near [target] (JPEG size follows the pixel count). */
+    internal fun nextSide(side: Int, size: Int, target: Int): Int =
+        (side * kotlin.math.sqrt(target.toDouble() / size.coerceAtLeast(1)) * 0.92).toInt().coerceIn(200, side)
+
+    /**
+     * The FAST path for catalogue photos (product, category, shop banner): ONE small decode, at most one rotation and at most three
+     * encodes of a small picture, instead of the search of [compress] (up to twenty encodes and several copies of a big bitmap, a second or
+     * two on a phone). A first try (800 px, quality 70) is shrunk once or twice until it is within about a third of [target]. Returns null
+     * when the bytes are not a readable image; the caller can then fall back to [compress].
+     */
+    fun compressQuick(original: ByteArray, target: Int = TARGET_BYTES, cap: Int = 800): Result? {
+        if (!looksLikeImage(original)) return null
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= cap) sample *= 2
+            val decoded = BitmapFactory.decodeByteArray(original, 0, original.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+
+            val orientation = try {
+                ExifInterface(ByteArrayInputStream(original)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+            val degrees = when (orientation) { ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f; ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f }
+            // JPEG has no transparency: a picture that has it (a PNG) is put on white; a camera JPEG needs no copy
+            val flat = if (decoded.hasAlpha()) Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888).also { b ->
+                Canvas(b).apply { drawColor(Color.WHITE); drawBitmap(decoded, 0f, 0f, null) }
+            } else decoded
+            val upright = if (degrees != 0f) Bitmap.createBitmap(flat, 0, 0, flat.width, flat.height, Matrix().apply { postRotate(degrees) }, true) else flat
+
+            fun scaled(side: Int): Bitmap {
+                val longSide = maxOf(upright.width, upright.height)
+                if (longSide <= side) return upright
+                val f = side.toFloat() / longSide
+                return Bitmap.createScaledBitmap(upright, maxOf(1, (upright.width * f).toInt()), maxOf(1, (upright.height * f).toInt()), true)
+            }
+            fun jpeg(b: Bitmap, q: Int): ByteArray = ByteArrayOutputStream(32 * 1024).also { b.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
+
+            val accept = target + target / 3
+            var bmp = scaled(minOf(cap, maxOf(upright.width, upright.height)))
+            var out = jpeg(bmp, 70)
+            if (out.size > accept) {
+                val s2 = nextSide(maxOf(bmp.width, bmp.height), out.size, target)
+                if (bmp !== upright) bmp.recycle()
+                bmp = scaled(s2)
+                out = jpeg(bmp, 60)
+                if (out.size > accept) {
+                    val s3 = nextSide(maxOf(bmp.width, bmp.height), out.size, target)
+                    if (bmp !== upright) bmp.recycle()
+                    bmp = scaled(s3)
+                    out = jpeg(bmp, 50)
+                }
+            }
+            return Result(out, bmp.width, bmp.height, original.size)
+        } catch (_: OutOfMemoryError) {
+            return null
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
     /** Returns null when the bytes are not a readable image. */
     /** Identity documents (Aadhaar, food licence): kept readable, about 350 KB at most, not 2 to 6 MB straight from the camera. */
     fun compressDocument(original: ByteArray): Result? = compress(original, 350 * 1024, 1600)
