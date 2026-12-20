@@ -1,4 +1,5 @@
--- Tests for 20261219130000_vendor_order_status_guard.sql (needs the phase 1, design and own delivery migrations).
+-- Tests for 20261219130000_vendor_order_status_guard.sql (needs the phase 1, design and own delivery migrations,
+-- and 20261220100000_own_delivery_approval_otp.sql: own delivery needs City Admin approval and the customer's OTP).
 -- Run on a development branch or a local copy, NEVER on production:
 --   psql "$BRANCH_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/vendor_order_status_guard_test.sql
 -- Everything runs inside one transaction and is rolled back at the end.
@@ -34,6 +35,9 @@ begin
   perform set_config('sndmart.internal_checkout', '', true);
   update public.orders set status = s::public.order_status where id = o; return (select status::text from public.orders where id = o); end $$;
 grant execute on function t.set_status(uuid, text) to anon, authenticated;
+-- the customer's own-delivery OTP (vendors cannot read it; the test owner can)
+create or replace function t.otp(o uuid) returns text language sql security definer set search_path to 'public' as $$ select public.own_delivery_otp_ensure(o) $$;
+grant execute on function t.otp(uuid) to anon, authenticated;
 
 -- ---------- fixtures ----------
 insert into t.ids values ('city', gen_random_uuid()), ('v_user', gen_random_uuid()), ('v', gen_random_uuid()), ('o_user', gen_random_uuid()), ('own', gen_random_uuid()),
@@ -45,10 +49,10 @@ insert into public.profiles(id, full_name, phone, role, is_active, city_id) valu
   (t.id('other_user'), 'Other Shop', '+919000000033', 'vendor', true, t.id('city')),
   (t.id('cust'), 'Asha', '+919000000034', 'customer', true, t.id('city')),
   (t.id('admin'), 'Admin', '+919000000039', 'super_admin', true, null);
-insert into public.vendors(id, user_id, name, vendor_type, city_id, is_open, is_active, approval_status, delivery_mode) values
-  (t.id('v'), t.id('v_user'), 'Rider Kitchen', 'hotel', t.id('city'), true, true, 'approved', 'sndmart'),
-  (t.id('own'), t.id('o_user'), 'Own Kitchen', 'hotel', t.id('city'), true, true, 'approved', 'own'),
-  (t.id('other'), t.id('other_user'), 'Other Kitchen', 'hotel', t.id('city'), true, true, 'approved', 'sndmart');
+insert into public.vendors(id, user_id, name, vendor_type, city_id, is_open, is_active, approval_status, delivery_mode, own_delivery_allowed) values
+  (t.id('v'), t.id('v_user'), 'Rider Kitchen', 'hotel', t.id('city'), true, true, 'approved', 'sndmart', false),
+  (t.id('own'), t.id('o_user'), 'Own Kitchen', 'hotel', t.id('city'), true, true, 'approved', 'own', true),
+  (t.id('other'), t.id('other_user'), 'Other Kitchen', 'hotel', t.id('city'), true, true, 'approved', 'sndmart', false);
 create or replace function t.new_order(v uuid, s text, pm text default 'cash') returns uuid language sql as $$
   insert into public.orders(customer_id, vendor_id, city_id, status, payment_method, subtotal, total_amount, vendor_amount)
   values (t.id('cust'), v, t.id('city'), s::public.order_status, pm::public.payment_method, 100, 100, 85) returning id $$;
@@ -62,6 +66,7 @@ select t.eq('own order snapshot', (select delivery_by from public.orders where i
 select t.eq('confirmed -> preparing ok', public.vendor_order_status_step_allowed('confirmed', 'preparing', false), true);
 select t.eq('ready -> delivered never', public.vendor_order_status_step_allowed('ready', 'delivered', true), false);
 select t.eq('out_for_delivery -> delivered only own', public.vendor_order_status_step_allowed('out_for_delivery', 'delivered', false), false);
+select t.eq('out_for_delivery -> delivered not even own (only with the OTP)', public.vendor_order_status_step_allowed('out_for_delivery', 'delivered', true), false);
 
 -- ---------- vendor of an order a Sndmart rider delivers ----------
 set local role authenticated;
@@ -83,7 +88,8 @@ select t.eq('vendor_update_order_status still works', (public.vendor_update_orde
 select t.as_user(t.id('o_user'));
 select t.eq('own: preparing', t.set_status(t.id('w1'), 'preparing'), 'preparing');
 select t.eq('own: straight out from preparing', t.set_status(t.id('w3'), 'out_for_delivery'), 'out_for_delivery');
-select t.eq('own: delivered', t.set_status(t.id('w3'), 'delivered'), 'delivered');
+select t.fails('own: delivered needs the customer''s OTP', format($$select t.set_status('%s', 'delivered')$$, t.id('w3')), 'nahi kar sakte');
+select t.eq('own: delivered with the OTP', (public.vendor_complete_own_delivery(t.id('w3'), t.otp(t.id('w3')))->>'ok')::boolean, true);
 select t.eq('own: out from ready', t.set_status(t.id('w2'), 'out_for_delivery'), 'out_for_delivery');
 select t.fails('own: cannot skip to delivered from preparing', format($$select t.set_status('%s', 'delivered')$$, t.id('w1')), 'nahi kar sakte');
 select t.fails('own: cannot undo delivered', format($$select t.set_status('%s', 'out_for_delivery')$$, t.id('w3')), 'nahi kar sakte');

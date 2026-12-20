@@ -1,4 +1,5 @@
--- Tests for 20261219120000_vendor_own_delivery.sql (needs the phase 1 migration too).
+-- Tests for 20261219120000_vendor_own_delivery.sql (needs the phase 1 migration too,
+-- and 20261220100000_own_delivery_approval_otp.sql: own delivery needs City Admin approval and the customer's OTP).
 -- Run on a database that has the migration applied (a Supabase development branch or a local copy), NEVER on production:
 --   psql "$BRANCH_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/vendor_own_delivery_test.sql
 -- Everything runs inside one transaction and is rolled back at the end, so it leaves no data behind.
@@ -28,6 +29,9 @@ create table t.ids(k text primary key, id uuid);
 grant select, insert on t.ids to anon, authenticated;
 create or replace function t.id(k text) returns uuid language sql stable as $$ select id from t.ids where ids.k = $1 $$;
 grant execute on function t.id(text) to anon, authenticated;
+-- the customer's own-delivery OTP (vendors cannot read it; the test owner can)
+create or replace function t.otp(o uuid) returns text language sql security definer set search_path to 'public' as $$ select public.own_delivery_otp_ensure(o) $$;
+grant execute on function t.otp(uuid) to anon, authenticated;
 
 -- ---------- fixtures ----------
 insert into t.ids values ('city', gen_random_uuid()), ('own_user', gen_random_uuid()), ('own', gen_random_uuid()), ('snd_user', gen_random_uuid()), ('snd', gen_random_uuid()),
@@ -48,6 +52,11 @@ insert into public.delivery_partners(id, user_id) values (t.id('rider'), t.id('r
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('starts on Sndmart delivery', public.vendor_get_delivery_mode()->>'mode', 'sndmart');
+select t.fails('own delivery needs City Admin approval', $$select public.vendor_set_delivery_mode('own')$$, 'City Admin se chalu');
+reset role;
+update public.vendors set own_delivery_allowed = true where id = t.id('own');   -- what admin_set_vendor_own_delivery does
+set local role authenticated;
+select t.as_user(t.id('own_user'));
 select t.eq('switch to own delivery', public.vendor_set_delivery_mode('own')->>'mode', 'own');
 select t.fails('unknown mode', $$select public.vendor_set_delivery_mode('drone')$$, 'own chunein');
 select t.fails('vendor cannot use the admin switch', format($$select public.admin_set_vendor_delivery_mode('%s', 'sndmart')$$, t.id('own')), 'Not allowed');
@@ -93,11 +102,12 @@ select t.fails('customer cannot change who delivers', format($$update public.ord
 -- ---------- the vendor delivers ----------
 select t.as_user(t.id('own_user'));
 select t.eq('own: out for delivery', (public.vendor_update_order_status(t.id('o_cash'), 'out_for_delivery')).status::text, 'out_for_delivery');
-select t.eq('own: delivered', (public.vendor_update_order_status(t.id('o_cash'), 'delivered')).status::text, 'delivered');
+select t.fails('own: delivered needs the OTP', format($$select public.vendor_update_order_status('%s', 'delivered')$$, t.id('o_cash')), 'Invalid vendor transition');
+select t.eq('own: delivered with the OTP', (public.vendor_complete_own_delivery(t.id('o_cash'), t.otp(t.id('o_cash')))->>'ok')::boolean, true);
 select t.eq('own upi: ready path', (public.vendor_update_order_status(t.id('o_upi'), 'preparing')).status::text, 'preparing');
 select t.eq('own upi: ready', (public.vendor_update_order_status(t.id('o_upi'), 'ready')).status::text, 'ready');
 select t.eq('own upi: out from ready', (public.vendor_update_order_status(t.id('o_upi'), 'out_for_delivery')).status::text, 'out_for_delivery');
-select t.eq('own upi: delivered', (public.vendor_update_order_status(t.id('o_upi'), 'delivered')).status::text, 'delivered');
+select t.eq('own upi: delivered with the OTP', (public.vendor_complete_own_delivery(t.id('o_upi'), t.otp(t.id('o_upi')))->>'ok')::boolean, true);
 select t.as_user(t.id('snd_user'));
 select t.fails('Sndmart order: vendor cannot take it out', format($$select public.vendor_update_order_status('%s', 'out_for_delivery')$$, t.id('o_snd')), 'Invalid vendor transition');
 
