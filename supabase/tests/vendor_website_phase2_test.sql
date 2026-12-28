@@ -223,5 +223,159 @@ select t.eq('the city admin sees its own city', jsonb_array_length(public.admin_
 select t.fails('but not all cities', $$select public.admin_list_website_payments()$$, 'Not allowed');
 reset role; select t.as_server();
 
+-- ======================= C: pickup, coupons, stock, counters =======================
+create function t.ord(k text) returns public.orders language sql stable security definer as $$ select * from public.orders where id = t.id(k) $$;
+create function t.stock(k text) returns numeric language sql stable security definer as $$ select stock_qty from public.products where id = t.id(k) $$;
+create function t.line(k text, q numeric, v text default null) returns jsonb language sql stable as $$ select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('product_id', t.id(k), 'quantity', q, 'variant_id', t.id(v)))) $$;
+create function t.otp(k text) returns text language sql stable security definer as $$ select otp from public.own_delivery_otps where order_id = t.id(k) $$;
+grant execute on all functions in schema t to anon, authenticated;
+-- the duplicate-order guard looks at the last minute: make the older test orders older
+create function t.age() returns void language sql security definer as $$ update public.orders set created_at = created_at - interval '2 minutes', placed_at = placed_at - interval '2 minutes' $$;
+grant execute on function t.age() to authenticated;
+delete from public.rate_limit_log;
+update public.vendor_storefronts set plan = 'commission_5', website_commission_percent = 5, plan_expires_at = null where id in (t.id('sf_h'), t.id('sf_k'));
+select t.age();
+
+-- pickup
+set local role authenticated;
+select t.as_user('cust');
+select t.fails('pickup is off until the shop switches it on', $$select public.checkout_website_order(t.id('sf_k'), null, 'cash', t.line('rice', 1), null, 'pickup')$$, 'pickup nahi hai');
+select t.eq('the cart says it too', public.get_website_quote(t.id('sf_k'), null, t.line('rice', 1), 'pickup')->>'problem', 'Is website par pickup nahi hai.');
+select t.as_user('k_user');
+select t.fails('delivery and pickup cannot both be off', $$select public.vendor_save_website('{"delivery_enabled":false}')$$, 'ek chalu');
+select t.eq('pickup on', (public.vendor_save_website('{"pickup_enabled":true,"pickup_note":"Counter 2"}')#>>'{storefront,pickup_enabled}')::boolean, true);
+select t.eq('the website knows', public.get_storefront('sri-ram-kirana')#>>'{fulfilment,pickup_note}', 'Counter 2');
+select t.as_user('cust');
+select t.eq('quote: no delivery fee', (public.get_website_quote(t.id('sf_k'), t.id('addr'), t.line('rice', 2), 'pickup')->>'total')::numeric, 120::numeric);
+select t.eq('quote: delivery costs 20 more', (public.get_website_quote(t.id('sf_k'), t.id('addr'), t.line('rice', 2))->>'total')::numeric, 140::numeric);
+insert into t.ids select 'pk', id from public.checkout_website_order(t.id('sf_k'), null, 'cash', t.line('rice', 2), null, 'pickup');
+reset role; select t.as_server();
+select t.eq('pickup order: total', (t.ord('pk')).total_amount, 120::numeric);
+select t.eq('pickup order: no rider, no Sndmart delivery charge', (t.ord('pk')).delivery_by || ' ' || (t.ord('pk')).vendor_delivery_charge, 'vendor 0');
+select t.eq('pickup order: 5% commission', (t.ord('pk')).commission_amount, 6.00);
+select t.eq('pickup order: the shop is told at once', t.alerts('pk', 'k_user'), 1::bigint);
+set local role authenticated;
+select t.as_user('k_user');
+select t.eq('accept', (public.vendor_update_order_status(t.id('pk'), 'confirmed')).status::text, 'confirmed');
+select t.eq('prepare', (public.vendor_update_order_status(t.id('pk'), 'preparing')).status::text, 'preparing');
+select t.fails('OTP only when it is ready', $$select public.vendor_complete_own_delivery(t.id('pk'), '0000')$$, 'Ready');
+select t.eq('ready', (public.vendor_update_order_status(t.id('pk'), 'ready')).status::text, 'ready');
+select t.fails('a pickup order never goes out for delivery', $$select public.vendor_update_order_status(t.id('pk'), 'out_for_delivery')$$, 'Invalid vendor transition');
+select t.fails('not finished without the OTP', $$select public.vendor_update_order_status(t.id('pk'), 'delivered')$$, 'Invalid vendor transition');
+select t.eq('wrong OTP', public.vendor_complete_own_delivery(t.id('pk'), 'x')->>'reason', 'wrong_otp');
+select t.eq('right OTP', (public.vendor_complete_own_delivery(t.id('pk'), t.otp('pk'))->>'ok')::boolean, true);
+reset role; select t.as_server();
+select t.eq('collected', (t.ord('pk')).status::text, 'delivered');
+select t.eq('customer is told to collect', (select count(*) from public.notifications where user_id = t.id('cust') and data->>'order_id' = t.id('pk')::text and title like 'Ready to collect%'), 1::bigint);
+select t.eq('wallet: 114 earned, 120 cash already in the shop''s hand', (select sum(public.vendor_wallet_signed(type, amount)) from public.vendor_wallet_transactions where order_id = t.id('pk')), -6.00);
+set local role authenticated;
+select t.as_user('k_user');
+select t.eq('pickup only', (public.vendor_save_website('{"delivery_enabled":false}')#>>'{storefront,delivery_enabled}')::boolean, false);
+select t.as_user('cust'); select t.age();
+select t.fails('no delivery on a pickup-only website', $$select public.checkout_website_order(t.id('sf_k'), t.id('addr'), 'cash', t.line('rice', 1))$$, 'sirf pickup');
+select t.as_user('k_user');
+select public.vendor_save_website('{"delivery_enabled":true}') is not null;
+
+-- stock
+select t.as_user('cust');
+select t.fails('sold out', $$select public.checkout_website_order(t.id('sf_k'), t.id('addr'), 'cash', t.line('ghee', 1))$$, 'sold out');
+select t.fails('more than there is', $$select public.checkout_website_order(t.id('sf_k'), t.id('addr'), 'cash', t.line('rice', 11))$$, 'Only 10 left');
+select t.eq('the website shows it as sold out', (select (i->>'sold_out')::boolean from jsonb_array_elements(public.get_storefront_menu(t.id('sf_k'))) c, jsonb_array_elements(c->'items') i where i->>'name' = 'Cow Ghee'), true);
+select t.eq('a hotel has no stock limit (50 is the most in one order)', (select i->>'max_qty' from jsonb_array_elements(public.get_storefront_menu(t.id('sf_h'))) c, jsonb_array_elements(c->'items') i where i->>'name' = 'Naan'), '50');
+select t.eq('stock is not counted unless the shop asks', t.stock('rice'), 10::numeric);
+select t.as_user('k_user');
+select public.vendor_save_website('{"track_stock":true}') is not null;
+select t.as_user('cust'); select t.age();
+insert into t.ids select 's1', id from public.checkout_website_order(t.id('sf_k'), t.id('addr'), 'cash', t.line('rice', 8));
+select t.eq('stock goes down', t.stock('rice'), 2::numeric);
+select t.as_user('cust2');
+select t.fails('only what is left', $$select public.checkout_website_order(t.id('sf_k'), t.id('addr2'), 'cash', t.line('rice', 3))$$, 'Only 2 left');
+insert into t.ids select 's2', id from public.checkout_website_order(t.id('sf_k'), t.id('addr2'), 'cash', t.line('rice', 2));
+reset role; select t.as_server();
+select t.eq('zero stock: the shop is told', (select count(*) from public.notifications where user_id = t.id('k_user') and data->>'type' = 'stock_zero'), 1::bigint);
+update public.orders set status = 'cancelled' where id = t.id('s1');
+select t.eq('a cancelled order gives the stock back', t.stock('rice'), 8::numeric);
+update public.orders set status = 'rejected' where id = t.id('s1');
+select t.eq('but only once', t.stock('rice'), 8::numeric);
+-- an app order (no website) also counts, and is never stopped
+insert into public.orders(id, customer_id, vendor_id, city_id, status, payment_method) values (gen_random_uuid(), t.id('cust'), t.id('kirana'), t.id('city'), 'pending', 'cash');
+insert into t.ids select 'app1', id from public.orders where vendor_id = t.id('kirana') and channel = 'app' limit 1;
+insert into public.order_items(order_id, product_id, product_name, quantity, unit_price, total_price, vendor_id) values (t.id('app1'), t.id('rice'), 'Rice', 9, 60, 540, t.id('kirana'));
+select t.eq('app order: stock stops at zero, the order goes through', t.stock('rice'), 0::numeric);
+update public.orders set status = 'cancelled' where id = t.id('app1');
+select t.eq('app order cancelled: gives back what it took', t.stock('rice'), 8::numeric);
+select t.eq('app order: delivered by Sndmart as before', (t.ord('app1')).delivery_by || ' ' || (t.ord('app1')).fulfilment, 'sndmart delivery');
+
+-- coupons
+set local role authenticated;
+select t.as_user('h_user');
+select t.fails('bad code', $$select public.vendor_save_website_coupon('{"code":"a b!","kind":"percent","value":10}')$$, 'Coupon check karein');
+select t.fails('95% is too much', $$select public.vendor_save_website_coupon('{"code":"BIG95","kind":"percent","value":95}')$$, 'Coupon check karein');
+select t.eq('new coupon', public.vendor_save_website_coupon('{"code":"save 10","kind":"percent","value":10,"max_discount":50,"min_order":90,"per_customer_limit":1}')->0->>'code', 'SAVE10');
+select t.fails('same code twice', $$select public.vendor_save_website_coupon('{"code":"SAVE10","kind":"flat","value":10}')$$, 'pehle se hai');
+select t.eq('flat coupon', jsonb_array_length(public.vendor_save_website_coupon('{"code":"FLAT100","kind":"flat","value":100,"usage_limit":1,"show_on_site":false}')), 2);
+select t.eq('first order coupon', jsonb_array_length(public.vendor_save_website_coupon('{"code":"NEW20","kind":"percent","value":20,"first_order_only":true}')), 3);
+select t.eq('ended coupon', jsonb_array_length(public.vendor_save_website_coupon('{"code":"OLD5","kind":"percent","value":5,"ends_on":"2020-01-01"}')), 4);
+select t.eq('the website shows the open ones only', (select string_agg(x->>'code', ',' order by x->>'code') from jsonb_array_elements(public.get_storefront('biryani-house')->'offers') x), 'NEW20,SAVE10');
+insert into t.ids select 'cp', (x->>'id')::uuid from jsonb_array_elements(public.vendor_list_website_coupons()) x where x->>'code' = 'SAVE10';
+select t.as_user('k_user');
+select t.fails('another shop cannot change it', format($$select public.vendor_save_website_coupon('{"id":"%s","value":50}')$$, t.id('cp')), 'nahi mila');
+select t.eq('or delete it', jsonb_array_length(public.vendor_delete_website_coupon(t.id('cp'))), 0);
+select t.as_user('cust'); select t.age();
+select t.fails('the app cannot read the table', $$select * from public.website_coupons$$, 'permission denied');
+select t.eq('quote: 10% of 99.99', (public.get_website_quote(t.id('sf_h'), t.id('addr'), t.line('jam', 3), 'delivery', ' save10 ')->>'discount')::numeric, 10.00);
+select t.eq('quote: total', (public.get_website_quote(t.id('sf_h'), t.id('addr'), t.line('jam', 3), 'delivery', 'SAVE10')->>'total')::numeric, 119.99);
+select t.eq('quote: below the minimum', public.get_website_quote(t.id('sf_h'), t.id('addr'), t.line('naan', 1), 'delivery', 'SAVE10')#>>'{coupon,problem}', 'Ye coupon Rs 90 ya usse zyada ke order par chalta hai.');
+select t.eq('quote: max discount', (public.get_website_quote(t.id('sf_h'), t.id('addr'), t.line('bir', 5, 'full'), 'delivery', 'SAVE10')->>'discount')::numeric, 50::numeric);
+select t.eq('quote: unknown code', public.get_website_quote(t.id('sf_h'), t.id('addr'), t.line('jam', 3), 'delivery', 'NOPE')#>>'{coupon,problem}', 'Ye coupon is website par nahi chalta.');
+select t.eq('quote: ended code', public.get_website_quote(t.id('sf_h'), t.id('addr'), t.line('jam', 3), 'delivery', 'OLD5')#>>'{coupon,problem}', 'Ye coupon khatam ho gaya hai.');
+select t.fails('not a first order', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', t.line('jam', 3), null, 'delivery', 'NEW20')$$, 'pehle order');
+insert into t.ids select 'c1', id from public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', t.line('jam', 3), null, 'delivery', 'save10');
+reset role; select t.as_server();
+select t.eq('order: discount', (t.ord('c1')).discount_amount, 10.00);
+select t.eq('order: total = 99.99 - 10 + 30', (t.ord('c1')).total_amount, 119.99);
+select t.eq('order: commission on what was paid (5% of 89.99)', (t.ord('c1')).commission_amount, 4.50);
+select t.eq('order: the shop gets the rest', (t.ord('c1')).vendor_amount, 115.49);
+select t.eq('order: nothing is lost', (t.ord('c1')).vendor_amount + (t.ord('c1')).commission_amount, (t.ord('c1')).total_amount);
+set local role authenticated;
+select t.as_user('cust'); select t.age();
+select t.fails('once per customer', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', t.line('jam', 3), null, 'delivery', 'SAVE10')$$, 'pehle use');
+reset role; select t.as_server();
+update public.orders set status = 'cancelled' where id = t.id('c1');
+set local role authenticated;
+select t.as_user('cust');
+insert into t.ids select 'c2', id from public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', t.line('jam', 3) || t.line('naan', 2), null, 'delivery', 'SAVE10');
+select t.eq('a cancelled order gives the coupon back', (t.ord('c2')).discount_amount, 18.00);
+insert into t.ids select 'c3', id from public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', t.line('bir', 1, 'full'), null, 'delivery', 'FLAT100');
+select t.eq('flat', (t.ord('c3')).total_amount, 130::numeric);
+select t.as_user('cust2');
+select t.fails('the only use is gone', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr2'), 'cash', t.line('bir', 1, 'full'), null, 'delivery', 'FLAT100')$$, 'khatam');
+select t.as_user('h_user');
+select t.eq('the shop sees the use', (select (x->>'used')::int from jsonb_array_elements(public.vendor_list_website_coupons()) x where x->>'code' = 'FLAT100'), 1);
+-- an item is not available: 179.99 -> 99.99, coupon 18 -> 10, fee stays the shop's
+select public.vendor_update_order_status(t.id('c2'), 'confirmed') is not null;
+select public.vendor_reject_order_item((select id from public.order_items where order_id = t.id('c2') and product_id = t.id('naan')), 'over', false) is not null;
+reset role; select t.as_server();
+select t.eq('item out: discount in proportion', (t.ord('c2')).discount_amount, 10.00);
+select t.eq('item out: total', (t.ord('c2')).total_amount, 119.99);
+select t.eq('item out: commission', (t.ord('c2')).commission_amount, 4.50);
+select t.eq('item out: the shop keeps its delivery fee', (t.ord('c2')).vendor_amount, 115.49);
+set local role authenticated;
+select t.as_user('h_user');
+select t.eq('a used coupon is switched off, not deleted', (select (x->>'is_active')::boolean from jsonb_array_elements(public.vendor_delete_website_coupon((select (y->>'id')::uuid from jsonb_array_elements(public.vendor_list_website_coupons()) y where y->>'code' = 'FLAT100'))) x where x->>'code' = 'FLAT100'), false);
+select t.eq('an unused coupon is deleted', jsonb_array_length(public.vendor_delete_website_coupon((select (y->>'id')::uuid from jsonb_array_elements(public.vendor_list_website_coupons()) y where y->>'code' = 'OLD5'))), 3);
+
+-- counters
+reset role; set local role anon;
+select public.storefront_track(t.id('sf_h'), 'visitor', 'qr'), public.storefront_track(t.id('sf_h'), 'visitor', 'qr'), public.storefront_track(t.id('sf_h'), 'visitor', 'evil source'),
+       public.storefront_track(t.id('sf_h'), 'hack', 'qr'), public.storefront_track(gen_random_uuid(), 'visit', 'qr'), public.storefront_track(t.id('sf_h'), null, null);
+reset role; select t.as_server();
+select t.eq('only known words are counted', (select string_agg(event || ':' || source || ':' || n, ',' order by source) from public.website_visits), 'visitor:other:1,visitor:qr:2');
+set local role authenticated;
+select t.as_user('h_user');
+select t.eq('the dashboard shows visitors', (public.vendor_website_dashboard(7)->>'visitors')::int, 3);
+select t.eq('and where they came from', public.vendor_website_dashboard(7)#>>'{sources,0,source}', 'qr');
+reset role; select t.as_server();
+
 --NEXT--
 rollback;

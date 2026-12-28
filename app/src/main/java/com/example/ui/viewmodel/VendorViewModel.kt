@@ -971,6 +971,20 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ---- the vendor's own coupons for the website
+    private val _websiteCoupons = MutableStateFlow<List<WebsiteCoupon>?>(null)
+    val websiteCoupons: StateFlow<List<WebsiteCoupon>?> = _websiteCoupons.asStateFlow()
+    private fun couponCall(name: String, body: Map<String, Any?>, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.websiteRpc(name, body) { WebsiteCoupon.listFrom(it) }
+            r.onSuccess { _websiteCoupons.value = it }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    fun loadWebsiteCoupons() = couponCall("vendor_list_website_coupons", emptyMap()) { if (it != null) _websiteError.value = it }
+    fun saveWebsiteCoupon(values: Map<String, Any?>, onDone: (String?) -> Unit) = couponCall("vendor_save_website_coupon", mapOf("p" to values), onDone)
+    fun deleteWebsiteCoupon(id: String, onDone: (String?) -> Unit) = couponCall("vendor_delete_website_coupon", mapOf("p_id" to id), onDone)
+
     fun loadWebsiteCategories() {
         viewModelScope.launch { repository.getWebsiteCategories().onSuccess { _websiteCategories.value = it }.onFailure { _websiteError.value = it.message } }
     }

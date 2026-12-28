@@ -46,6 +46,7 @@ fun OwnDeliveryOtpDialog(
     orderLabel: String,
     cashToCollect: Boolean,
     busy: Boolean,
+    pickup: Boolean = false,
     onConfirm: (otp: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onSendOtp: (onResult: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit
@@ -57,11 +58,11 @@ fun OwnDeliveryOtpDialog(
     AlertDialog(
         modifier = Modifier.then(com.example.util.TapFeedbackModifier),
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Deliver order #$orderLabel", fontWeight = FontWeight.Bold, color = Slate900) },
+        title = { Text(if (pickup) "Give order #$orderLabel" else "Deliver order #$orderLabel", fontWeight = FontWeight.Bold, color = Slate900) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Ask the customer for their 4-digit delivery OTP. They see it in this order in the Sndmart app or website.",
+                    "Ask the customer for their 4-digit ${if (pickup) "pickup" else "delivery"} OTP. They see it in this order in the Sndmart app or website.",
                     style = MaterialTheme.typography.bodySmall, color = Slate500
                 )
                 OutlinedTextField(

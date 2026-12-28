@@ -73,6 +73,11 @@ object WebsiteMath {
         return if (p.size == 3 && month != null && day != null) "$day $month ${p[0]}" else ""
     }
 
+    /** India date some days from now, "2027-01-28" (the last day a coupon works). */
+    fun dayFromToday(days: Int, nowMillis: Long = System.currentTimeMillis()): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }
+            .format(java.util.Date(nowMillis + days * 86_400_000L))
+
     /** Moves one item up or down in the website's category order; out-of-range moves leave the list as it is. */
     fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
         if (from !in list.indices || to !in list.indices || from == to) return list

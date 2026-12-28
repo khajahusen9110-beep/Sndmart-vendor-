@@ -71,7 +71,12 @@ data class Storefront(
     val acceptUpi: Boolean = true,
     val openTime: String? = null,   // "HH:MM" India time; null = follow the hotel's open switch
     val closeTime: String? = null,
-    val badgeEnabled: Boolean = true
+    val badgeEnabled: Boolean = true,
+    // home delivery and/or collecting at the shop; trackStock = the website and app take sold items out of the stock
+    val deliveryEnabled: Boolean = true,
+    val pickupEnabled: Boolean = false,
+    val pickupNote: String? = null,
+    val trackStock: Boolean = false
 ) {
     val isLive: Boolean get() = status == "live"
     val isSuspended: Boolean get() = status == "suspended"
@@ -109,7 +114,11 @@ data class Storefront(
                 acceptUpi = o.optBoolean("accept_upi", true),
                 openTime = o.strOrNull("website_open_time")?.take(5),
                 closeTime = o.strOrNull("website_close_time")?.take(5),
-                badgeEnabled = o.optBoolean("badge_enabled", true)
+                badgeEnabled = o.optBoolean("badge_enabled", true),
+                deliveryEnabled = o.optBoolean("delivery_enabled", true),
+                pickupEnabled = o.optBoolean("pickup_enabled", false),
+                pickupNote = o.strOrNull("pickup_note"),
+                trackStock = o.optBoolean("track_stock", false)
             )
         }
     }
@@ -270,7 +279,14 @@ data class WebsiteDashboard(
     val daily: List<WebsiteDay>,
     val walletBalance: Double,
     val acceptingOrders: Boolean,
-    val closedReason: String?
+    val closedReason: String?,
+    val visitors: Int = 0,
+    val carts: Int = 0,
+    val checkouts: Int = 0,
+    val placed: Int = 0,
+    val sources: List<WebsiteSource> = emptyList(),
+    val discounts: Double = 0.0,
+    val pickupOrders: Int = 0
 ) {
     companion object {
         fun from(raw: String): WebsiteDashboard {
@@ -293,7 +309,10 @@ data class WebsiteDashboard(
                 daily = (o.optJSONArray("daily") ?: JSONArray()).objects().map { WebsiteDay(it.optString("date").take(10), it.optInt("orders"), it.num("sales")) },
                 walletBalance = o.num("wallet_balance"),
                 acceptingOrders = o.optBoolean("accepting_orders", false),
-                closedReason = o.strOrNull("closed_reason")
+                closedReason = o.strOrNull("closed_reason"),
+                visitors = o.optInt("visitors"), carts = o.optInt("carts"), checkouts = o.optInt("checkouts"), placed = o.optInt("placed"),
+                sources = (o.optJSONArray("sources") ?: JSONArray()).objects().map { WebsiteSource(it.optString("source"), it.optInt("visitors")) },
+                discounts = o.num("discounts"), pickupOrders = o.optInt("pickup_orders")
             )
         }
     }

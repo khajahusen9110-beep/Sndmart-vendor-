@@ -654,7 +654,7 @@ class VendorRepository(
             // Defensive fallback: If address relationship fails to resolve
             if (!response.isSuccessful && response.code() == 400) {
                 val errorBodyStr = try { response.errorBody()?.string() } catch (_: Exception) { null }
-                if (errorBodyStr?.contains("orders_address_id_fkey") == true || errorBodyStr?.contains("customer_addresses") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true) {
+                if (errorBodyStr?.contains("orders_address_id_fkey") == true || errorBodyStr?.contains("customer_addresses") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true || errorBodyStr?.contains("fulfilment") == true) {
                     android.util.Log.w("VendorRepository", "Address join not resolved, retrying without constraint hint: $errorBodyStr")
                     val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name)"
                     response = api.getOrders(

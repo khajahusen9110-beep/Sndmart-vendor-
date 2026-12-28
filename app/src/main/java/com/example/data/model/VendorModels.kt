@@ -255,11 +255,14 @@ data class Order(
     // where the order came from: "app" or "website" (the hotel's own website)
     val channel: String? = null,
     // who delivers it: "sndmart" (rider) or "vendor" (own delivery), fixed when the order was placed
-    val delivery_by: String? = null
+    val delivery_by: String? = null,
+    // "pickup" = the customer collects it at the shop (website orders)
+    val fulfilment: String? = null
 ) {
     val isScheduled: Boolean get() = !scheduled_for.isNullOrBlank()
     val isWebsiteOrder: Boolean get() = channel == "website"
     val isOwnDelivery: Boolean get() = delivery_by == "vendor"
+    val isPickup: Boolean get() = fulfilment == "pickup"
     /** The customer's number and address are shown only for orders the shop delivers itself (the server enforces this too). */
     val showsCustomerContact: Boolean get() = isOwnDelivery
     /**

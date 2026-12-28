@@ -62,3 +62,36 @@ data class WebsitePayOrder(val paymentId: String, val razorpayOrderId: String, v
         }
     }
 }
+
+/** One of the vendor's own coupons for the website. */
+data class WebsiteCoupon(
+    val id: String, val code: String, val kind: String, val value: Double, val maxDiscount: Double?, val minOrder: Double,
+    val firstOrderOnly: Boolean, val showOnSite: Boolean, val isActive: Boolean, val ended: Boolean, val endsOn: String?, val used: Int, val given: Double
+) {
+    /** "10% off up to ₹50 above ₹200, first order" */
+    val summary: String
+        get() = (if (kind == "percent") com.example.util.WebsiteMath.percent(value) else com.example.util.WebsiteMath.rupees(value)) + " off" +
+            (maxDiscount?.let { " up to ${com.example.util.WebsiteMath.rupees(it)}" } ?: "") +
+            (if (minOrder > 0) " above ${com.example.util.WebsiteMath.rupees(minOrder)}" else "") + (if (firstOrderOnly) ", first order" else "")
+
+    companion object {
+        fun listFrom(raw: String): List<WebsiteCoupon> = JSONArray(raw).objs().map { o ->
+            WebsiteCoupon(o.optString("id"), o.optString("code"), o.optString("kind"), o.dbl("value"), o.dbl("max_discount").takeIf { it > 0 }, o.dbl("min_order"),
+                o.optBoolean("first_order_only"), o.optBoolean("show_on_site"), o.optBoolean("is_active"), o.optBoolean("ended"), o.text("ends_on"), o.optInt("used"), o.dbl("given"))
+        }
+        /** Same rule as the server: A-Z and 0-9, at most 15. */
+        fun cleanCode(v: String): String = v.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(15)
+        fun problem(code: String, percent: Boolean, value: Double?): String? = when {
+            code.length < 3 -> "Code mein kam se kam 3 akshar rakhein."
+            value == null || value <= 0 -> "Chhoot kitni hai, likhein."
+            percent && value > 90 -> "90% se zyada chhoot nahi de sakte."
+            !percent && value > 5000 -> "₹5000 se zyada chhoot nahi de sakte."
+            else -> null
+        }
+    }
+}
+
+/** How many people came to the website from one place (poster QR, WhatsApp...). */
+data class WebsiteSource(val source: String, val visitors: Int) {
+    val label: String get() = when (source) { "qr" -> "QR poster"; "whatsapp" -> "WhatsApp"; "instagram" -> "Instagram"; "facebook" -> "Facebook"; "google" -> "Google"; "direct" -> "Seedha link"; else -> "Aur kahin se" }
+}

@@ -74,6 +74,8 @@ fun MyWebsiteScreen(
     plan: WebsitePlan? = null,
     payMessage: String? = null,
     planActions: WebsitePlanActions,
+    coupons: List<WebsiteCoupon>? = null,
+    offerActions: WebsiteOfferActions,
     onBack: () -> Unit
 ) {
     // picked "monthly plan" while setting up: open the Plan page once the website is on
@@ -98,7 +100,7 @@ fun MyWebsiteScreen(
                 else -> website.storefront?.let { store ->
                     WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
                         onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile,
-                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, if (openPlanFirst) "Plan" else "Dashboard")
+                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, coupons, offerActions, if (openPlanFirst) "Plan" else "Dashboard")
                 }
             }
         }
@@ -303,10 +305,12 @@ private fun WebsiteHome(
     plan: WebsitePlan?,
     payMessage: String?,
     planActions: WebsitePlanActions,
+    coupons: List<WebsiteCoupon>?,
+    offerActions: WebsiteOfferActions,
     firstTab: String
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
-    val tabs = listOf("Dashboard", "Design", "Rates", "Look", "Settings", "Plan", "Customers", "Wallet")
+    val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Look", "Settings", "Plan", "Customers", "Wallet")
     LaunchedEffect(tab) {
         when (tab) { "Look" -> onLoadCategories(); "Rates" -> onLoadPrices(); "Customers" -> onLoadCustomers(); "Wallet" -> onLoadCharges() }
     }
@@ -319,6 +323,7 @@ private fun WebsiteHome(
             "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
             "Design" -> WebsiteDesignTab(design, prices, designActions, onLoadPrices)
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
+            "Offers" -> WebsiteOffersTab(coupons, offerActions)
             "Plan" -> WebsitePlanTab(store, plan, payMessage, planActions, onSave)
             "Look" -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
             "Rates" -> RatesTab(prices, store, onSavePrices)
@@ -409,10 +414,27 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
                 }
             }
             item {
+                InfoCard("Visitors") {
+                    if (d.visitors == 0) Text("Is dauraan website par koi nahi aaya. Link WhatsApp par share karein ya QR poster counter par lagayein.", fontSize = 13.sp, color = Muted)
+                    else {
+                        Text("${d.visitors} log website par aaye", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        listOf("Cart mein item daala" to d.carts, "Checkout tak pahunche" to d.checkouts, "Order kiya" to d.placed).forEach { (label, n) ->
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(label, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                Text("$n", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text(d.sources.joinToString(" • ") { "${it.label} ${it.visitors}" }, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            item {
                 InfoCard("Money") {
                     Text("Sales ${rs(d.sales)} + delivery fees from customers ${rs(d.deliveryFeesCollected)}", fontSize = 13.sp)
+                    if (d.discounts > 0) Text("− coupon discounts ${rs(d.discounts)}", fontSize = 13.sp)
                     Text("− commission ${rs(d.commission)} − Sndmart delivery charges ${rs(d.deliveryCharges)}", fontSize = 13.sp)
                     Text("= ${rs(d.netEarning)} to your wallet", fontWeight = FontWeight.Bold)
+                    if (d.pickupOrders > 0) Text("${d.pickupOrders} collected at your counter (pickup).", fontSize = 13.sp, color = Muted)
                     if (d.openOrders > 0) Text("${d.openOrders} website order(s) in progress (Orders tab, \"Website\" label).", fontSize = 13.sp, color = Muted)
                     if (d.cancelled > 0) Text("${d.cancelled} cancelled or rejected.", fontSize = 13.sp, color = Muted)
                     if (d.repeatCustomers > 0) Text("${d.repeatCustomers} customer(s) ordered more than once.", fontSize = 13.sp, color = Muted)
@@ -466,6 +488,11 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
     var feeMode by remember(store) { mutableStateOf(store.deliveryFeeMode) }
     var fee by remember(store) { mutableStateOf(store.deliveryFee.toInt().toString()) }
     var freeAbove by remember(store) { mutableStateOf(store.freeDeliveryAbove?.toInt()?.toString() ?: "300") }
+    var delivers by remember(store) { mutableStateOf(store.deliveryEnabled) }
+    var pickup by remember(store) { mutableStateOf(store.pickupEnabled) }
+    var pickupNote by remember(store) { mutableStateOf(store.pickupNote ?: "") }
+    var trackStock by remember(store) { mutableStateOf(store.trackStock) }
+    val isShop = LocalVendorLabels.current.isShop
 
     fun save(changes: Map<String, Any?>) {
         saving = true; message = null
@@ -503,6 +530,24 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
             }
         }
         item {
+            InfoCard("Delivery ya pickup") {
+                SwitchRow("Ghar tak delivery", delivers) { delivers = it }
+                SwitchRow("Pickup: customer khud aakar lega", pickup) { pickup = it }
+                if (pickup) {
+                    OutlinedTextField(value = pickupNote, onValueChange = { pickupNote = it.take(120) }, singleLine = true, label = { Text("Kahan se lena hai (jaise: Counter 2)") }, modifier = Modifier.fillMaxWidth())
+                    Text("Pickup par delivery fee nahi lagti. Order dete waqt customer se 4 digit ka OTP lein.", fontSize = 13.sp, color = Muted)
+                }
+                if (!delivers && !pickup) Text("Keep at least one on.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
+        }
+        if (isShop) item {
+            InfoCard("Stock") {
+                SwitchRow("Har order par stock apne aap kam karein", trackStock) { trackStock = it }
+                Text(if (trackStock) "App aur website dono ke order stock se kam honge. Order cancel ho to stock wapas aa jata hai. 0 hone par item \"Sold out\" dikhta hai."
+                     else "Stock ka number aap khud badalte hain. 0 stock wala item website par \"Sold out\" dikhta hai.", fontSize = 13.sp, color = Muted)
+            }
+        }
+        item {
             InfoCard("Payment") {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("UPI", modifier = Modifier.weight(1f)); Switch(checked = upi, onCheckedChange = { upi = it }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Cash on delivery", modifier = Modifier.weight(1f)); Switch(checked = cash, onCheckedChange = { cash = it }) }
@@ -527,11 +572,12 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
         item { WebsiteDomainCard(domain, designActions) }
         message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {
-            Button(enabled = !saving && (cash || upi) && (!ownHours || (validTime(openTime) && validTime(closeTime))), modifier = Modifier.fillMaxWidth(), onClick = {
+            Button(enabled = !saving && (cash || upi) && (delivers || pickup) && (!ownHours || (validTime(openTime) && validTime(closeTime))), modifier = Modifier.fillMaxWidth(), onClick = {
                 save(mapOf(
                     "website_open_time" to (if (ownHours) openTime else ""), "website_close_time" to (if (ownHours) closeTime else ""),
                     "min_order_amount" to (minOrder.toDoubleOrNull() ?: 0.0), "delivery_radius_km" to (radius.toDoubleOrNull() ?: 0.0),
                     "accept_cash" to cash, "accept_upi" to upi,
+                    "delivery_enabled" to delivers, "pickup_enabled" to pickup, "pickup_note" to pickupNote.trim(), "track_stock" to (isShop && trackStock),
                     "website_discount_percent" to (discount.toDoubleOrNull() ?: 0.0),
                     "customer_delivery_fee_mode" to feeMode, "customer_delivery_fee" to (fee.toDoubleOrNull() ?: 0.0),
                     "free_delivery_above" to (if (feeMode == "free_above") freeAbove.toDoubleOrNull() else null)

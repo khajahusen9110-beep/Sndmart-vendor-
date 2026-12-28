@@ -66,11 +66,13 @@ insert into public.products(id, vendor_id, name, price, mrp, unit, brand, min_or
   (t.id('oil'), t.id('kirana'), 'Sunflower Oil', 150, 180, null, 'sndmart', 1, false),
   (t.id('eggs'), t.id('kirana'), 'Eggs', 7, null, '1 pc', 'sndmart', 6, false),
   (t.id('quote'), t.id('kirana'), 'Bulk Rice Bag', 0, null, '25 kg', 'sndmart', 1, true);
+update public.products set stock_qty = 100 where vendor_id = t.id('kirana');
 insert into public.product_variants(id, product_id, label, price) values (t.id('oil1'), t.id('oil'), '1 ltr', 150), (t.id('oil5'), t.id('oil'), '5 ltr', 700);
 insert into public.products(id, vendor_id, name, price, is_customizable, custom_allow_note, custom_allow_photo, custom_required, custom_note_label, custom_extra_charge, custom_lead_hours) values
   (t.id('cake'), t.id('bakery'), 'Chocolate Cake 500g', 400, true, true, false, false, 'Name on cake', 50, 0),
   (t.id('wedding'), t.id('bakery'), 'Wedding Cake', 3000, true, true, false, true, 'Message', 0, 24),
   (t.id('photo_cake'), t.id('bakery'), 'Photo Cake', 900, true, true, true, true, 'Message', 0, 0);
+update public.products set stock_qty = 100 where vendor_id = t.id('bakery'); -- a shop item with 0 stock is sold out
 insert into public.customer_addresses(id, user_id, label, recipient_name, phone, lat, lng, city_id)
 values (t.id('addr'), t.id('cust'), 'Home', 'Asha', '+919000000024', 15.01, 75.0, t.id('city'));
 

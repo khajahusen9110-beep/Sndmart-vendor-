@@ -374,7 +374,11 @@ fun OrdersScreen(
                                             Text("🌐 Website", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
                                         }
                                     }
-                                    if (order.isOwnDelivery) {
+                                    if (order.isPickup) {
+                                        Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF9333EA))) {
+                                            Text("🛍️ Pickup", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7E22CE))
+                                        }
+                                    } else if (order.isOwnDelivery) {
                                         Surface(color = Color(0xFFFFEDD5), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFEA580C))) {
                                             Text("🛵 Own delivery", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C))
                                         }
@@ -611,11 +615,13 @@ fun OrdersScreen(
                                     }
                                     "preparing", "ready", "out_for_delivery" -> if (order.isOwnDelivery) {
                                         val st = order.status!!.lowercase()
-                                        val outNow = st == "out_for_delivery"
+                                        // pickup: ready -> the customer collects it with the OTP; own delivery: out for delivery -> OTP at the door
+                                        val outNow = st == if (order.isPickup) "ready" else "out_for_delivery"
+                                        val next = if (order.isPickup) "ready" else "out_for_delivery"
                                         Button(
                                             onClick = {
                                                 if (outNow) orderToDeliver = order
-                                                else onUpdateOrderStatus(order.id, st, "out_for_delivery") { success, err ->
+                                                else onUpdateOrderStatus(order.id, st, next) { success, err ->
                                                     if (!success) Toast.makeText(context, err ?: "Could not update the order. Please try again.", Toast.LENGTH_LONG).show()
                                                 }
                                             },
@@ -624,9 +630,9 @@ fun OrdersScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(imageVector = if (outNow) Icons.Default.CheckCircle else Icons.Default.DeliveryDining, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(imageVector = if (outNow || order.isPickup) Icons.Default.CheckCircle else Icons.Default.DeliveryDining, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(if (outNow) "Mark delivered" else "Out for delivery (you deliver)", fontWeight = FontWeight.Bold)
+                                            Text(when { outNow && order.isPickup -> "Customer ne le liya (OTP)"; order.isPickup -> "Ready, customer ko batayein"; outNow -> "Mark delivered"; else -> "Out for delivery (you deliver)" }, fontWeight = FontWeight.Bold)
                                         }
                                     } else if (order.status?.lowercase() == "preparing") {
                                         Surface(
@@ -854,7 +860,8 @@ fun OrdersScreen(
                                 } ?: order.deliveryAddress
                                 val contactAddress = contact?.address?.let { line -> contact?.landmark?.let { "$line (Near $it)" } ?: line }
                                 val shownAddress = if (order.showsCustomerContact) contactAddress ?: displayAddress else null
-                                if (!shownAddress.isNullOrBlank()) {
+                                if (order.isPickup) Text("Pickup: customer aapki dukaan se lega.", fontSize = 12.sp, color = Slate500)
+                                else if (!shownAddress.isNullOrBlank()) {
                                     Text("Delivery Address: $shownAddress", fontSize = 12.sp, color = Slate500)
                                     val lat = contact?.lat; val lng = contact?.lng
                                     if (lat != null && lng != null) {
@@ -1200,11 +1207,12 @@ fun OrdersScreen(
             orderLabel = targetOrder.orderNumber ?: targetOrder.id.take(6).uppercase(),
             cashToCollect = cashToCollect,
             busy = state.isUpdating,
+            pickup = targetOrder.isPickup,
             onConfirm = { otp, onResult ->
                 onCompleteOwnDelivery(targetOrder.id, otp) { success, err ->
                     if (success) {
                         orderToDeliver = null
-                        Toast.makeText(context, "Order delivered", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, if (targetOrder.isPickup) "Order de diya" else "Order delivered", Toast.LENGTH_SHORT).show()
                     }
                     onResult(success, err)
                 }

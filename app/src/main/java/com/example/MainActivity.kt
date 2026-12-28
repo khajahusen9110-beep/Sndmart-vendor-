@@ -622,6 +622,7 @@ private fun MainVendorAppContent(
             LaunchedEffect(vendor.id) { viewModel.loadDeliveryMode() }
 
             val websitePlan by viewModel.websitePlan.collectAsStateWithLifecycle()
+            val websiteCoupons by viewModel.websiteCoupons.collectAsStateWithLifecycle()
             val websitePayMessage by viewModel.websitePayMessage.collectAsStateWithLifecycle()
             val websitePayRequest by viewModel.websitePayRequest.collectAsStateWithLifecycle()
             LaunchedEffect(websitePayRequest) {
@@ -667,6 +668,12 @@ private fun MainVendorAppContent(
                         onLoad = { viewModel.loadWebsitePlan() },
                         onPayOnline = { kind, n, done -> viewModel.startWebsitePayment(kind, n, done) },
                         onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) }
+                    ),
+                    coupons = websiteCoupons,
+                    offerActions = com.example.ui.website.WebsiteOfferActions(
+                        onLoad = { viewModel.loadWebsiteCoupons() },
+                        onSave = { v, done -> viewModel.saveWebsiteCoupon(v, done) },
+                        onDelete = { id, done -> viewModel.deleteWebsiteCoupon(id, done) }
                     ),
                     onBack = { showingWebsiteScreen = false }
                 )
