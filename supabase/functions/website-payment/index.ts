@@ -3,7 +3,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 // A vendor pays Sndmart for its own website: the monthly plan, or extra AI credits. Same pattern as market-payment:
 // the Razorpay secret never leaves this function and the amount always comes from the database, never from the app.
-//   create {kind: "plan"|"ai_credits", quantity}   -> Razorpay order (quantity = months, or number of credits)
+//   create {kind: "plan"|"ai_credits", quantity, tier?}   -> Razorpay order (quantity = months, or number of credits; tier = growth|pro|enterprise)
 //   verify {payment_id, razorpay_order_id, razorpay_payment_id, razorpay_signature}
 //   sync   {payment_id}                            -> asks Razorpay if a payment the app never reported was captured
 // razorpay-webhook marks the same payment paid if the app is closed too early. Errors for the app are plain; details go to the log.
@@ -76,7 +76,10 @@ Deno.serve(async (req) => {
       const kind = String(body?.kind ?? "");
       const quantity = Number(body?.quantity);
       if (!["plan", "ai_credits"].includes(kind) || !Number.isInteger(quantity) || quantity < 1) return reply({ error: "Invalid request." }, 400);
-      const prep = await admin.rpc("website_payment_prepare", { p_user_id: userId, p_kind: kind, p_quantity: quantity });
+      // which paid plan (Growth, Pro, Enterprise); an old app sends none and buys Growth
+      const tier = body?.tier == null || body?.tier === "" ? "growth" : String(body.tier);
+      if (!["growth", "pro", "enterprise"].includes(tier)) return reply({ error: "Invalid request." }, 400);
+      const prep = await admin.rpc("website_payment_prepare", { p_user_id: userId, p_kind: kind, p_quantity: quantity, p_tier: tier });
       if (prep.error) {
         const known = Object.entries(ERR).find(([k]) => String(prep.error.message ?? "").includes(k));
         if (!known) console.error("website-payment: prepare failed", prep.error.code);
