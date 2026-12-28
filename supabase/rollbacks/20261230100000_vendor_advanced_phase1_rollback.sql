@@ -311,4 +311,21 @@ grant execute on function public.vendor_pay_website_from_wallet(text, integer) t
 alter table public.website_payments drop constraint if exists website_payments_tier_check, drop column if exists tier;
 alter table public.vendor_storefronts drop constraint if exists vendor_storefronts_plan_tier_check, drop column if exists plan_tier;
 drop table if exists public.website_plan_tiers;
+CREATE OR REPLACE FUNCTION public.admin_list_website_payments(p_city_id uuid DEFAULT NULL::uuid, p_limit integer DEFAULT 200)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not (public.is_super_admin() or (p_city_id is not null and public.is_city_admin_for(p_city_id))) then raise exception 'Not allowed'; end if;
+  return coalesce((select jsonb_agg(r order by r.paid_at desc) from (
+    select p.id, p.kind, p.months, p.credits, p.amount_paise / 100.0 as amount, p.method, p.status, p.paid_at, p.period_start, p.period_end, p.note,
+           p.razorpay_payment_id, v.id as vendor_id, v.name as vendor_name, v.city_id, st.slug
+      from public.website_payments p left join public.vendors v on v.id = p.vendor_id left join public.vendor_storefronts st on st.id = p.storefront_id
+     where p.status in ('paid', 'refunded') and (p_city_id is null or v.city_id = p_city_id)
+     order by p.paid_at desc limit least(greatest(coalesce(p_limit, 200), 1), 1000)) r), '[]'::jsonb);
+end $function$
+;
+
 commit;
