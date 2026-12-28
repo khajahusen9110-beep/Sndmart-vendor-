@@ -291,8 +291,8 @@ select t.eq('save draft', (public.vendor_save_website_design(jsonb_build_object(
   ->>'has_unpublished_changes')::boolean, true);
 select t.eq('colour lower-cased', public.vendor_get_website_design()#>>'{draft,colors,primary}', '#123abc');
 select t.eq('menu is always shown', (select (x->>'visible')::boolean from jsonb_array_elements(public.vendor_get_website_design()#>'{draft,sections}') x where x->>'type' = 'menu'), true);
-select t.eq('section order kept, all 9 kinds', (select array_agg(x->>'type') from jsonb_array_elements(public.vendor_get_website_design()#>'{draft,sections}') x)::text,
-  '{menu,hero,announcement,featured,gallery,about,hours,contact,map}');
+select t.eq('section order kept, all 12 kinds', (select array_agg(x->>'type') from jsonb_array_elements(public.vendor_get_website_design()#>'{draft,sections}') x)::text,
+  '{menu,hero,announcement,featured,gallery,about,hours,contact,map,categories,highlights,steps}');
 select t.eq('only own items featured', public.vendor_get_website_design()#>'{draft,featured_product_ids}', jsonb_build_array(t.id('p1')));
 select t.fails('bad colour', $$select public.vendor_save_website_design('{"colors":{"primary":"red"}}')$$, 'RRGGBB');
 select t.fails('outside photo link', $$select public.vendor_save_website_design('{"gallery":["https://evil.example/x.jpg"]}')$$, 'upload');
@@ -334,7 +334,7 @@ select t.as_user(t.id('admin'));
 select t.eq('admin adds a template', public.admin_save_website_template(jsonb_build_object('key', 'festive', 'name', 'Festive', 'layout', 'bold',
   'defaults', jsonb_build_object('colors', jsonb_build_object('primary', '#b91c1c'), 'font', 'playfair', 'menu_style', 'grid'), 'sort_order', 50))->>'layout', 'bold');
 select t.fails('template with a bad layout', $$select public.admin_save_website_template('{"key":"odd","name":"Odd","layout":"zigzag"}')$$, 'layout');
-select t.eq('admin lists 7 templates', jsonb_array_length(public.admin_list_website_templates()), 7);
+select t.eq('admin lists the 6 first, 39 category and 1 own template', jsonb_array_length(public.admin_list_website_templates()), 46);
 select t.eq('admin hides a template', (public.admin_save_website_template('{"key":"festive","is_active":false}')->>'is_active')::boolean, false);
 select t.as_user(t.id('vendor_user'));
 select t.eq('hidden template not offered', jsonb_array_length(public.vendor_list_website_templates()), 4);

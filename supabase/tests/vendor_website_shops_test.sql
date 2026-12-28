@@ -1,5 +1,5 @@
 -- Tests: the website for shops (Kirana & Grocery, Vegetables & Fruits, Bakery & Cakes ...), not only hotels.
--- Needs 20261219100000, 20261219110000 and 20261219120000. Run on a development branch or a local copy, NEVER on production:
+-- Needs every website migration up to 20261229100000. Run on a development branch or a local copy, NEVER on production:
 --   psql "$BRANCH_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/vendor_website_shops_test.sql
 -- Everything runs inside one transaction and is rolled back at the end.
 -- It pretends to be different users by setting request.jwt.claims (what auth.uid() reads) and switching roles.
@@ -109,8 +109,8 @@ select t.eq('no MRP when there is none', (select item->'mrp' from menu where ite
 create temp table bmenu as
   select x as item from jsonb_array_elements(public.get_storefront_menu((public.get_storefront('sweet-bakes')->>'id')::uuid)) c, jsonb_array_elements(c->'items') x;
 select t.eq('cake takes a message on the website', (select item#>>'{custom,note_label}' from bmenu where item->>'name' = 'Chocolate Cake 500g'), 'Name on cake');
-select t.eq('made-to-order cake (24 h notice) stays in the app', (select count(*) from bmenu where item->>'name' = 'Wedding Cake'), 0::bigint);
-select t.eq('cake that needs a photo stays in the app', (select count(*) from bmenu where item->>'name' = 'Photo Cake'), 0::bigint);
+select t.eq('made-to-order cake says its notice', (select (item->>'lead_hours')::int from bmenu where item->>'name' = 'Wedding Cake'), 24);
+select t.eq('photo cake asks for a photo', (select (item#>>'{custom,photo}')::boolean from bmenu where item->>'name' = 'Photo Cake'), true);
 
 -- ---------- ordering from a shop's website ----------
 set local role authenticated;
@@ -120,7 +120,7 @@ select t.fails('size must be chosen', format($$select public.checkout_website_or
 select t.fails('minimum quantity', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":2}]')$$,
   public.get_storefront('sri-ram-kirana')->>'id', t.id('addr'), t.id('eggs')), 'minimum order for Eggs is 6');
 select t.fails('quote-only item refused', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1}]')$$,
-  public.get_storefront('sri-ram-kirana')->>'id', t.id('addr'), t.id('quote')), 'price quote');
+  public.get_storefront('sri-ram-kirana')->>'id', t.id('addr'), t.id('quote')), 'ask the shop first');
 select t.fails('cash limit of the kirana category (Rs 599)', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","variant_id":"%s","quantity":1}]')$$,
   public.get_storefront('sri-ram-kirana')->>'id', t.id('addr'), t.id('oil'), t.id('oil5')), 'up to Rs 599');
 select t.eq('kirana UPI order', (public.checkout_website_order((public.get_storefront('sri-ram-kirana')->>'id')::uuid, t.id('addr'), 'upi',
@@ -129,9 +129,9 @@ select t.eq('kirana cash order under the limit', (public.checkout_website_order(
   jsonb_build_array(jsonb_build_object('product_id', t.id('rice'), 'quantity', 2)))).total_amount, 140::numeric);
 select t.fails('message on an item that takes none', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1,"custom_note":"hi"},{"product_id":"%s","quantity":6}]')$$,
   public.get_storefront('sri-ram-kirana')->>'id', t.id('addr'), t.id('rice'), t.id('eggs')), 'does not take a message');
-select t.fails('photo not taken on the website', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1,"custom_photo_path":"x/y.jpg"}]')$$,
-  public.get_storefront('sweet-bakes')->>'id', t.id('addr'), t.id('cake')), 'Photos cannot be added');
-select t.fails('made-to-order cake refused on the website', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1,"custom_note":"Happy day"}]')$$,
+select t.fails('photo on an item that takes none', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1,"custom_photo_path":"x/y.jpg"}]')$$,
+  public.get_storefront('sweet-bakes')->>'id', t.id('addr'), t.id('cake')), 'does not take a photo');
+select t.fails('made-to-order cake needs a day and time', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":1,"custom_note":"Happy day"}]')$$,
   public.get_storefront('sweet-bakes')->>'id', t.id('addr'), t.id('wedding')), 'hour(s) notice');
 select t.eq('cake with a name: price + extra charge', (public.checkout_website_order((public.get_storefront('sweet-bakes')->>'id')::uuid, t.id('addr'), 'upi',
   jsonb_build_array(jsonb_build_object('product_id', t.id('cake'), 'quantity', 1, 'custom_note', 'Happy Birthday Riya')))).subtotal, 450::numeric);
