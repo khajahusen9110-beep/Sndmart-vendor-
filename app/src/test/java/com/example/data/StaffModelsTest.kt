@@ -47,4 +47,17 @@ class StaffModelsTest {
         assertNull(p[0].stock)
         assertTrue(p[0].available)
     }
+
+    @Test fun waitersComeWithTables() {
+        val w = """{"id":"a","name":"Ravi","phone":"9","role":"waiter","status":"active","on_duty":true}"""
+        val growth = StaffList.from("""{"allowed":false,"waiters_allowed":true,"waiter_limit":3,"limit":20,"staff":[$w,$w]}""")
+        assertEquals(listOf("waiter"), growth.roles); assertTrue(growth.canAdd); assertTrue(growth.staff[0].onDuty)
+        assertFalse(StaffList.from("""{"allowed":false,"waiters_allowed":true,"waiter_limit":3,"limit":20,"staff":[$w,$w,$w]}""").canAdd)
+        val pro = StaffList.from("""{"allowed":true,"waiters_allowed":true,"waiter_limit":3,"limit":20,"staff":[$w,$w,$w]}""")
+        assertTrue(pro.canAdd); assertEquals(listOf("orders", "stock", "manager", "waiter"), pro.roles)
+        val free = StaffList.from("""{"allowed":false,"staff":[]}""")
+        assertFalse(free.canAdd); assertTrue(free.roles.isEmpty())
+        val me = StaffMe.from("""{"name":"Ravi","role":"waiter","vendor_name":"H","can_tables":true,"on_duty":true}""")!!
+        assertTrue(me.canTables && me.onDuty); assertFalse(me.canOrders)
+    }
 }

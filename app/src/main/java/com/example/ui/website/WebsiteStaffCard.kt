@@ -39,29 +39,33 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("👥 Staff and permissions", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Staff log in to this app with their own number and see only the work of their role. Money, wallet, plan and settings stay with you. Only you accept, cancel and deliver orders.",
+            Text("Staff log in to this app with their own number and see only the work of their role. Waiters see the tables, and their phone rings when a guest needs something. Your wallet, plan and settings stay with you.",
                 fontSize = 13.sp, color = Muted)
             val l = list
             if (l == null) { if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error) else LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
-            if (!l.allowed) {
+            if (l.roles.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("🔒 This is in the ${l.planName} plan.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = onOpenPlan) { Text("See plans") }
                 }
                 return@Column
             }
+            if (!l.allowed) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Your plan has up to ${l.waiterLimit} waiters. Staff for orders and stock are in the ${l.planName} plan.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenPlan) { Text("See plans") }
+            }
             l.staff.forEach { s ->
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${s.name} · ${StaffList.roleName(s.role)}", fontWeight = FontWeight.SemiBold)
-                            Text("${s.phone} · ${if (s.status == "active") "Joined" else if (s.codeValid) "Code sent, not joined yet" else "Code expired"}", fontSize = 12.sp, color = Muted)
+                            Text("${s.phone} · ${if (s.status == "active") (if (s.onDuty) "On duty" else "Joined") else if (s.codeValid) "Code sent, not joined yet" else "Code expired"}", fontSize = 12.sp, color = Muted)
                         }
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             TextButton(onClick = { menu = true }) { Text("Change") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                listOf("orders", "stock", "manager").filter { it != s.role }.forEach { r ->
+                                l.roles.filter { it != s.role }.forEach { r ->
                                     DropdownMenuItem(text = { Text("Role: ${StaffList.roleName(r)}") }, onClick = { menu = false; rpc("vendor_set_staff_role", mapOf("p_staff_id" to s.id, "p_role" to r), ::apply) })
                                 }
                                 if (s.status == "invited") DropdownMenuItem(text = { Text("New code") }, onClick = { menu = false; rpc("vendor_staff_code", mapOf("p_staff_id" to s.id), ::apply) })
@@ -72,13 +76,14 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-            if (l.staff.size < 10) OutlinedButton(onClick = { adding = true }) { Text("+ Add staff") }
+            if (l.canAdd) OutlinedButton(onClick = { adding = true }) { Text("+ Add staff") }
         }
     }
     if (adding) {
         var name by remember { mutableStateOf("") }
         var phone by remember { mutableStateOf("") }
-        var role by remember { mutableStateOf("orders") }
+        val roles = list?.roles ?: emptyList()
+        var role by remember { mutableStateOf(roles.firstOrNull() ?: "orders") }
         var busy by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!busy) adding = false },
@@ -88,7 +93,7 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                     OutlinedTextField(value = name, onValueChange = { name = it.take(60) }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = phone, onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16) }, singleLine = true, label = { Text("Mobile number") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                    listOf("orders", "stock", "manager").forEach { r ->
+                    roles.forEach { r ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = role == r, onClick = { role = r })
                             Column { Text(StaffList.roleName(r), fontWeight = FontWeight.SemiBold); Text(StaffList.roleLine(r), fontSize = 12.sp, color = Muted) }

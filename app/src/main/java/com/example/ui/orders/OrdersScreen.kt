@@ -385,6 +385,9 @@ fun OrdersScreen(
                                         Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF16A34A))) {
                                             Text("🍽️ ${order.table_name}", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
                                         }
+                                        if (order.mustCheckGuest) Surface(color = Color(0xFFFFFBEB), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFF59E0B))) {
+                                            Text("👀 Check the guest", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC2410C))
+                                        }
                                     } else if (order.isPickup) {
                                         Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF9333EA))) {
                                             Text("🛍️ Pickup", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7E22CE))
@@ -874,6 +877,7 @@ fun OrdersScreen(
                                 } ?: order.deliveryAddress
                                 val contactAddress = contact?.address?.let { line -> contact?.landmark?.let { "$line (Near $it)" } ?: line }
                                 val shownAddress = if (order.showsCustomerContact) contactAddress ?: displayAddress else null
+                                if (order.mustCheckGuest) Text("First order of this guest. Look at ${order.table_name} before you accept it: is somebody there?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PolishRose)
                                 if (order.isTable) Text("The customer sits at ${order.table_name}. Bring the order there.", fontSize = 12.sp, color = Slate500)
                                 else if (order.isPickup) Text("Pickup: the customer collects it from your shop.", fontSize = 12.sp, color = Slate500)
                                 else if (!shownAddress.isNullOrBlank()) {

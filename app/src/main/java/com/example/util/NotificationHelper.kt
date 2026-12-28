@@ -171,14 +171,17 @@ object NotificationHelper {
         orderId: String,
         title: String = "New Order",
         body: String = "You have a new order",
-        playSound: Boolean = true
+        playSound: Boolean = true,
+        target: String = "orders"
     ) {
         createNotificationChannels(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
-            putExtra("order_id", orderId)
-            putExtra("NAVIGATE_TO", "orders")
-            putExtra("SELECTED_ORDER_ID", orderId)
+            putExtra("NAVIGATE_TO", target)
+            if (target == "orders") {
+                putExtra("order_id", orderId)
+                putExtra("SELECTED_ORDER_ID", orderId)
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val pendingIntent = PendingIntent.getActivity(

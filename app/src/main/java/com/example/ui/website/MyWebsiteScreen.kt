@@ -79,6 +79,8 @@ fun MyWebsiteScreen(
     coupons: List<WebsiteCoupon>? = null,
     offerActions: WebsiteOfferActions,
     onAskAi: (Map<String, Any?>, (WebsiteAiAnswer?, String?) -> Unit) -> Unit,
+    /** Goes up when an alert about a table was tapped: show the Tables tab. */
+    openTables: Int = 0,
     onBack: () -> Unit
 ) {
     // picked "monthly plan" while setting up: open the Plan page once the website is on
@@ -103,7 +105,7 @@ fun MyWebsiteScreen(
                 else -> website.storefront?.let { store ->
                     WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
                         onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile,
-                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, coupons, offerActions, onAskAi, if (openPlanFirst) "Plan" else "Dashboard")
+                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, coupons, offerActions, onAskAi, if (openPlanFirst) "Plan" else "Dashboard", openTables)
                 }
             }
         }
@@ -326,10 +328,12 @@ private fun WebsiteHome(
     coupons: List<WebsiteCoupon>?,
     offerActions: WebsiteOfferActions,
     onAskAi: (Map<String, Any?>, (WebsiteAiAnswer?, String?) -> Unit) -> Unit,
-    firstTab: String
+    firstTab: String,
+    openTables: Int
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
     val hasTables = WebsiteTables.fitsShop(LocalVendorLabels.current.isShop, website.categoryKey)
+    LaunchedEffect(openTables) { if (openTables > 0 && hasTables) tab = "Tables" }
     val tabs = listOfNotNull("Dashboard", if (hasTables) "Tables" else null, "Design", "AI", "Rates", "Offers", "Marketing", "Reviews", "Reports", "Bills", "Returns", "Pro tools", "Look", "Settings", "Plan", "Customers", "Wallet")
     val ai = WebsiteAiActions(plan?.ai, onAskAi) { tab = "Plan" }
     LaunchedEffect(tab) {

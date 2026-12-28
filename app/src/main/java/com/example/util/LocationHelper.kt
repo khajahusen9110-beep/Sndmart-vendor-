@@ -26,9 +26,27 @@ data class PlaceSearchResult(
     val latLng: LatLng? = null
 )
 
+/** Where the phone is now, with its own error in metres. */
+data class PhoneFix(val lat: Double, val lng: Double, val accuracy: Double, val isMock: Boolean)
+
 object LocationHelper {
     private const val TAG = "LocationHelper"
     private val httpClient = OkHttpClient()
+
+    /** A fresh position (never an old one), or null. The app has the permission already. */
+    @android.annotation.SuppressLint("MissingPermission")
+    suspend fun freshFix(context: Context): PhoneFix? = kotlinx.coroutines.withTimeoutOrNull(25_000) {
+        suspendCancellableCoroutine { c ->
+            try {
+                LocationServices.getFusedLocationProviderClient(context).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                    .addOnCompleteListener { t ->
+                        val l = if (t.isSuccessful) t.result else null
+                        @Suppress("DEPRECATION")
+                        if (c.isActive) c.resume(l?.let { PhoneFix(it.latitude, it.longitude, it.accuracy.toDouble(), if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) it.isMock else it.isFromMockProvider) })
+                    }
+            } catch (e: Exception) { if (c.isActive) c.resume(null) }
+        }
+    }
 
     /**
      * Get the device's current location if permissions are granted.

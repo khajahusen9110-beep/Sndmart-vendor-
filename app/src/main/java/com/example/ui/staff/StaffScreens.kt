@@ -83,9 +83,13 @@ fun NoShopScreen(onAccept: (String, (String?) -> Unit) -> Unit, onLogout: () -> 
 
 /** The staff member's app: only the screens their role allows. */
 @Composable
-fun StaffHome(me: StaffMe, rpc: StaffRpc, onLogout: () -> Unit, modifier: Modifier = Modifier) {
-    val tabs = buildList { if (me.canOrders) add("Orders"); if (me.canStock) add("Stock"); if (me.canNumbers) add("Today") }
-    var tab by remember { mutableStateOf(tabs.firstOrNull() ?: "Orders") }
+fun StaffHome(me: StaffMe, rpc: StaffRpc, onLogout: () -> Unit, modifier: Modifier = Modifier, openTables: Int = 0) {
+    val tabs = buildList { if (me.canTables) add("Tables"); if (me.canOrders) add("Orders"); if (me.canStock) add("Stock"); if (me.canNumbers) add("Today") }
+    // the kitchen starts with its orders, a waiter with the tables
+    var tab by remember { mutableStateOf(if (me.canOrders) "Orders" else tabs.firstOrNull() ?: "Orders") }
+    LaunchedEffect(openTables) { if (openTables > 0 && me.canTables) tab = "Tables" }
+    var onDuty by remember { mutableStateOf(me.onDuty) }
+    var dutyError by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -98,11 +102,26 @@ fun StaffHome(me: StaffMe, rpc: StaffRpc, onLogout: () -> Unit, modifier: Modifi
             Text("The shop's plan has ended, so the staff screens are closed. Please talk to the owner.", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             return@Column
         }
+        if (me.canTables) {
+            Surface(color = if (onDuty) Color(0xFFDCFCE7) else Color(0xFFF1F5F9), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (onDuty) "On duty" else "Not on duty", fontWeight = FontWeight.Bold)
+                        Text(dutyError ?: if (onDuty) "This phone rings when a guest needs something" else "Turn this on when your work starts. Now this phone is silent.", fontSize = 12.sp, color = if (dutyError != null) MaterialTheme.colorScheme.error else Muted)
+                    }
+                    Switch(checked = onDuty, onCheckedChange = { on ->
+                        onDuty = on; dutyError = null
+                        rpc("staff_set_duty", mapOf("p_on" to on)) { _, e -> if (e != null) { onDuty = !on; dutyError = e } }
+                    })
+                }
+            }
+        }
         if (tabs.size > 1) TabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
             tabs.forEach { t -> Tab(selected = t == tab, onClick = { tab = t }, text = { Text(t, fontWeight = FontWeight.Bold) }) }
         }
         when (tab) {
-            "Orders" -> StaffOrdersTab(rpc)
+            "Tables" -> StaffTablesTab(me, rpc, onDuty)
+            "Orders" -> StaffOrdersTab(rpc, me.canTables)
             "Stock" -> StaffStockTab(rpc)
             else -> StaffTodayTab(rpc)
         }
@@ -110,7 +129,7 @@ fun StaffHome(me: StaffMe, rpc: StaffRpc, onLogout: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun StaffOrdersTab(rpc: StaffRpc) {
+private fun StaffOrdersTab(rpc: StaffRpc, callsElsewhere: Boolean) {
     var orders by remember { mutableStateOf<List<StaffOrder>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
@@ -119,7 +138,7 @@ private fun StaffOrdersTab(rpc: StaffRpc) {
     // somebody at a table asks for the waiter or the bill (hotels with QR ordering)
     var calls by remember { mutableStateOf<List<TableCall>>(emptyList()) }
     fun showCalls(j: String?) { j?.let { runCatching { TableCall.listFrom(it) }.getOrNull() }?.let { calls = it } }
-    LaunchedEffect(Unit) { while (true) { load(); rpc("staff_table_calls", emptyMap()) { j, _ -> showCalls(j) }; delay(15_000) } }
+    LaunchedEffect(Unit) { while (true) { load(); if (!callsElsewhere) rpc("staff_table_calls", emptyMap()) { j, _ -> showCalls(j) }; delay(15_000) } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         items(calls, key = { "call-" + it.id }) { c -> TableCallRow(c) { rpc("staff_table_call_done", mapOf("p_call_id" to c.id)) { j, e -> error = e; showCalls(j) } } }
@@ -131,11 +150,12 @@ private fun StaffOrdersTab(rpc: StaffRpc) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("#${o.number}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(statusName(o.status), fontSize = 13.sp, color = Muted)
+                        Text(if (o.mustCheck) "Do not cook yet" else statusName(o.status), fontSize = 13.sp, color = if (o.mustCheck) MaterialTheme.colorScheme.error else Muted)
                     }
                     Text("${if (o.channel == "website") "Website" else "App"} · ${o.where} · ${o.createdAt.drop(11).take(5)}", fontSize = 12.sp, color = Muted)
                     o.items.forEach { i -> Text("${WebsiteMath.plain(i.quantity)} × ${i.name}${i.size?.let { " ($it)" } ?: ""}${i.note?.let { " · $it" } ?: ""}", fontSize = 14.sp) }
                     o.note?.let { Text("Note: $it", fontSize = 13.sp) }
+                    if (o.mustCheck) Text("A waiter looks first if the guest is at the table.", fontSize = 13.sp, color = Muted)
                     o.nextStep?.let { step ->
                         Button(enabled = busy == null, onClick = {
                             busy = o.id

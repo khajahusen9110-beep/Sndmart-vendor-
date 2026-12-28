@@ -262,12 +262,16 @@ data class Order(
     // "pickup" = the customer collects it at the shop (website orders)
     val fulfilment: String? = null,
     // "Table 5": ordered at a table of the hotel with its QR code
-    val table_name: String? = null
+    val table_name: String? = null,
+    // "waiting" = nobody in the hotel saw this guest at the table yet
+    val table_check: String? = null
 ) {
     val isScheduled: Boolean get() = !scheduled_for.isNullOrBlank()
     val isWebsiteOrder: Boolean get() = channel == "website"
     val isOwnDelivery: Boolean get() = delivery_by == "vendor"
     val isTable: Boolean get() = !table_name.isNullOrBlank()
+    /** First order of a guest at a table: look at the table before cooking. */
+    val mustCheckGuest: Boolean get() = isTable && table_check == "waiting" && status?.lowercase() == "pending"
     val isPickup: Boolean get() = fulfilment == "pickup" && !isTable
     /** Cash still to be collected by the shop. */
     val cashToCollect: Boolean get() = payment_method?.lowercase() in setOf("cash", "cod") && payment_status?.lowercase() != "paid"

@@ -285,6 +285,11 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     val openQuotesRequest: StateFlow<Int> = _openQuotesRequest.asStateFlow()
     fun requestOpenQuotes() { _openQuotesRequest.value += 1 }
 
+    // a call from a table opens the Tables screen (of the owner or of the staff member)
+    private val _openTablesRequest = MutableStateFlow(0)
+    val openTablesRequest: StateFlow<Int> = _openTablesRequest.asStateFlow()
+    fun requestOpenTables() { _openTablesRequest.value += 1 }
+
     fun navigateToOrders(orderId: String? = null) {
         setOrdersFilter("CONFIRMED")
         _targetNavigation.value = orderId ?: "orders"
@@ -725,7 +730,20 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun routeNotOwner() {
         stopAutoPolling()
         val r = repository.websiteRpc("staff_me") { com.example.data.model.StaffMe.from(it) }
-        _authUiState.value = r.getOrNull()?.let { AuthUiState.Staff(it) } ?: AuthUiState.NoShop
+        val me = r.getOrNull()
+        _authUiState.value = me?.let { AuthUiState.Staff(it) } ?: AuthUiState.NoShop
+        if (me?.canTables == true) registerStaffPhone()
+    }
+
+    /** This phone rings when a guest needs something. */
+    private suspend fun registerStaffPhone() {
+        val token = kotlinx.coroutines.suspendCancellableCoroutine<String?> { c ->
+            try { FirebaseMessaging.getInstance().token.addOnCompleteListener { t -> if (c.isActive) c.resume(if (t.isSuccessful) t.result else null, null) } }
+            catch (_: Throwable) { if (c.isActive) c.resume(null, null) }
+        }
+        if (token.isNullOrBlank()) return
+        sessionManager.fcmToken = token
+        repository.websiteRpc("staff_register_device", mapOf("p_token" to token)) { it }
     }
 
     /** A new staff member: makes the account with the shop's code, then signs in with it. */
@@ -777,6 +795,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     fun logout() {
         val currentVendor = (_authUiState.value as? AuthUiState.Authenticated)?.vendor
             ?: sessionManager.cachedVendor
+        val wasStaff = _authUiState.value is AuthUiState.Staff
         stopAutoPolling()
         OrderAlarmService.stopAlarm(getApplication())
         _authUiState.value = AuthUiState.Loading
@@ -786,6 +805,8 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             if (currentVendor != null && currentVendor.id.isNotEmpty()) {
                 withTimeoutOrNull(8_000L) { repository.deactivateFcmToken(currentVendor.id) }
             }
+            // the same for staff: the empty token takes this phone out, and the duty ends
+            if (wasStaff) withTimeoutOrNull(8_000L) { repository.websiteRpc("staff_register_device", mapOf("p_token" to "")) { it } }
             repository.logout()
             resetVendorData()
             _authUiState.value = AuthUiState.Unauthenticated
@@ -1860,7 +1881,10 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
      */
     private fun alertForNewConfirmedOrders(orders: List<Order>) {
         val newOrders = orders.filter {
-            (it.status?.lowercase() == "confirmed" || it.waitsForVendor) && OrderAlertTracker.markIfNew(it.id)
+            // a guest whom the waiters check first rings here only when nobody looked for 2 minutes
+            (it.status?.lowercase() == "confirmed" || it.waitsForVendor) &&
+                (!it.mustCheckGuest || com.example.util.OrderAge.minutesSince(it.created_at ?: "", System.currentTimeMillis()).let { m -> m != null && m >= 2 }) &&
+                OrderAlertTracker.markIfNew(if (it.mustCheckGuest) "late:" + it.id else it.id)
         }
         if (newOrders.isEmpty()) return
 

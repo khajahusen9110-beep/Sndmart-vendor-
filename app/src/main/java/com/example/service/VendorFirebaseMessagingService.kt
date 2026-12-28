@@ -3,6 +3,7 @@ package com.example.service
 import android.util.Log
 import com.example.data.local.SessionManager
 import com.example.data.network.SupabaseClient
+import com.example.data.model.TableAlert
 import com.example.data.repository.Resource
 import com.example.data.repository.VendorRepository
 import com.example.util.DeviceSession
@@ -26,8 +27,13 @@ class VendorFirebaseMessagingService : FirebaseMessagingService() {
         val sessionManager = SessionManager(applicationContext)
         sessionManager.fcmToken = token
 
-        // Sync the refreshed token only when an approved vendor is logged in.
         val vendor = sessionManager.cachedVendor
+        // a staff member's phone: the server knows whose it is
+        if (sessionManager.isLoggedIn && vendor == null) {
+            serviceScope.launch { VendorRepository(SupabaseClient(sessionManager), sessionManager).websiteRpc("staff_register_device", mapOf("p_token" to token)) { it } }
+            return
+        }
+        // Sync the refreshed token only when an approved vendor is logged in.
         if (!sessionManager.isLoggedIn || vendor == null || vendor.id.isEmpty()) return
         val vendorEmail = sessionManager.userEmail ?: "${vendor.id}@sndmart.vendor"
 
@@ -67,6 +73,15 @@ class VendorFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        val table = TableAlert.from(data)
+        if (table != null) {
+            // somebody at a table waits: the phone rings, also in a pocket
+            if (!OrderAlertTracker.markIfNew(table.key)) return
+            if (sessionManager.isSoundAlertEnabled) OrderAlarmService.startAlarm(this, table.key, title, body, target = "tables", ringMs = table.ringMs)
+            else NotificationHelper.showGeneralNotification(this, table.key.hashCode(), title, body, targetTab = "tables")
+            return
+        }
+
         if (isNewOrderAlert(data, title)) {
             val isTest = orderId == "test" || title.equals(TEST_ALERT_TITLE, ignoreCase = true)
             val isFirstAlert = isTest || OrderAlertTracker.markIfNew(orderId)
@@ -75,7 +90,8 @@ class VendorFirebaseMessagingService : FirebaseMessagingService() {
             if (!isFirstAlert) return
 
             if (sessionManager.isSoundAlertEnabled) {
-                OrderAlarmService.startAlarm(this, orderId, title, body)
+                // "Start preparing" over the lock screen is the owner's; staff open the app
+                OrderAlarmService.startAlarm(this, orderId, title, body, fullScreen = sessionManager.cachedVendor != null)
             } else {
                 NotificationHelper.showNewOrderNotification(this, orderId, title, body, playSound = false)
             }

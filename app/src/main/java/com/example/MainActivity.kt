@@ -296,6 +296,7 @@ class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataList
             // Stop the order alarm whenever the user opens the app from a notification
             OrderAlarmService.stopAlarm(this)
             if (intent?.getStringExtra("NAVIGATE_TO").equals("quotes", ignoreCase = true)) viewModel.requestOpenQuotes()
+            if (intent?.getStringExtra("NAVIGATE_TO").equals("tables", ignoreCase = true)) viewModel.requestOpenTables()
             val selectedOrderId = intent?.getStringExtra("SELECTED_ORDER_ID")
             if (!selectedOrderId.isNullOrBlank()) {
                 viewModel.navigateToOrders(selectedOrderId)
@@ -484,6 +485,10 @@ private fun MainVendorAppContent(
     val quotesError by viewModel.quotesError.collectAsState()
     // The hotel's own website ("My Website")
     var showingWebsiteScreen by remember { mutableStateOf(initialTargetTab.equals("website", ignoreCase = true)) }
+    // a guest at a table called: straight to the Tables tab
+    val openTablesCount by viewModel.openTablesRequest.collectAsState()
+    var tablesFirst by remember { mutableStateOf(false) }
+    LaunchedEffect(openTablesCount) { if (openTablesCount > 0) { tablesFirst = true; showingWebsiteScreen = true } }
     val myWebsite by viewModel.myWebsite.collectAsState()
     val websiteError by viewModel.websiteError.collectAsState()
     val websiteLoading by viewModel.websiteLoading.collectAsState()
@@ -569,6 +574,7 @@ private fun MainVendorAppContent(
             com.example.ui.staff.StaffHome(
                 me = state.me,
                 rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) },
+                openTables = openTablesCount,
                 onLogout = { viewModel.logout() },
                 modifier = modifier.statusBarsPadding()
             )
@@ -703,7 +709,8 @@ private fun MainVendorAppContent(
                         onDelete = { id, done -> viewModel.deleteWebsiteCoupon(id, done) },
                         rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) }
                     ),
-                    onBack = { showingWebsiteScreen = false }
+                    openTables = if (tablesFirst) openTablesCount else 0,
+                    onBack = { showingWebsiteScreen = false; tablesFirst = false }
                 )
             } else if (showingQuotesScreen) {
                 com.example.ui.menu.QuotesScreen(

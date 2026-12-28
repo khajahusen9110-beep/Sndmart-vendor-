@@ -638,22 +638,36 @@ class VendorRepository(
         }
     }
 
+    @Volatile private var ordersSelect = com.example.data.network.SupabaseApi.ORDERS_SELECT
+
     // Orders (Rule 1: Paginated 20 at a time)
     suspend fun getOrders(vendorId: String, limit: Int = 20, offset: Int = 0): Resource<List<Order>> =
         coalesce("orders:$vendorId:$limit:$offset") { fetchOrders(vendorId, limit, offset) }
 
     private suspend fun fetchOrders(vendorId: String, limit: Int, offset: Int): Resource<List<Order>> = withContext(Dispatchers.IO) {
         try {
+            var errorText: String? = null
             var response = api.getOrders(
                 vendorIdFilter = "eq.$vendorId",
                 statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
+                select = ordersSelect,
                 limit = limit,
                 offset = offset
             )
 
+            // a server that has no guest check yet: the same without that column
+            if (!response.isSuccessful && response.code() == 400) {
+                val text = try { response.errorBody()?.string() } catch (_: Exception) { null }
+                if (text?.contains("table_check") == true) {
+                    ordersSelect = com.example.data.network.SupabaseApi.ORDERS_SELECT.replace(",table_check", "")
+                    return@withContext fetchOrders(vendorId, limit, offset)
+                }
+                errorText = text
+            }
+
             // Defensive fallback: If address relationship fails to resolve
             if (!response.isSuccessful && response.code() == 400) {
-                val errorBodyStr = try { response.errorBody()?.string() } catch (_: Exception) { null }
+                val errorBodyStr = errorText
                 if (errorBodyStr?.contains("orders_address_id_fkey") == true || errorBodyStr?.contains("customer_addresses") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true || errorBodyStr?.contains("fulfilment") == true) {
                     android.util.Log.w("VendorRepository", "Address join not resolved, retrying without constraint hint: $errorBodyStr")
                     val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name)"

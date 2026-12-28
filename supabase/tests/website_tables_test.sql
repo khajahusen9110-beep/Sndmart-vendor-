@@ -140,12 +140,15 @@ select t.eq('codes are long and different', (select count(distinct x->>'code') |
 select t.eq('the QR address', public.vendor_website_tables()->>'home_url' like 'https://biryani-house.%', true);
 select t.eq('off until the hotel turns it on', public.get_storefront_table(t.id('sf_h'), t.code('Table 1'))->>'problem', 'Ordering from this table is off now. Please order at the counter.');
 select t.eq('on', (public.vendor_save_table_settings(true, true)->>'enabled')::boolean, true);
+-- the guest check and the automatic accept are tested in website_table_waiters_test.sql; without them everything works as described here
+select public.vendor_save_table_rules('{"guest_check":false,"location_check":false,"auto_accept":false}') is not null;
 select public.vendor_save_website('{"accept_upi":false}') is not null;
 select t.fails('no UPI and no counter', $$select public.vendor_save_table_settings(true, false)$$, 'UPI');
 -- the website's own rules are for deliveries: high minimum, no cash, no pickup
 select public.vendor_save_website('{"accept_upi":true,"accept_cash":false,"pickup_enabled":false,"min_order_amount":500}') is not null;
 select t.as_user('b_user');
 select public.vendor_add_tables(1), public.vendor_save_table_settings(true, true);
+select public.vendor_save_table_rules('{"guest_check":false,"location_check":false,"auto_accept":false}') is not null;
 select t.fails('another hotel cannot rename it', format($$select public.vendor_save_table('%s', 'Mine')$$, t.tid('Table 1')), 'Table not found');
 select t.fails('or change its code', format($$select public.vendor_new_table_code('%s')$$, t.tid('Table 1')), 'Table not found');
 select t.fails('or remove it', format($$select public.vendor_remove_table('%s')$$, t.tid('Table 1')), 'Table not found');
