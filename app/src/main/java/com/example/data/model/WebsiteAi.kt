@@ -23,7 +23,14 @@ data class WebsiteAiText(val text: String, val subtitle: String? = null, val but
 /** A tip from the vendor's own numbers: what to do, the number behind it, the step in the app. */
 data class WebsiteAiTip(val title: String, val why: String?, val step: String?)
 
-data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<WebsiteAiText>, val left: Int, val tips: List<WebsiteAiTip> = emptyList()) {
+/** A product, size or group with its Kannada name (empty when there is none). kind = product, variant or category. */
+data class KnName(val kind: String, val id: String, val name: String, val kn: String) {
+    companion object {
+        fun listFrom(a: JSONArray?): List<KnName> = a.objs().map { KnName(it.optString("kind"), it.optString("id"), it.optString("name"), it.optString("kn")) }
+    }
+}
+
+data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<WebsiteAiText>, val left: Int, val tips: List<WebsiteAiTip> = emptyList(), val names: List<KnName> = emptyList()) {
     companion object {
         fun parse(raw: String): WebsiteAiAnswer {
             val o = JSONObject(raw)
@@ -38,7 +45,8 @@ data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<W
                     else options.optString(i).takeIf { it.isNotBlank() }?.let { WebsiteAiText(it) }
                 },
                 left = o.optInt("left"),
-                tips = o.optJSONArray("tips").objs().mapNotNull { t -> t.text("title")?.let { WebsiteAiTip(it, t.text("why"), t.text("step")) } }
+                tips = o.optJSONArray("tips").objs().mapNotNull { t -> t.text("title")?.let { WebsiteAiTip(it, t.text("why"), t.text("step")) } },
+                names = KnName.listFrom(o.optJSONArray("names"))
             )
         }
     }

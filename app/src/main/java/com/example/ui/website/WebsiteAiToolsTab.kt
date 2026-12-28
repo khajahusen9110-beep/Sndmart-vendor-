@@ -134,6 +134,7 @@ fun WebsiteAiToolsTab(ai: WebsiteAiActions, rpc: WebsiteRpc, onOpenPlan: () -> U
         item { PostCard(t, ai, context, onOpenPlan) }
         item { TipsCard(t, ai, onOpenPlan) }
         item { HelperCard(t, rpc, onOpenPlan) { tools = it } }
+        item { WebsiteKannadaCard(ai, rpc) }
     }
 }
 

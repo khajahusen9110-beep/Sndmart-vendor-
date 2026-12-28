@@ -39,4 +39,11 @@ class WebsiteAiToolsTest {
         assertFalse(free.toolsAllowed)
         assertEquals("Growth", free.chatPlan)
     }
+
+    @Test fun kannadaNamesAreRead() {
+        val a = WebsiteAiAnswer.parse("""{"names":[{"kind":"product","id":"p1","name":"Rice","kn":"ಅಕ್ಕಿ"}],"left":3}""")
+        assertEquals("ಅಕ್ಕಿ", a.names[0].kn)
+        assertEquals("product", a.names[0].kind)
+        assertTrue(WebsiteAiAnswer.parse("""{"left":1}""").names.isEmpty())
+    }
 }
