@@ -165,8 +165,11 @@ data class Product(
     @Json(name = "custom_extra_charge") val customExtraCharge: Double = 0.0,
     @Json(name = "min_order_qty") val minOrderQty: Int = 1,
     // Shops: the price is quoted by the shop for each request (the customer asks first)
-    @Json(name = "needs_quote") val needsQuote: Boolean = false
+    @Json(name = "needs_quote") val needsQuote: Boolean = false,
+    val brand: String? = null
 ) {
+    /** The maker ("Samsung"). The database fills in "sndmart" when a shop gave none. */
+    val brandName: String? get() = brand?.trim()?.takeIf { it.isNotEmpty() && !it.equals("sndmart", ignoreCase = true) }
     val effectiveStock: Int get() = stockQty ?: stockQuantity ?: 0
     val isSoldOut: Boolean get() = effectiveStock <= 0
 }
@@ -578,10 +581,14 @@ data class ProductCustomization(
     /** Smallest quantity a customer can order */
     val minOrderQty: Int = 1,
     /** The price is quoted by the shop for each request */
-    val needsQuote: Boolean = false
+    val needsQuote: Boolean = false,
+    /** The maker ("Samsung"); empty = none, null = not asked, leave it as it is */
+    val brand: String? = null
 ) {
     /** Shop rules that apply to every shop product, customisable or not */
-    fun shopMap(): Map<String, Any?> = mapOf("mrp" to mrp, "min_order_qty" to minOrderQty.coerceIn(1, 1000), "needs_quote" to needsQuote)
+    fun shopMap(): Map<String, Any?> = mapOf("mrp" to mrp, "min_order_qty" to minOrderQty.coerceIn(1, 1000), "needs_quote" to needsQuote) +
+        // "sndmart" is the database's word for "no brand"; "veg_market" belongs to another part of Sndmart
+        listOfNotNull(brand?.let { "brand" to it.trim().take(40).takeIf { b -> b.isNotEmpty() && !b.equals("veg_market", ignoreCase = true) }.let { b -> b ?: "sndmart" } })
 
     fun toMap(): Map<String, Any?> = mapOf(
         "is_customizable" to enabled,

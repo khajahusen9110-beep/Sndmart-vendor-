@@ -69,12 +69,13 @@ class SessionManager(context: Context) {
     }
 
     // The shop's category template, kept so the right screens show before the network answers
-    fun saveShopCategory(id: String, template: String?, name: String?) {
-        prefs.edit().putString("shop_cat_id", id).putString("shop_cat_template", template).putString("shop_cat_name", name).apply()
+    fun saveShopCategory(id: String, template: String?, name: String?, key: String? = null) {
+        prefs.edit().putString("shop_cat_id", id).putString("shop_cat_template", template).putString("shop_cat_name", name).putString("shop_cat_key", key).apply()
     }
     val cachedShopCategoryId: String? get() = prefs.getString("shop_cat_id", null)
     val cachedShopCategoryTemplate: String? get() = prefs.getString("shop_cat_template", null)
     val cachedShopCategoryName: String? get() = prefs.getString("shop_cat_name", null)
+    val cachedShopCategoryKey: String? get() = prefs.getString("shop_cat_key", null)
 
     var isSoundAlertEnabled: Boolean
         get() = prefs.getBoolean(KEY_SOUND_ALERT_ENABLED, true)

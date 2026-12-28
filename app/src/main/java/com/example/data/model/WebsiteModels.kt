@@ -156,7 +156,10 @@ data class MyWebsite(
     val rules: WebsiteRules,
     val avgOrderValue: Double,
     val breakEvenOrders: Int?,
-    val stats: WebsiteStats
+    val stats: WebsiteStats,
+    val categoryKey: String? = null,   // the shop's store category, e.g. "footwear"
+    val categoryName: String? = null,
+    val inApp: Boolean = true          // false: the city has not opened this category in the Sndmart app; the website works all the same
 ) {
     companion object {
         fun from(raw: String): MyWebsite {
@@ -172,7 +175,10 @@ data class MyWebsite(
                 rules = WebsiteRules.from(o.optJSONObject("rules")),
                 avgOrderValue = o.num("avg_order_value", 272.0),
                 breakEvenOrders = o.numOrNull("break_even_orders")?.toInt(),
-                stats = WebsiteStats.from(o.optJSONObject("stats"))
+                stats = WebsiteStats.from(o.optJSONObject("stats")),
+                categoryKey = o.optJSONObject("category")?.strOrNull("key"),
+                categoryName = o.optJSONObject("category")?.strOrNull("name"),
+                inApp = o.optBoolean("in_app", true)
             )
         }
     }
@@ -355,7 +361,8 @@ data class WebsiteDesign(
     val featuredProductIds: List<String> = emptyList(),
     val gallery: List<String> = emptyList(),
     val look: Map<String, String> = emptyMap(),     // finer choices (header, cards, ...), made by the AI designer
-    val labels: Map<String, String> = emptyMap()    // own section headings
+    val labels: Map<String, String> = emptyMap(),   // own section headings
+    val highlights: List<String> = emptyList()      // what the shop promises (keys of highlight_options), at most 6
 ) {
     /** What vendor_save_website_design takes (the layout is not sent: the template decides it). */
     fun toMap(): Map<String, Any?> = mapOf(
@@ -367,13 +374,15 @@ data class WebsiteDesign(
             "button_text" to (heroButtonText ?: ""), "image_url" to (heroImageUrl ?: "")),
         "sections" to sections.map { mapOf("type" to it.type, "visible" to it.visible) },
         "featured_product_ids" to featuredProductIds,
-        "gallery" to gallery
+        "gallery" to gallery,
+        "highlights" to highlights
     ) + listOfNotNull(template?.let { "template" to it }, look.takeIf { it.isNotEmpty() }?.let { "look" to it },
         labels.takeIf { it.isNotEmpty() }?.let { l -> "labels" to LABEL_KEYS.associateWith { l[it] ?: "" } })
 
     companion object {
-        val LABEL_KEYS = listOf("featured", "menu", "gallery", "about", "hours", "contact", "map")
-        val SECTION_TYPES = listOf("announcement", "hero", "featured", "menu", "gallery", "about", "hours", "contact", "map")
+        val LABEL_KEYS = listOf("featured", "menu", "gallery", "about", "hours", "contact", "map", "categories", "highlights", "steps")
+        val SECTION_TYPES = listOf("announcement", "hero", "categories", "highlights", "featured", "steps", "menu", "gallery", "about", "hours", "contact", "map")
+        const val MAX_HIGHLIGHTS = 6
 
         fun from(o: JSONObject?): WebsiteDesign? {
             if (o == null) return null
@@ -400,7 +409,8 @@ data class WebsiteDesign(
                 featuredProductIds = o.optJSONArray("featured_product_ids")?.strings() ?: emptyList(),
                 gallery = o.optJSONArray("gallery")?.strings() ?: emptyList(),
                 look = o.optJSONObject("look").texts(),
-                labels = o.optJSONObject("labels").texts()
+                labels = o.optJSONObject("labels").texts(),
+                highlights = o.optJSONArray("highlights")?.strings() ?: emptyList()
             )
         }
     }
@@ -415,7 +425,9 @@ data class WebsiteTemplate(
     val primary: String?,
     val background: String?,
     val locked: Boolean,
-    val selected: Boolean
+    val selected: Boolean,
+    val accent: String? = null,
+    val forMyCategory: Boolean = false   // made for this shop's category, not for every shop
 ) {
     companion object {
         fun listFrom(a: JSONArray?): List<WebsiteTemplate> = a?.objects()?.map {
@@ -424,9 +436,30 @@ data class WebsiteTemplate(
                 key = it.optString("key"), name = it.optString("name"), description = it.strOrNull("description"),
                 layout = it.optString("layout", "classic"), previewImageUrl = it.strOrNull("preview_image_url"),
                 primary = colors?.strOrNull("primary"), background = colors?.strOrNull("background"),
-                locked = it.optBoolean("locked", false), selected = it.optBoolean("selected", false)
+                locked = it.optBoolean("locked", false), selected = it.optBoolean("selected", false),
+                accent = colors?.strOrNull("accent"), forMyCategory = it.optBoolean("recommended", false)
             )
         } ?: emptyList()
+    }
+}
+
+/** A promise the shop can show ("GST bill", "Same-day delivery"). suggested = usual for this shop's category. */
+data class WebsiteHighlight(val key: String, val text: String, val suggested: Boolean)
+
+/** More photos and the details ("RAM" - "6 GB") of one product, shown on its page on the website. */
+data class ProductDetails(val photos: List<String> = emptyList(), val specs: List<Pair<String, String>> = emptyList()) {
+    /** What vendor_save_product_details takes; rows without a name or value are left out. */
+    fun toBody(productId: String): Map<String, Any?> = mapOf(
+        "p_product_id" to productId, "p_photos" to photos,
+        "p_specs" to specs.map { it.first.trim() to it.second.trim() }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }.map { mapOf("k" to it.first, "v" to it.second) }
+    )
+
+    companion object {
+        const val MAX_PHOTOS = 5
+        const val MAX_SPECS = 15
+        fun parse(raw: String): ProductDetails = JSONObject(raw).let { o ->
+            ProductDetails(o.optJSONArray("photos")?.strings() ?: emptyList(), o.optJSONArray("specs")?.objects()?.map { it.optString("k") to it.optString("v") } ?: emptyList())
+        }
     }
 }
 
@@ -442,7 +475,8 @@ data class WebsiteDesignState(
     val publishedAt: String?,
     val previewUrl: String,
     val templates: List<WebsiteTemplate>,
-    val versions: List<WebsiteVersion>
+    val versions: List<WebsiteVersion>,
+    val highlightOptions: List<WebsiteHighlight> = emptyList()
 ) {
     companion object {
         fun parse(raw: String): WebsiteDesignState? = from(objectOrNull(raw))
@@ -456,7 +490,8 @@ data class WebsiteDesignState(
                 publishedAt = o.strOrNull("published_at"),
                 previewUrl = o.optString("preview_url"),
                 templates = WebsiteTemplate.listFrom(o.optJSONArray("templates")),
-                versions = o.optJSONArray("versions")?.objects()?.map { WebsiteVersion(it.optInt("version"), it.strOrNull("published_at")) } ?: emptyList()
+                versions = o.optJSONArray("versions")?.objects()?.map { WebsiteVersion(it.optInt("version"), it.strOrNull("published_at")) } ?: emptyList(),
+                highlightOptions = o.optJSONArray("highlight_options")?.objects()?.map { WebsiteHighlight(it.optString("key"), it.optString("text"), it.optBoolean("suggested", false)) } ?: emptyList()
             )
         }
     }

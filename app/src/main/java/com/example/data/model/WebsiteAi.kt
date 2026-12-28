@@ -10,10 +10,10 @@ private fun JSONArray?.objs(): List<JSONObject> = this?.let { a -> (0 until a.le
 
 /** One look made by the AI, and in the vendor's language how it was built. */
 data class WebsiteAiDesign(val name: String, val how: String?, val design: WebsiteDesign) {
-    /** The look on top of what the vendor already has: own photos, specials and switches stay. */
+    /** The look on top of what the vendor already has: own photos, specials, promises and switches stay. */
     fun on(current: WebsiteDesign): WebsiteDesign = design.copy(
         heroImageUrl = current.heroImageUrl, featuredProductIds = current.featuredProductIds, gallery = current.gallery,
-        showSearch = current.showSearch, showVegFilter = current.showVegFilter
+        showSearch = current.showSearch, showVegFilter = current.showVegFilter, highlights = current.highlights
     )
 }
 

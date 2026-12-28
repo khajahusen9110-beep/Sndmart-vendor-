@@ -65,6 +65,13 @@ val SAMPLE_FOOD_IMAGES = listOf(
 /** 24-hour time of day such as 7:00, 07:00 or 22:30:00. */
 private val TIME_OF_DAY_REGEX = Regex("^([01]?\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$")
 
+/** A maker's name the shop owner knows, as an example in the brand field. */
+private fun brandExample(categoryKey: String?): String = when (categoryKey) {
+    "electronics" -> "Samsung"; "footwear" -> "Bata"; "watches" -> "Titan"; "bags" -> "Skybags"; "stationery" -> "Classmate"
+    "electrical" -> "Philips"; "plumbing" -> "Jaquar"; "hardware" -> "Bosch"; "automobile" -> "Castrol"; "sports_toys" -> "Nivia"
+    "beauty" -> "Lakme"; "home_kitchen" -> "Prestige"; "pets" -> "Pedigree"; "agri" -> "IFFCO"; else -> "Fortune"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuScreen(
@@ -74,6 +81,7 @@ fun MenuScreen(
     onBulkImport: (rows: List<ProductSheetRow>, skipExisting: Boolean, onProgress: (done: Int, total: Int) -> Unit, onDone: (BulkImportResult) -> Unit) -> Unit = { _, _, _, done -> done(BulkImportResult(0, 0, 0, listOf("Import is not available"))) },
     onSaveVariants: (productId: String, rows: List<VariantInput>, onComplete: (Boolean, String?) -> Unit) -> Unit = { _, _, done -> done(true, null) },
     onDiscountAll: (percent: Int, onDone: (Boolean, String) -> Unit) -> Unit = { _, done -> done(false, "Not available") },
+    detailsActions: ProductDetailsActions? = null,
     onAddCategory: (name: String, imageUrl: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
     onUpdateCategory: (id: String, name: String, imageUrl: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
     onDeleteCategory: (id: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
@@ -1404,10 +1412,12 @@ fun MenuScreen(
         var mrpStr by remember { mutableStateOf(editingProduct?.mrp?.let { it.toString().removeSuffix(".0") } ?: "") }
         var minQtyStr by remember { mutableStateOf((editingProduct?.minOrderQty ?: 1).let { if (it > 1) it.toString() else "" }) }
         var extraStr by remember { mutableStateOf((editingProduct?.customExtraCharge ?: 0.0).let { if (it > 0) it.toString().removeSuffix(".0") else "" }) }
+        var brandStr by remember { mutableStateOf(editingProduct?.brandName ?: "") }
+        var showDetails by remember { mutableStateOf(false) }
         val customization = ProductCustomization(
             customOn, customNote, customPhoto, customLabel, customRequired, customLeadStr.toIntOrNull() ?: 0,
             if (isShop && variantsLoaded) variantInputs else null,
-            extraStr.toDoubleOrNull() ?: 0.0, mrpStr.toDoubleOrNull(), minQtyStr.toIntOrNull() ?: 1, needsQuote
+            extraStr.toDoubleOrNull() ?: 0.0, mrpStr.toDoubleOrNull(), minQtyStr.toIntOrNull() ?: 1, needsQuote, brandStr
         )
         var imageUrl by remember { mutableStateOf(editingProduct?.imageUrl ?: "") }
         var selectedProductPhoto by remember { mutableStateOf<SelectedImageFile?>(null) }
@@ -1434,6 +1444,11 @@ fun MenuScreen(
         }
 
         var categoryDropdownExpanded by remember { mutableStateOf(false) }
+
+        val detailsOf = editingProduct
+        if (showDetails && detailsOf != null && detailsActions != null) ProductDetailsDialog(
+            detailsOf.id, detailsOf.name, labels.categoryKey, detailsActions, onUploadProductImage, onClose = { showDetails = false }
+        )
 
         AlertDialog(
             modifier = androidx.compose.ui.Modifier.then(com.example.util.TapFeedbackModifier),
@@ -1630,6 +1645,16 @@ fun MenuScreen(
                         }
                     }
 
+                    // Brand (shops only): customers can filter by it on the shop's website
+                    if (isShop) {
+                        item {
+                            OutlinedTextField(
+                                value = brandStr, onValueChange = { brandStr = it.take(40) }, label = { Text("Brand (optional, e.g. ${brandExample(labels.categoryKey)})") },
+                                singleLine = true, colors = polishTextFieldColors(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)
+                            )
+                        }
+                    }
+
                     // Hotels: original price for an offer (the customer app shows the % OFF; 30%+ dishes appear in Today's Discounts)
                     if (!isShop) {
                         item {
@@ -1796,6 +1821,21 @@ fun MenuScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // More photos and details for the product's page on the shop's website
+                    if (isShop && detailsActions != null) {
+                        item {
+                            Surface(shape = RoundedCornerShape(12.dp), color = PolishBackgroundLight, border = BorderStroke(1.dp, PolishBorderLight), modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Website: photos & details", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text(if (isEdit) "5 more photos, size, material, warranty... shown on this product's page" else "Add the product first, then open it again to add more photos and details", fontSize = 11.sp, color = Slate500)
+                                    }
+                                    if (isEdit) TextButton(onClick = { showDetails = true }) { Text("Open") }
                                 }
                             }
                         }

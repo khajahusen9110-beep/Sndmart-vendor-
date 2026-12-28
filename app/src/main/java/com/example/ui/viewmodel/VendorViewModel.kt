@@ -263,12 +263,12 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         val catId = vendor.storeCategoryId ?: vendor.requestedStoreCategoryId
         // what we remembered, shown at once (a shop with no category yet gets the standard product screens)
         _vendorLabels.value = if (catId != null && catId == sessionManager.cachedShopCategoryId)
-            com.example.ui.VendorLabels.forShop(sessionManager.cachedShopCategoryTemplate, sessionManager.cachedShopCategoryName)
+            com.example.ui.VendorLabels.forShop(sessionManager.cachedShopCategoryTemplate, sessionManager.cachedShopCategoryName, sessionManager.cachedShopCategoryKey)
         else com.example.ui.VendorLabels.forShop(null, null)
         if (catId != null) {
             viewModelScope.launch {
                 val info = repository.getShopCategoryInfo(catId) ?: return@launch
-                _vendorLabels.value = com.example.ui.VendorLabels.forShop(info.template, info.name)
+                _vendorLabels.value = com.example.ui.VendorLabels.forShop(info.template, info.name, info.key)
             }
         }
     }
@@ -1666,6 +1666,20 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     suspend fun loadProductVariants(productId: String): List<ProductVariant> =
         (repository.getProductVariants(productId) as? Resource.Success)?.data.orEmpty()
+
+    /** More photos and details of a product for its page on the website. Null + message when it did not work. */
+    fun loadProductDetails(productId: String, onDone: (ProductDetails?, String?) -> Unit) {
+        viewModelScope.launch {
+            repository.websiteRpc("vendor_get_product_details", mapOf("p_product_id" to productId)) { ProductDetails.parse(it) }
+                .onSuccess { onDone(it, null) }.onFailure { onDone(null, it.message ?: "Details nahi khul paayi.") }
+        }
+    }
+    fun saveProductDetails(productId: String, details: ProductDetails, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            repository.websiteRpc("vendor_save_product_details", details.toBody(productId)) { ProductDetails.parse(it) }
+                .onSuccess { onDone(null) }.onFailure { onDone(it.message ?: "Save nahi hua.") }
+        }
+    }
 
     /** Saves the sizes of an existing product (after the product itself was updated). */
     fun saveProductVariants(productId: String, rows: List<VariantInput>, onComplete: (Boolean, String?) -> Unit) {

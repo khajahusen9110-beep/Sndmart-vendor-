@@ -97,7 +97,7 @@ fun MyWebsiteScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = onRefresh) { Text("Try again") }
                 }
-                !website.eligible -> Text("Your website opens once your account is approved. It is not available for your category yet.", color = Muted, modifier = Modifier.padding(24.dp))
+                !website.eligible -> Text("Your website opens once your account is approved and your shop category is set. Medical stores cannot have a website yet.", color = Muted, modifier = Modifier.padding(24.dp))
                 website.storefront == null || website.storefront.status == "draft" ->
                     WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile, deliveryMode, onSetDeliveryMode) { openPlanFirst = it }
                 else -> website.storefront?.let { store ->
@@ -151,6 +151,7 @@ private fun WebsiteSetup(
             Text("Step ${step + 1} of ${steps.size}: ${steps[step]}", color = Muted, fontSize = 13.sp)
             LinearProgressIndicator(progress = { (step + 1) / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
+        if (step == 0) website.categoryName?.let { name -> item { CategoryNote(website, name) } }
         item {
             InfoCard(steps[step]) {
                 when (step) {
@@ -233,6 +234,18 @@ private fun WebsiteSetup(
                     }
                 ) { Text(if (step < steps.size - 1) "Next" else if (saving) "Starting…" else "Start my website") }
             }
+        }
+    }
+}
+
+/** The shop starts with a design made for its category, also where the city has not opened that category in the Sndmart app. */
+@Composable
+private fun CategoryNote(website: MyWebsite, name: String) {
+    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("$name ke liye design taiyaar hai", fontWeight = FontWeight.Bold)
+            Text("Aapki website isi design se khulegi. Rang, photos aur hisse baad mein Design tab se badal sakte hain.", fontSize = 13.sp, color = Muted)
+            if (!website.inApp) Text("Sndmart app mein ye category aapke shehar mein abhi band hai. Aapki apni website phir bhi chalegi aur order legi.", fontSize = 13.sp)
         }
     }
 }
@@ -327,7 +340,7 @@ private fun WebsiteHome(
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         when (tab) {
             "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
-            "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices)
+            "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices, website.categoryKey)
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
             "Offers" -> WebsiteOffersTab(coupons, offerActions)
             "Plan" -> WebsitePlanTab(store, plan, payMessage, planActions, onSave)

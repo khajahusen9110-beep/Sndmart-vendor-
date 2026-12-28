@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.*
-import com.example.ui.LocalVendorLabels
 import com.example.util.WebsiteMath
 
 /** Asks the AI (the body of the website-ai function). The callback gets the answer, or a message in plain words. */
@@ -49,8 +48,7 @@ private fun LeftLine(left: WebsiteAiLeft?, onOpenPlan: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Boolean, beforeEdit: ((String?) -> Unit) -> Unit, onTry: (WebsiteAiDesign) -> Unit) {
-    val shop = LocalVendorLabels.current.isShop
+fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Boolean, looks: List<String>, beforeEdit: ((String?) -> Unit) -> Unit, onTry: (WebsiteAiDesign) -> Unit) {
     var words by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var designs by remember { mutableStateOf<List<WebsiteAiDesign>>(emptyList()) }
@@ -67,9 +65,9 @@ fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Bo
             Text("✨ AI designer", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = AiInk)
             Text("Apni bhasha mein likhein ki website kaisi chahiye: Hindi, Kannada, English ya Hinglish.", fontSize = 13.sp, color = Muted)
             OutlinedTextField(value = words, onValueChange = { words = it.take(400) }, minLines = 2, modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(if (shop) "Jaise: hara aur safed, saaf suthra, offers upar dikhein" else "Jaise: royal look, laal aur sunehra, badi biryani photo", fontSize = 14.sp) })
+                placeholder = { Text("Jaise: ${looks.first()}", fontSize = 14.sp) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (if (shop) listOf("Taaza aur hara", "Simple aur tez", "Tyohaar wala look") else listOf("Royal, laal aur sunehra", "Street food, bold", "Ghar jaisa, halka rang")).forEach { t ->
+                looks.forEach { t ->
                     AssistChip(onClick = { words = t }, label = { Text(t, fontSize = 12.sp) })
                 }
             }

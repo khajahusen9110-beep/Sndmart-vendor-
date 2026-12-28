@@ -823,6 +823,7 @@ private fun MainVendorAppContent(
                                         onBulkImport = { rows, skip, progress, done -> viewModel.importProducts(rows, skip, progress, done) },
                                         onSaveVariants = { id, rows, done -> viewModel.saveProductVariants(id, rows, done) },
                                         onDiscountAll = { pct, done -> viewModel.discountAllItems(pct, done) },
+                                        detailsActions = com.example.ui.menu.ProductDetailsActions({ id, done -> viewModel.loadProductDetails(id, done) }, { id, d, done -> viewModel.saveProductDetails(id, d, done) }),
                                         isShop = (vendor.vendorType ?: "hotel") != "hotel",
                                         onAddCategory = { name, imageUrl, onComplete ->
                                             viewModel.addCategory(name, imageUrl, onComplete)

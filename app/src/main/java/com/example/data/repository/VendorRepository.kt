@@ -1314,7 +1314,7 @@ class VendorRepository(
         try {
             val res = api.getStoreCategoryInfo("eq.$categoryId")
             val info = if (res.isSuccessful) res.body()?.firstOrNull() else null
-            if (info != null) sessionManager.saveShopCategory(info.id, info.template, info.name)
+            if (info != null) sessionManager.saveShopCategory(info.id, info.template, info.name, info.key)
             info
         } catch (_: Exception) { null }
     }

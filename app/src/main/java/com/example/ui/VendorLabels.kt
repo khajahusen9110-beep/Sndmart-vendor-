@@ -8,7 +8,7 @@ import androidx.compose.runtime.compositionLocalOf
  */
 enum class VendorKind { HOTEL, SHOP_STANDARD, SHOP_WEIGHT, SHOP_CUSTOM, SHOP_SPECS }
 
-data class VendorLabels(val kind: VendorKind = VendorKind.HOTEL, val categoryName: String? = null) {
+data class VendorLabels(val kind: VendorKind = VendorKind.HOTEL, val categoryName: String? = null, val categoryKey: String? = null) {
     val isHotel: Boolean get() = kind == VendorKind.HOTEL
     val isShop: Boolean get() = !isHotel
 
@@ -46,14 +46,14 @@ data class VendorLabels(val kind: VendorKind = VendorKind.HOTEL, val categoryNam
 
     companion object {
         /** Template names come from store_categories.template. Prescription shops are parked: they use the standard screens. */
-        fun forShop(template: String?, categoryName: String?): VendorLabels = VendorLabels(
+        fun forShop(template: String?, categoryName: String?, categoryKey: String? = null): VendorLabels = VendorLabels(
             when (template?.lowercase()) {
                 "weight" -> VendorKind.SHOP_WEIGHT
                 "custom" -> VendorKind.SHOP_CUSTOM
                 "specs" -> VendorKind.SHOP_SPECS
                 else -> VendorKind.SHOP_STANDARD
             },
-            categoryName
+            categoryName, categoryKey
         )
     }
 }

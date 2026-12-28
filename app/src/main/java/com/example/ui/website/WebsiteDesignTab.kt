@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,12 +23,14 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.*
 import com.example.ui.LocalVendorLabels
 import com.example.util.ImageShrink
 import com.example.util.DomainCompany
+import com.example.util.WebsiteIdeas
 import com.example.util.WebsiteMath
 import kotlinx.coroutines.launch
 
@@ -54,14 +55,15 @@ private val OkGreen = Color(0xFF16A34A)
 private val Palette = listOf("#E23744", "#F97316", "#EAB308", "#16A34A", "#0D9488", "#2563EB", "#7C3AED", "#DB2777", "#111827", "#334155", "#FFFFFF", "#F8FAFC", "#0F172A")
 private val Fonts = listOf("system" to "Simple", "poppins" to "Poppins", "montserrat" to "Montserrat", "nunito" to "Nunito", "playfair" to "Playfair", "lora" to "Lora")
 private val SectionLabels = mapOf(
-    "announcement" to "Offer line", "hero" to "Banner", "featured" to "Specials", "menu" to "Menu / products (always on)",
+    "announcement" to "Offer line", "hero" to "Banner", "categories" to "Category ke tiles", "highlights" to "Khaas baatein",
+    "featured" to "Specials", "steps" to "Order kaise karein", "menu" to "Menu / products (always on)",
     "gallery" to "Photo gallery", "about" to "About us", "hours" to "Timings", "contact" to "Contact", "map" to "Map"
 )
 
 private fun hexColor(hex: String?, fallback: Color = Color.LightGray): Color =
     if (hex != null && WebsiteMath.isValidColor(hex) && hex.isNotBlank()) Color(("FF" + hex.trim().removePrefix("#")).toLong(16)) else fallback
 
-/** All nine sections in the design's order (missing ones added hidden), the same way the server fills them. */
+/** All sections in the design's order (missing ones added hidden), the same way the server fills them. */
 private fun fullSections(d: WebsiteDesign): List<WebsiteSection> {
     val list = d.sections.filter { it.type in WebsiteDesign.SECTION_TYPES }.distinctBy { it.type }.toMutableList()
     WebsiteDesign.SECTION_TYPES.forEach { t -> if (list.none { it.type == t }) list += WebsiteSection(t, t == "menu") }
@@ -103,6 +105,81 @@ private fun ColorPicker(label: String, value: String?, onChange: (String?) -> Un
         singleLine = true, isError = !WebsiteMath.isValidColor(typed), label = { Text("#RRGGBB") }, modifier = Modifier.fillMaxWidth())
 }
 
+/** A small drawing of a template in its own colours, so a vendor sees the kind of page before choosing it. */
+@Composable
+private fun TemplateDrawing(t: WebsiteTemplate) {
+    val main = hexColor(t.primary, Color.Gray); val second = hexColor(t.accent, main); val back = hexColor(t.background, Color.White)
+    val dark = 0.299f * back.red + 0.587f * back.green + 0.114f * back.blue < 0.4f
+    val soft = (if (dark) Color.White else Color.Black).copy(alpha = 0.12f)
+    @Composable fun Block(m: Modifier, c: Color = soft, r: Int = 4) = Box(m.background(c, RoundedCornerShape(r.dp)))
+    Column(Modifier.fillMaxWidth().height(104.dp).background(back, RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp)).padding(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        when (t.layout) {
+            // many small cards under a short banner
+            "market" -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Block(Modifier.fillMaxWidth().height(6.dp)); Block(Modifier.width(26.dp).height(8.dp), main) }; Block(Modifier.size(26.dp, 18.dp), second) }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { repeat(4) { Block(Modifier.weight(1f).height(13.dp), main.copy(alpha = 0.25f), 6) } }
+                repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { repeat(3) { Box(Modifier.weight(1f).height(20.dp).background(soft, RoundedCornerShape(4.dp))) { Block(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(10.dp, 5.dp), main, 2) } } } }
+            }
+            // a big picture, few words, tall photos
+            "boutique" -> {
+                Block(Modifier.fillMaxWidth().height(30.dp), second.copy(alpha = 0.55f), 2)
+                Block(Modifier.align(Alignment.CenterHorizontally).width(60.dp).height(5.dp), main)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { repeat(3) { Block(Modifier.weight(1f).height(42.dp), soft, 1) } }
+            }
+            // rows with photo and details
+            "catalog" -> {
+                Block(Modifier.fillMaxWidth().height(20.dp), main)
+                repeat(3) { Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { Block(Modifier.size(18.dp)); Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Block(Modifier.fillMaxWidth(0.8f).height(5.dp)); Block(Modifier.fillMaxWidth(0.5f).height(4.dp), second.copy(alpha = 0.6f)) }; Block(Modifier.size(18.dp, 8.dp), main) } }
+            }
+            // round and playful
+            "studio" -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Block(Modifier.fillMaxWidth().height(6.dp)); Block(Modifier.width(30.dp).height(9.dp), main, 5) }; Box(Modifier.size(34.dp).background(second, CircleShape)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(2) { Block(Modifier.weight(1f).height(24.dp), main.copy(alpha = 0.3f), 10) } }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { repeat(3) { Box(Modifier.size(12.dp).background(main, CircleShape)) } }
+            }
+            // a photo banner and photo cards
+            "modern" -> {
+                Block(Modifier.fillMaxWidth().height(34.dp), main)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(2) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Block(Modifier.fillMaxWidth().height(26.dp)); Block(Modifier.fillMaxWidth(0.7f).height(5.dp)); Block(Modifier.size(22.dp, 8.dp), second) } } }
+            }
+            // only words and space
+            "minimal" -> {
+                Block(Modifier.width(54.dp).height(8.dp), main)
+                repeat(4) { Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) { Block(Modifier.width((66 - it * 6).dp).height(5.dp)); Block(Modifier.size(12.dp, 5.dp), second) } }
+            }
+            // big heading beside a photo
+            "bold" -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Block(Modifier.fillMaxWidth().height(12.dp), main, 2); Block(Modifier.fillMaxWidth(0.7f).height(12.dp), main, 2) }; Block(Modifier.size(38.dp), second, 2) }
+                repeat(2) { Block(Modifier.fillMaxWidth().height(17.dp), soft, 2) }
+            }
+            else -> {
+                Block(Modifier.fillMaxWidth().height(28.dp), main)
+                repeat(3) { Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { Block(Modifier.weight(1f).height(13.dp)); Block(Modifier.size(13.dp), second) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TemplateGrid(templates: List<WebsiteTemplate>, current: String?, enabled: Boolean, onPick: (WebsiteTemplate) -> Unit) {
+    templates.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            pair.forEach { t ->
+                val on = t.key == current
+                Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(if (on) 2.dp else 1.dp, if (on) Color(0xFF2563EB) else Color(0xFFE2E8F0)),
+                    modifier = Modifier.weight(1f).clickable(enabled = enabled && !on && !t.locked) { onPick(t) }) {
+                    Column(Modifier.padding(8.dp)) {
+                        TemplateDrawing(t)
+                        Text(t.name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                        Text(if (on) "Chuna hua" else if (t.locked) "Rs 999 plan" else (t.description ?: ""), fontSize = 11.sp, color = if (on) Color(0xFF2563EB) else Muted, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                    }
+                }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WebsiteDesignTab(
@@ -110,8 +187,10 @@ fun WebsiteDesignTab(
     prices: WebsitePrices?,
     actions: WebsiteDesignActions,
     ai: WebsiteAiActions,
-    onLoadPrices: () -> Unit
+    onLoadPrices: () -> Unit,
+    categoryKey: String? = null
 ) {
+    val ideas = if (LocalVendorLabels.current.isShop) WebsiteIdeas.forShop(categoryKey) else WebsiteIdeas.HOTEL
     val shop = LocalVendorLabels.current.isShop
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -189,7 +268,7 @@ fun WebsiteDesignTab(
 
         // ---- AI designer
         item {
-            WebsiteAiDesigner(ai, enabled = !busy, hasDesign = state.designVersion > 0 || state.hasUnpublishedChanges || dirty,
+            WebsiteAiDesigner(ai, enabled = !busy, hasDesign = state.designVersion > 0 || state.hasUnpublishedChanges || dirty, looks = ideas.looks,
                 beforeEdit = { next -> if (!dirty) next(null) else actions.onSave(d) { err -> next(err) } },
                 onTry = { x ->
                     busy = true; message = null
@@ -201,23 +280,12 @@ fun WebsiteDesignTab(
         item {
             Card("Template") {
                 Text("Template chunne se layout, rang aur font badalte hain. Aapka text, specials aur photos rahenge.", fontSize = 13.sp, color = Muted)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.templates) { t ->
-                        val current = t.key == d.template
-                        Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(if (current) 2.dp else 1.dp, if (current) Color(0xFF2563EB) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.width(150.dp).clickable(enabled = !busy && !current && !t.locked) { pendingTemplate = t }) {
-                            Column(Modifier.padding(8.dp)) {
-                                Box(Modifier.fillMaxWidth().height(60.dp).background(hexColor(t.background, Color.White), RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))) {
-                                    Box(Modifier.align(Alignment.BottomStart).padding(6.dp).background(hexColor(t.primary, Color.Gray), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                        Text(t.layout, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                Text(t.name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                                Text(if (current) "Chuna hua" else if (t.locked) "Rs 999 plan" else (t.description ?: ""), fontSize = 11.sp, color = Muted, maxLines = 2)
-                            }
-                        }
-                    }
-                }
+                val mine = state.templates.filter { it.forMyCategory }
+                val rest = state.templates.filter { !it.forMyCategory }
+                if (mine.isNotEmpty()) Text("Aapki category ke liye (${mine.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                TemplateGrid(mine, d.template, !busy) { pendingTemplate = it }
+                if (mine.isNotEmpty() && rest.isNotEmpty()) Text("Aur designs (${rest.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                TemplateGrid(rest, d.template, !busy) { pendingTemplate = it }
             }
         }
 
@@ -239,7 +307,7 @@ fun WebsiteDesignTab(
                 Text(if (shop) "Products" else "Menu", fontSize = 13.sp, color = Muted)
                 ChipRow(listOf("list" to "List", "grid" to "Photo cards", "compact" to "Chhota (photo bina)"), d.menuStyle) { d = d.copy(menuStyle = it) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Search box", Modifier.weight(1f)); Switch(d.showSearch, { d = d.copy(showSearch = it) }) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("\"Veg only\" filter", Modifier.weight(1f)); Switch(d.showVegFilter, { d = d.copy(showVegFilter = it) }) }
+                if (WebsiteIdeas.showsVegFilter(shop, categoryKey)) Row(verticalAlignment = Alignment.CenterVertically) { Text("\"Veg only\" filter", Modifier.weight(1f)); Switch(d.showVegFilter, { d = d.copy(showVegFilter = it) }) }
             }
         }
 
@@ -250,15 +318,15 @@ fun WebsiteDesignTab(
                 if (d.heroStyle != "none") {
                     WebsiteAiWriteButton("banner", ai) { t -> d = d.copy(heroTitle = t.text, heroSubtitle = t.subtitle, heroButtonText = t.button) }
                     OutlinedTextField(value = d.heroTitle ?: "", onValueChange = { d = d.copy(heroTitle = it.take(60)) }, singleLine = true,
-                        label = { Text(if (shop) "Heading (khali = dukaan ka naam)" else "Heading (khali = hotel ka naam)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (shop) "Heading (khali = aapki category ka taiyaar text)" else "Heading (khali = hotel ka naam)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroSubtitle ?: "", onValueChange = { d = d.copy(heroSubtitle = it.take(140)) },
-                        label = { Text("Ek line, jaise \"Since 1998, best biryani in town\"") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Ek line, jaise \"${ideas.line}\"") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroButtonText ?: "", onValueChange = { d = d.copy(heroButtonText = it.take(24)) }, singleLine = true,
-                        label = { Text(if (shop) "Button text (khali = Shop now)" else "Button text (khali = See the menu)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (shop) "Button text (khali = taiyaar text)" else "Button text (khali = See the menu)") }, modifier = Modifier.fillMaxWidth())
                     if (d.heroImageUrl != null) {
                         coil.compose.AsyncImage(model = d.heroImageUrl, contentDescription = "Banner photo", contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
-                    } else Text("Photo nahi daali to app wala banner dikhega.", fontSize = 12.sp, color = Muted)
+                    } else Text(if (shop) "Photo nahi daali to app wala banner, ya aapke products ki photos dikhengi." else "Photo nahi daali to app wala banner dikhega.", fontSize = 12.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy, onClick = { pickPhoto("hero") }) { Text(if (d.heroImageUrl == null) "Photo daalein" else "Photo badlein") }
                         if (d.heroImageUrl != null) TextButton(onClick = { d = d.copy(heroImageUrl = null) }) { Text("Photo hatayein") }
@@ -280,6 +348,26 @@ fun WebsiteDesignTab(
                             onCheckedChange = { on -> d = d.copy(sections = sections.map { x -> if (x.type == s.type) x.copy(visible = on) else x }) })
                     }
                 }
+            }
+        }
+
+        // ---- what the shop promises
+        if (state.highlightOptions.isNotEmpty()) item {
+            Card("Khaas baatein (${d.highlights.size}/${WebsiteDesign.MAX_HIGHLIGHTS})") {
+                Text("Wahi chunein jo aap sach mein dete hain: customer isi par bharosa karta hai. Kuch nahi chuna to ye hissa nahi dikhega.", fontSize = 13.sp, color = Muted)
+                var all by remember { mutableStateOf(false) }
+                val shown = state.highlightOptions.filter { all || it.suggested || it.key in d.highlights }.ifEmpty { state.highlightOptions }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shown.sortedByDescending { it.suggested }.forEach { h ->
+                        val on = h.key in d.highlights
+                        FilterChip(selected = on, enabled = on || d.highlights.size < WebsiteDesign.MAX_HIGHLIGHTS, label = { Text(h.text) }, onClick = {
+                            val next = if (on) d.highlights - h.key else d.highlights + h.key
+                            // the first promise switches the section on
+                            d = d.copy(highlights = next, sections = if (d.highlights.isEmpty() && !on) sections.map { if (it.type == "highlights") it.copy(visible = true) else it } else d.sections)
+                        })
+                    }
+                }
+                if (shown.size < state.highlightOptions.size) TextButton(onClick = { all = true }) { Text("Sab dekhein (${state.highlightOptions.size})") }
             }
         }
 

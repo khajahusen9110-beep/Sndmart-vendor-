@@ -22,7 +22,7 @@ class WebsiteAiTest {
         val sent = d.toMap()
         assertEquals("bold", sent["template"]); assertEquals(mapOf("header" to "centered", "cards" to "shadow"), sent["look"])
         // every heading is sent, so headings of an older design (maybe in another language) do not stay
-        assertEquals(mapOf("featured" to "Khaas", "menu" to "", "gallery" to "", "about" to "", "hours" to "", "contact" to "", "map" to ""), sent["labels"])
+        assertEquals(mapOf("featured" to "Khaas", "menu" to "", "gallery" to "", "about" to "", "hours" to "", "contact" to "", "map" to "", "categories" to "", "highlights" to "", "steps" to ""), sent["labels"])
     }
 
     @Test fun aDesignWithoutLookSendsNone() {
