@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.website
 
 import androidx.compose.foundation.BorderStroke
@@ -115,7 +117,7 @@ private fun CouponForm(busy: Boolean, onCancel: () -> Unit, onSave: (Map<String,
             Num(minOrder, "Kam se kam itne ka order", prefix = "₹") { minOrder = it }
             Num(limit, "Kitne order tak (khali = koi limit nahi)") { limit = it }
             Text("Kab tak", fontSize = 13.sp, color = Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0 to "Hamesha", 7 to "7 din", 15 to "15 din", 30 to "30 din").forEach { (d, label) -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(label, fontSize = 12.sp) }) }
             }
             SwitchRow("Sirf pehle order par", firstOnly) { firstOnly = it }

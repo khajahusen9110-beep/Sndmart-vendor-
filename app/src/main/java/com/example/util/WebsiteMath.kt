@@ -60,7 +60,7 @@ object WebsiteMath {
     fun isValidColor(c: String): Boolean = c.isBlank() || Regex("^#[0-9a-fA-F]{6}$").matches(c.trim())
 
     /** "₹999" or "₹49.50" */
-    fun rupees(v: Double): String = if (v % 1.0 == 0.0) "₹${v.toLong()}" else "₹" + String.format(java.util.Locale.ENGLISH, "%.2f", v)
+    fun rupees(v: Double): String = if (v < 0) "-" + rupees(-v) else if (v % 1.0 == 0.0) "₹${v.toLong()}" else "₹" + String.format(java.util.Locale.ENGLISH, "%.2f", v)
 
     /** "5%" or "2.5%" */
     fun percent(v: Double): String = (if (v % 1.0 == 0.0) "${v.toLong()}" else "$v") + "%"

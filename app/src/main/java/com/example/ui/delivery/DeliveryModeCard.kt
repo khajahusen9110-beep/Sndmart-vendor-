@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.delivery
 
 import androidx.compose.foundation.BorderStroke
@@ -41,7 +43,7 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
                     else "Sndmart riders deliver all your orders, from the app and your website.",
                     fontSize = 13.sp, color = Muted
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !own, enabled = !saving, onClick = { if (own) confirm = "sndmart" }, label = { Text("🛵 Sndmart delivery") })
                     FilterChip(selected = own, enabled = !saving && mode.canChooseOwn, onClick = { if (!own) confirm = "own" },
                         label = { Text(if (mode.canChooseOwn) "🏠 Own delivery" else "🔒 Own delivery") })

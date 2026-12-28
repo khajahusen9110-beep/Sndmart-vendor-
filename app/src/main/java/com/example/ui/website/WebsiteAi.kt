@@ -73,7 +73,7 @@ fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Bo
                     AssistChip(onClick = { words = t }, label = { Text(t, fontSize = 12.sp) })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = enabled && !busy && words.trim().length >= 3, onClick = { ask("new") }) { Text("3 design banayein") }
                 if (hasDesign) OutlinedButton(enabled = enabled && !busy && words.trim().length >= 3, onClick = { busy = true; beforeEdit { err -> if (err == null) ask("edit") else { busy = false; error = err } } }) { Text("Abhi wale mein badlein") }
             }

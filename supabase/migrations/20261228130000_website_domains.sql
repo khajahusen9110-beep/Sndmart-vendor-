@@ -193,4 +193,28 @@ insert into public.api_guard_config(endpoint, enabled, per_subject_cooldown_seco
 values ('website_domain', true, 2, 30, 100, 600, 3000, 0, 'Bahut baar check ho gaya. Thodi der baad dobara koshish karein.', 'Vendor website: own domain at Cloudflare. Subject = user id.')
 on conflict (endpoint) do nothing;
 
+-- names of websites: "ola" and "uber" are only refused as a word of their own (kolar, chola-bhature and chocolate are fine),
+-- and the names Sndmart uses itself (agent.sndmart.in ...) cannot be taken
+create or replace function public.website_slug_problem(p_slug text, p_vendor_id uuid)
+returns text language plpgsql stable security definer set search_path to 'public' as $$
+declare s text := lower(trim(coalesce(p_slug, '')));
+begin
+  if s !~ '^[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])$' or s ~ '--' then
+    return 'Naam 3 se 30 akshar ka ho: sirf a-z, 0-9 aur beech mein "-".';
+  end if;
+  if s = any (array['www','app','api','admin','mail','m','shop','store','stores','help','support','blog','cdn','static','assets','dashboard',
+                    'partner','partners','vendor','vendors','rider','riders','delivery','login','signup','pay','payment','payments','order','orders',
+                    'city','cityadmin','superadmin','status','docs','test','demo','dev','staging','web','site','official','home','menu','food',
+                    'agent','agents','telecaller','crm','customer','customers','proxy','origin','fallback','email','smtp','ftp','deals','market','tiffin','voice','call']) then
+    return 'Ye naam rakha nahi ja sakta. Koi aur naam chunein.';
+  end if;
+  if s ~ '(sndmart|swiggy|zomato|zepto|blinkit|dunzo|ondc|magicpin|dominos|mcdonald|kfc|pizzahut|starbucks)' or s ~ '(^|-)(uber|ola)(-|$)' then
+    return 'Kisi doosri company ka naam nahi rakh sakte. Apne hotel ka naam chunein.';
+  end if;
+  if exists (select 1 from public.vendor_storefronts where slug = s and vendor_id is distinct from p_vendor_id) then
+    return 'Ye naam pehle se kisi aur ka hai.';
+  end if;
+  return null;
+end $$;
+
 commit;

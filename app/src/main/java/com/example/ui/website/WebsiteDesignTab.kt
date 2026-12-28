@@ -175,7 +175,7 @@ fun WebsiteDesignTab(
                         else -> "Customers wahi dekh rahe hain jo publish hua hai."
                     }, fontSize = 13.sp, color = Muted
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy, onClick = { saveThen { busy = false; previewing = true } }) { Text("Preview") }
                     Button(enabled = !busy && (dirty || state.hasUnpublishedChanges || state.designVersion == 0), onClick = { confirmPublish = true }) { Text("Publish") }
                     if (dirty || state.hasUnpublishedChanges) TextButton(enabled = !busy, onClick = {
@@ -259,7 +259,7 @@ fun WebsiteDesignTab(
                         coil.compose.AsyncImage(model = d.heroImageUrl, contentDescription = "Banner photo", contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
                     } else Text("Photo nahi daali to app wala banner dikhega.", fontSize = 12.sp, color = Muted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy, onClick = { pickPhoto("hero") }) { Text(if (d.heroImageUrl == null) "Photo daalein" else "Photo badlein") }
                         if (d.heroImageUrl != null) TextButton(onClick = { d = d.copy(heroImageUrl = null) }) { Text("Photo hatayein") }
                     }
@@ -334,7 +334,7 @@ fun WebsiteDesignTab(
         item {
             Card("Preview link") {
                 Text("Is link se draft website dikhti hai. Sirf unhe bhejein jinhe aap dikhana chahte hain.", fontSize = 13.sp, color = Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { clipboard.setText(AnnotatedString(state.previewUrl)); messageOk = true; message = "Preview link copy ho gaya" }) { Text("Link copy karein") }
                     TextButton(enabled = !busy, onClick = { busy = true; actions.onResetPreviewLink(done("Naya preview link bana")) }) { Text("Naya link") }
                 }

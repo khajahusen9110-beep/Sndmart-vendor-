@@ -535,5 +535,10 @@ select t.as_user('k_user');
 select t.eq('plan template: open with free access', public.vendor_apply_website_template('modern')#>>'{draft,layout}', 'modern');
 reset role; select t.as_server();
 
+-- names of websites
+select t.eq('own names of Sndmart cannot be taken', (select bool_and(public.website_slug_problem(n, null) is not null) from unnest(array['agent','cityadmin','stores','www','telecaller']) n), true);
+select t.eq('kolar, chola and chocolate are normal names', (select bool_and(public.website_slug_problem(n, null) is null) from unnest(array['kolar-hotel','chola-bhature','chocolate-room','tuber-farm']) n), true);
+select t.eq('ola and uber themselves are refused', (select bool_and(public.website_slug_problem(n, null) is not null) from unnest(array['ola','ola-cabs','my-uber','uber-eats']) n), true);
+
 --NEXT--
 rollback;

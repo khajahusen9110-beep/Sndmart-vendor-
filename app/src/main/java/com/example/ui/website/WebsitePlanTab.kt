@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.website
 
 import androidx.compose.foundation.BorderStroke
@@ -80,8 +82,8 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
             item {
                 PlanCard(if (plan.active) "Plan aage badhayein" else "Monthly plan lein") {
                     listOf("Website orders par 0% commission", "Apna domain, jaise biryanihouse.in", "\"Powered by Sndmart\" hata sakte hain").forEach { Text("✓  $it", fontSize = 14.sp) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text("$m mahina") }) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text(if (m == 1) "1 mahina" else "$m mahine") }) }
                     }
                     Text(WebsiteMath.rupees(total), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
                     if (plan.active) Text("Bache hue ${plan.daysLeft ?: 0} din jud jayenge.", fontSize = 13.sp, color = Muted)
@@ -120,7 +122,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
             items(plan.payments, key = { it.id }) { p ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (p.kind == "plan") "Plan, ${p.quantity} mahina" else "${p.quantity} AI credits", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(if (p.kind == "plan") "Plan, ${p.quantity} ${if (p.quantity == 1) "mahina" else "mahine"}" else "${p.quantity} AI credits", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(listOfNotNull(WebsiteMath.niceDate(p.paidOn), when (p.method) { "wallet" -> "Wallet"; "admin" -> "Sndmart ne diya"; else -> "UPI" },
                             if (p.status == "refunded") "wapas mila" else null).joinToString(" • "), fontSize = 12.sp, color = Muted)
                     }

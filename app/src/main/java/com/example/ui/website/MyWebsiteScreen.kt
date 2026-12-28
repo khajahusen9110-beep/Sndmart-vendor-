@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui.website
 
 import android.content.Intent
@@ -40,7 +42,7 @@ private val Line = Color(0xFFE2E8F0)
 private val Amber = Color(0xFFFEF3C7)
 private val Rose = Color(0xFFFEE2E2)
 
-private fun rs(v: Double): String = if (v % 1.0 == 0.0) "₹${v.toLong()}" else "₹${"%.2f".format(v)}"
+private fun rs(v: Double): String = WebsiteMath.rupees(v)
 
 /** The hotel's own website (slug.sndmart.in): turn it on, set website rates and delivery fee, see its customers and wallet charges. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -355,7 +357,7 @@ private fun WebsiteStatusCard(website: MyWebsite, store: Storefront, saving: Boo
             }
             if (store.isSuspended) Text("Reason: ${store.suspendedReason ?: "not given"}. Please contact Sndmart support.", fontSize = 13.sp)
             else if (store.isLive && !website.acceptingOrders) Text(website.closedReason ?: "Not taking orders right now.", fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { clipboard.setText(AnnotatedString(store.url)); onMessage("Link copied") }) { Text("Copy link") }
                 OutlinedButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Order directly from our website: ${store.url}") }
@@ -562,7 +564,7 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
             InfoCard("Delivery fee and website rates") {
                 DeliveryFeeEditor(feeMode, fee, freeAbove, { feeMode = it }, { fee = it }, { freeAbove = it })
                 OutlinedTextField(value = discount, onValueChange = { discount = it.filter(Char::isDigit).take(2) }, singleLine = true,
-                    label = { Text("% less than app rate (items without their own rate)") }, suffix = { Text("%") },
+                    label = { Text("% less than app rate") }, suffix = { Text("%") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
