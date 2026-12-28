@@ -42,3 +42,7 @@
     public static ** valueOf(java.lang.String);
 }
 
+
+# Razorpay Checkout (website plan payments)
+-keep class com.razorpay.** { *; }
+-dontwarn com.razorpay.**

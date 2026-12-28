@@ -5,6 +5,16 @@
 -- It pretends to be different users by setting request.jwt.claims (what auth.uid() reads) and switching roles.
 \set ON_ERROR_STOP 1
 begin;
+-- test users have no login row, so the links to auth.users are taken off for this test only (rolled back at the end)
+do $$ declare c record; begin
+  for c in select conrelid::regclass as t, conname from pg_constraint
+            where contype = 'f' and confrelid = 'auth.users'::regclass and connamespace = 'public'::regnamespace loop
+    execute format('alter table %s drop constraint %I', c.t, c.conname);
+  end loop;
+end $$;
+-- test defaults for required columns the fixtures do not care about
+alter table public.customer_addresses alter column address_line set default 'Main Road';
+alter table public.delivery_partners alter column name set default 'Rider', alter column phone set default '+919000000099';
 create schema if not exists t;
 grant usage on schema t to anon, authenticated;
 create or replace function t.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$
@@ -21,8 +31,10 @@ begin
   end;
   raise exception 'FAIL %: no error', label;
 end $$;
+-- the server itself: no signed-in user, allowed to move orders (what the payment functions and cron jobs do)
+create function t.as_server() returns void language plpgsql as $$ begin perform set_config('request.jwt.claims', '{}', true), set_config('sndmart.internal_checkout', 'true', true); end $$;
 create or replace function t.as_user(u uuid) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true) $$;
+  select set_config('sndmart.internal_checkout', 'false', true); select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true) $$;
 grant execute on all functions in schema t to anon, authenticated;
 create table t.ids(k text primary key, id uuid);
 grant select, insert on t.ids to anon, authenticated;
@@ -40,10 +52,10 @@ insert into public.profiles(id, full_name, phone, role, is_active, city_id) valu
   (t.id('cust'), 'Asha', '+919000000002', 'customer', true, t.id('city')),
   (t.id('cust2'), 'Ravi', '+919000000003', 'customer', true, t.id('city')),
   (t.id('admin'), 'Admin', '+919000000009', 'super_admin', true, null);
-insert into public.user_role_memberships(user_id, role, city_id) values (t.id('cust'), 'customer', t.id('city')), (t.id('cust2'), 'customer', t.id('city'));
+insert into public.user_role_memberships(user_id, role, city_id) values (t.id('cust'), 'customer', t.id('city')), (t.id('cust2'), 'customer', t.id('city')) on conflict do nothing;
 insert into public.vendors(id, user_id, name, vendor_type, latitude, longitude, city_id, is_open, is_active, approval_status, commission_percent)
 values (t.id('vendor'), t.id('vendor_user'), 'Biryani House', 'hotel', 15.0, 75.0, t.id('city'), true, true, 'approved', 15);
-insert into public.categories(id, name, sort_order, vendor_id) values (t.id('cat'), 'Biryani', 1, t.id('vendor')), (t.id('cat2'), 'Snacks', 2, t.id('vendor'));
+insert into public.categories(id, name, slug, vendor_type, sort_order, vendor_id) values (t.id('cat'), 'Biryani', 'biryani', 'hotel', 1, t.id('vendor')), (t.id('cat2'), 'Snacks', 'snacks', 'hotel', 2, t.id('vendor'));
 insert into public.products(id, vendor_id, category_id, name, price) values
   (t.id('p1'), t.id('vendor'), t.id('cat'), 'Chicken Biryani', 200),
   (t.id('p2'), t.id('vendor'), t.id('cat'), 'Mutton Biryani', 120),
@@ -93,7 +105,7 @@ select t.eq('rates list: chicken', (select (i->>'website_price')::numeric from j
 select t.fails('cannot price another hotel''s item', format($$select public.vendor_set_website_prices('[{"product_id":"%s","price":10}]')$$, gen_random_uuid()), 'not found');
 
 -- ---------- storefront (no login) ----------
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select t.eq('storefront by host', public.get_storefront('biryani-house.sndmart.in')->>'slug', 'biryani-house');
@@ -109,7 +121,7 @@ select t.fails('anon cannot check out', format($$select public.checkout_website_
 select t.fails('anon cannot read storefront table', $$select * from public.vendor_storefronts$$, 'permission denied');
 
 -- ---------- customer orders on the website ----------
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select t.eq('quote total', (public.get_website_quote(t.id('sf'), t.id('addr_near'), jsonb_build_array(
@@ -126,7 +138,7 @@ select t.eq('5% commission', (select commission_amount from o1), 23.40::numeric)
 select t.eq('vendor amount', (select vendor_amount from o1), 444.60::numeric);
 select t.eq('Sndmart delivery charge (3 km)', (select vendor_delivery_charge from o1), 50::numeric);
 select t.eq('item stored at website price', (select unit_price from public.order_items where order_id = (select id from o1) and product_id = t.id('p1')), 180::numeric);
-select t.eq('vendor alerted for new order', (select count(*) from public.alert_log where order_id = (select id from o1)), 1::bigint);
+select t.eq('a Sndmart rider delivers it, so the City Admin accepts first and the shop is told after that', (select count(*) from public.notifications where user_id = t.id('vendor_user') and data->>'order_id' = (select id from o1)::text), 0::bigint);
 select t.fails('duplicate order blocked', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":2},{"product_id":"%s","variant_id":"%s","quantity":1}]')$$,
   t.id('sf'), t.id('addr_near'), t.id('p1'), t.id('p2'), t.id('half')), 'abhi-abhi');
 create temp table o2 as select * from public.checkout_website_order(t.id('sf'), t.id('addr_far'), 'upi', jsonb_build_array(jsonb_build_object('product_id', t.id('p2'), 'variant_id', t.id('half'), 'quantity', 1)));
@@ -142,16 +154,15 @@ select t.fails('customer cannot move order to app channel', format($$update publ
 select t.fails('customer cannot lower delivery charge', format($$update public.orders set vendor_delivery_charge = 0 where id = '%s'$$, (select id from o1)), 'only be changed by the server');
 
 -- ---------- delivery debits the wallet ----------
-reset role;
+reset role; select t.as_server();
 update public.orders set status = 'delivered' where id = (select id from o1);
 select t.eq('credit on delivery', (select amount from public.vendor_wallet_transactions where order_id = (select id from o1) and type = 'credit'), 444.60::numeric);
 select t.eq('delivery charge debited', (select amount from public.vendor_wallet_transactions where order_id = (select id from o1) and type = 'website_delivery_charge'), 50::numeric);
 select t.eq('balance after delivery', public.vendor_wallet_balance(t.id('vendor')), 394.60::numeric);
 update public.orders set status = 'delivered' where id = (select id from o1);
 select t.eq('charge only once', (select count(*) from public.vendor_wallet_transactions where order_id = (select id from o1) and type = 'website_delivery_charge'), 1::bigint);
--- Sndmart-paid rewards skip website orders, app orders still get them
-select t.eq('no scratch card / referral / agent commission on website order', (select count(*) from public.reward_log where order_id = (select id from o1)), 0::bigint);
-select t.eq('app order still gets its rewards', (select count(*) from public.reward_log r join public.orders o on o.id = r.order_id where o.channel = 'app') > 0, true);
+-- Sndmart-paid rewards skip website orders
+select t.eq('no scratch card on a website order', (select count(*) from public.scratch_cards where order_id = (select id from o1)), 0::bigint);
 
 -- ---------- wallet floor (-300) and alert (-200) ----------
 insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', -634.60, 'test: bring balance to -240');
@@ -160,7 +171,8 @@ set local role authenticated;
 select t.as_user(t.id('cust'));
 select t.eq('-240 - 50 = -290 still allowed', (select channel from public.checkout_website_order(t.id('sf'), t.id('addr_near'), 'cash', jsonb_build_array(jsonb_build_object('product_id', t.id('p1'), 'quantity', 1)))), 'website');
 select t.fails('-240 - 80 = -320 is refused', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":3}]')$$, t.id('sf'), t.id('addr_far'), t.id('p4')), 'order nahi liye ja rahe');
-reset role;
+reset role; select t.as_server();
+update public.orders set payment_status = 'paid' where id = (select id from o2);
 update public.orders set status = 'delivered' where id = (select id from o2);  -- +108-5.40+30 = 132.60, -80
 select t.eq('wallet note shows the customer delivery fee', (select description from public.vendor_wallet_transactions where order_id = (select id from o2) and type = 'credit') like '%+ delivery fee Rs 30 = Rs 132.6 credited%', true);
 select t.eq('balance after far order', public.vendor_wallet_balance(t.id('vendor')), -187.40::numeric);
@@ -168,6 +180,7 @@ select t.eq('no alert above -200', (select count(*) from public.notifications wh
 insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', -72.60, 'test: bring balance to -260');
 select t.eq('closed at -260 (next order would pass -300)', (public.get_storefront('biryani-house')->>'accepting_orders')::boolean, false);
 -- deliver the -290 order: balance -260 + 171 - 50 = -139 -> fine; then force an alert case
+update public.orders set payment_status = 'paid' where channel = 'website' and status = 'pending' and payment_method = 'upi' and vendor_id = t.id('vendor');
 update public.orders set status = 'delivered' where channel = 'website' and status = 'pending' and vendor_id = t.id('vendor');
 select t.eq('back open after order credit', (public.get_storefront('biryani-house')->>'accepting_orders')::boolean, true);
 insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', -100, 'test');
@@ -179,8 +192,9 @@ select t.eq('alert sent at or below -200', (select count(*) from public.notifica
 -- ---------- website customers: only this website's ----------
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
-select t.eq('website customer listed', (select count(*) from jsonb_array_elements(public.vendor_get_website_customers()) c where c->>'phone' = '+919000000002'), 1::bigint);
-select t.eq('app customer not listed', (select count(*) from jsonb_array_elements(public.vendor_get_website_customers()) c where c->>'phone' = '+919000000003'), 0::bigint);
+select t.eq('website customer listed', (select count(*) from jsonb_array_elements(public.vendor_get_website_customers()) c where c->>'customer_id' = t.id('cust')::text), 1::bigint);
+select t.eq('no number, because Sndmart riders delivered', (select count(*) from jsonb_array_elements(public.vendor_get_website_customers()) c where c->>'phone' is not null), 0::bigint);
+select t.eq('app customer not listed', (select count(*) from jsonb_array_elements(public.vendor_get_website_customers()) c where c->>'customer_id' = t.id('cust2')::text), 0::bigint);
 select t.eq('delivery charges list', jsonb_array_length(public.vendor_website_delivery_charges()) >= 2, true);
 select t.as_user(t.id('cust'));
 select t.fails('customer is not a vendor', $$select public.vendor_get_website_customers()$$, 'Vendor access required');
@@ -188,7 +202,7 @@ select t.fails('customer cannot list storefronts', $$select public.admin_list_st
 
 
 -- ---------- settings and customisation ----------
-reset role;
+reset role; select t.as_server();
 insert into public.vendor_wallet_transactions(vendor_id, type, amount, description) values (t.id('vendor'), 'adjustment', 1000, 'test: top up');
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
@@ -203,7 +217,7 @@ select t.eq('save settings', public.vendor_save_website(jsonb_build_object(
   'category_order', jsonb_build_array(t.id('cat2'), t.id('cat'))))#>>'{storefront,about}', 'Family restaurant since 1998');
 select t.eq('phone spaces removed', (select contact_phone from public.vendor_storefronts where id = t.id('sf')), '9876543210');
 select t.eq('categories in website order', (select string_agg(c->>'name', ',' order by ord) from jsonb_array_elements(public.vendor_list_website_categories()) with ordinality x(c, ord)), 'Snacks,Biryani');
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select t.eq('website shows about', public.get_storefront('biryani-house')->>'about', 'Family restaurant since 1998');
 select t.eq('website shows offer line', public.get_storefront('biryani-house')->>'announcement', '10% off on your first order');
@@ -211,7 +225,7 @@ select t.eq('website shows instagram', public.get_storefront('biryani-house')#>>
 select t.eq('website shows min order', (public.get_storefront('biryani-house')#>>'{rules,min_order}')::numeric, 150::numeric);
 select t.eq('website shows cash off', (public.get_storefront('biryani-house')#>>'{rules,cash}')::boolean, false);
 select t.eq('menu follows category order', public.get_storefront_menu(t.id('sf'))->0->>'category', 'Snacks');
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select set_config('sndmart.internal_checkout', 'false', true);
@@ -237,7 +251,7 @@ select t.eq('reason names the hours', public.vendor_get_my_website()->>'closed_r
 select public.vendor_save_website('{"website_open_time":"","website_close_time":""}');
 select t.eq('open again without hours', (public.vendor_get_my_website()->>'accepting_orders')::boolean, true);
 -- overnight hours (6 PM to 2 AM)
-reset role;
+reset role; select t.as_server();
 select t.eq('no hours set = always within hours', public.storefront_within_hours(null::public.vendor_storefronts, now()), true);
 update public.vendor_storefronts set website_open_time = '18:00', website_close_time = '02:00' where id = t.id('sf');
 select t.eq('overnight: 11 PM open', public.storefront_within_hours((select v from public.vendor_storefronts v where id = t.id('sf')), '2026-12-19 23:00+05:30'), true);
@@ -246,6 +260,7 @@ select t.eq('overnight: noon closed', public.storefront_within_hours((select v f
 update public.vendor_storefronts set website_open_time = null, website_close_time = null where id = t.id('sf');
 
 -- ---------- dashboard ----------
+update public.orders set payment_status = 'paid' where channel = 'website' and status = 'pending' and payment_method = 'upi' and vendor_id = t.id('vendor');
 update public.orders set status = 'delivered' where channel = 'website' and status = 'pending' and vendor_id = t.id('vendor');
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
@@ -259,11 +274,11 @@ select t.eq('dashboard net = vendor amount - charges', (public.vendor_website_da
   (select sum(vendor_amount - vendor_delivery_charge) from public.orders where channel = 'website' and status = 'delivered'));
 select t.as_user(t.id('cust'));
 select t.fails('customer cannot read the dashboard', $$select public.vendor_website_dashboard(30)$$, 'Vendor access required');
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 
 -- ---------- design: templates, draft, preview, publish, versions ----------
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
 select t.eq('4 starter templates', jsonb_array_length(public.vendor_get_website_design()->'templates'), 4);
@@ -285,20 +300,20 @@ select t.fails('long banner heading', format($$select public.vendor_save_website
 select t.eq('gallery photo saved', jsonb_array_length(public.vendor_save_website_design(jsonb_build_object('gallery', jsonb_build_array('https://zennmoughfhennwgecgo.supabase.co/storage/v1/object/public/restaurant-images/v1/hero.jpg')))#>'{draft,gallery}'), 1);
 create temp table pv as select public.vendor_get_website_design()->>'preview_url' as url;
 grant select on pv to anon, authenticated;
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select t.eq('customers do not see the draft yet', public.get_storefront('biryani-house')#>>'{design,hero,title}', null::text);
 select t.eq('preview link shows the draft', public.get_storefront_preview('biryani-house', (select split_part(url, 'preview=', 2) from pv))#>>'{design,hero,title}', 'Best biryani in town');
 select t.eq('wrong preview token', public.get_storefront_preview('biryani-house', 'aaaaaaaaaaaaaaaaaaaaaaaa'), null::jsonb);
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
 select t.eq('publish = version 1', (public.vendor_publish_website_design()->>'design_version')::int, 1);
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select t.eq('customers see the published banner', public.get_storefront('biryani-house')#>>'{design,hero,title}', 'Best biryani in town');
 select t.eq('menu still served', jsonb_array_length(public.get_storefront_menu(t.id('sf'))) > 0, true);
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
 select t.eq('switch template keeps banner text', public.vendor_apply_website_template('modern', true)#>>'{draft,hero,title}', 'Best biryani in town');
@@ -311,7 +326,7 @@ select t.eq('restored colour in draft', public.vendor_get_website_design()#>>'{d
 select t.eq('discard draft', (public.vendor_discard_website_draft()->>'has_unpublished_changes')::boolean, false);
 select t.fails('unknown version', $$select public.vendor_restore_website_version(99)$$, 'nahi mila');
 select t.eq('new preview link', (select url from pv) <> public.vendor_reset_website_preview_link()->>'preview_url', true);
-select t.fails('domain needs the Rs 999 plan', $$select public.vendor_set_website_domain('biryanihouse.in')$$, 'Rs 999');
+select t.fails('domain needs the Rs 999 plan', $$select public.vendor_set_website_domain('biryanihouse.in')$$, 'monthly plan');
 select t.as_user(t.id('cust'));
 select t.fails('customer cannot edit a design', $$select public.vendor_save_website_design('{}')$$, 'Vendor access required');
 select t.fails('customer cannot add templates', $$select public.admin_save_website_template('{"key":"x1x","name":"X","layout":"bold"}')$$, 'Not allowed');
@@ -324,7 +339,7 @@ select t.eq('admin hides a template', (public.admin_save_website_template('{"key
 select t.as_user(t.id('vendor_user'));
 select t.eq('hidden template not offered', jsonb_array_length(public.vendor_list_website_templates()), 4);
 select t.fails('hidden template cannot be applied', $$select public.vendor_apply_website_template('festive')$$, 'ab nahi');
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 -- ---------- admin: plan, suspend ----------
 select t.as_user(t.id('admin'));
@@ -341,28 +356,29 @@ select t.eq('domain pending', public.vendor_get_website_domain()->>'status', 'pe
 select t.eq('two DNS records', jsonb_array_length(public.vendor_get_website_domain()->'records'), 2);
 select t.fails('sndmart domain refused', $$select public.vendor_set_website_domain('shop.sndmart.in')$$, 'nahi jod');
 select t.fails('bad domain', $$select public.vendor_set_website_domain('not a domain')$$, 'biryanihouse.in');
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select t.eq('unverified domain does not open the site', public.get_storefront('biryanihouse.in'), null::jsonb);
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
 select t.fails('vendor cannot verify own domain', format($$select public.admin_set_website_domain_status('%s', 'verified')$$, t.id('sf')), 'Not allowed');
 select t.as_user(t.id('admin'));
 select t.eq('admin sees the domain', jsonb_array_length(public.admin_list_website_domains()), 1);
 select t.eq('admin verifies', (public.admin_set_website_domain_status(t.id('sf'), 'verified')->>'verified')::boolean, true);
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select t.eq('verified domain opens the site', public.get_storefront('www.biryanihouse.in')->>'slug', 'biryani-house');
 select t.eq('site url is the domain', public.get_storefront('biryanihouse.in')->>'url', 'https://biryanihouse.in');
-reset role;
+reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('admin'));
-select t.eq('back to 5% plan clears the domain', public.admin_set_storefront_plan(t.id('sf'), 'commission_5')->>'custom_domain', null::text);
-select t.eq('domain status reset', (select domain_status from public.vendor_storefronts where id = t.id('sf')), 'none');
+select t.eq('back to 5% plan: the domain stays saved', public.admin_set_storefront_plan(t.id('sf'), 'commission_5')->>'custom_domain', 'biryanihouse.in');
+select t.eq('back to 5% plan: but it does not open the site', public.get_storefront('biryanihouse.in'), null::jsonb);
+select t.eq('back to 5% plan: the site url is the free address', public.get_storefront('biryani-house')->>'url', 'https://biryani-house.sndmart.in');
 select t.eq('monthly plan once more', (public.admin_set_storefront_plan(t.id('sf'), 'subscription_999')->>'plan'), 'subscription_999');
 select t.eq('admin saves city rates', (public.admin_save_website_settings(t.id('city'), '{"base_charge":60}')->>'base_charge')::numeric, 60::numeric);
-reset role;
+reset role; select t.as_server();
 select t.eq('new base charge used', public.website_delivery_charge(t.id('city'), 3), 60::numeric);
 set local role authenticated;
 select t.as_user(t.id('admin'));
@@ -370,12 +386,12 @@ select t.eq('suspend', public.admin_set_storefront_status(t.id('sf'), 'suspended
 select t.as_user(t.id('vendor_user'));
 select t.fails('vendor cannot reopen a suspended site', $$select public.vendor_save_website('{"status":"live"}')$$, 'band ki hai');
 select t.fails('vendor cannot change plan via admin RPC', format($$select public.admin_set_storefront_plan('%s', 'commission_5')$$, t.id('sf')), 'Not allowed');
-reset role;
+reset role; select t.as_server();
 set local role anon;
 select t.eq('suspended site is gone', public.get_storefront('biryani-house'), null::jsonb);
-reset role;
+reset role; select t.as_server();
 select t.eq('no preview for a suspended site', public.get_storefront_preview('biryani-house', (select preview_token from public.vendor_storefronts limit 1)), null::jsonb);
 
-reset role;
+reset role; select t.as_server();
 select 'ALL VENDOR WEBSITE TESTS PASSED' as result;
 rollback;

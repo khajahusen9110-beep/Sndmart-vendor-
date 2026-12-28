@@ -323,6 +323,10 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/vendor_remove_website_domain")
     suspend fun vendorRemoveWebsiteDomain(@Body body: Map<String, @JvmSuppressWildcards Any?> = emptyMap()): Response<okhttp3.ResponseBody>
 
+    // One call for the newer website functions: "rest/v1/rpc/<name>" or "functions/v1/<name>"
+    @POST
+    suspend fun postWebsite(@Url path: String, @Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
+
     @POST("rest/v1/rpc/vendor_website_delivery_charges")
     suspend fun vendorWebsiteDeliveryCharges(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 

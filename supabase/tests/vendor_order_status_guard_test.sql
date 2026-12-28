@@ -6,6 +6,16 @@
 -- It pretends to be different users by setting request.jwt.claims (what auth.uid() reads) and switching roles.
 \set ON_ERROR_STOP 1
 begin;
+-- test users have no login row, so the links to auth.users are taken off for this test only (rolled back at the end)
+do $$ declare c record; begin
+  for c in select conrelid::regclass as t, conname from pg_constraint
+            where contype = 'f' and confrelid = 'auth.users'::regclass and connamespace = 'public'::regnamespace loop
+    execute format('alter table %s drop constraint %I', c.t, c.conname);
+  end loop;
+end $$;
+-- test defaults for required columns the fixtures do not care about
+alter table public.customer_addresses alter column address_line set default 'Main Road';
+alter table public.delivery_partners alter column name set default 'Rider', alter column phone set default '+919000000099';
 create schema if not exists t;
 grant usage on schema t to anon, authenticated;
 create or replace function t.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$

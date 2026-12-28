@@ -6,6 +6,16 @@
 -- It pretends to be different users by setting request.jwt.claims (what auth.uid() reads) and switching roles.
 \set ON_ERROR_STOP 1
 begin;
+-- test users have no login row, so the links to auth.users are taken off for this test only (rolled back at the end)
+do $$ declare c record; begin
+  for c in select conrelid::regclass as t, conname from pg_constraint
+            where contype = 'f' and confrelid = 'auth.users'::regclass and connamespace = 'public'::regnamespace loop
+    execute format('alter table %s drop constraint %I', c.t, c.conname);
+  end loop;
+end $$;
+-- test defaults for required columns the fixtures do not care about
+alter table public.customer_addresses alter column address_line set default 'Main Road';
+alter table public.delivery_partners alter column name set default 'Rider', alter column phone set default '+919000000099';
 create schema if not exists t;
 grant usage on schema t to anon, authenticated;
 create or replace function t.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$
@@ -22,8 +32,10 @@ begin
   end;
   raise exception 'FAIL %: no error', label;
 end $$;
+-- the server itself: no signed-in user, allowed to move orders (what the payment functions and cron jobs do)
+create function t.as_server() returns void language plpgsql as $$ begin perform set_config('request.jwt.claims', '{}', true), set_config('sndmart.internal_checkout', 'true', true); end $$;
 create or replace function t.as_user(u uuid) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true) $$;
+  select set_config('sndmart.internal_checkout', 'false', true); select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true) $$;
 grant execute on all functions in schema t to anon, authenticated;
 create table t.ids(k text primary key, id uuid);
 grant select, insert on t.ids to anon, authenticated;
@@ -46,21 +58,22 @@ insert into public.vendors(id, user_id, name, vendor_type, latitude, longitude, 
   (t.id('snd'), t.id('snd_user'), 'Rider Kitchen', 'hotel', 15.0, 75.0, t.id('city'), true, true, 'approved');
 insert into public.customer_addresses(id, user_id, label, recipient_name, phone, address_line, lat, lng, city_id)
 values (t.id('addr'), t.id('cust'), 'Home', 'Meena', '+919000000013', '12 Gandhi Road', 15.01, 75.0, t.id('city'));
-insert into public.delivery_partners(id, user_id) values (t.id('rider'), t.id('rider_user'));
+insert into public.delivery_partners(id, user_id, city_id, approval_status, is_active, is_online, is_available, latitude, longitude, last_location_at)
+values (t.id('rider'), t.id('rider_user'), t.id('city'), 'approved', true, true, true, 15.0, 75.0, now());
 
 -- ---------- the choice ----------
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('starts on Sndmart delivery', public.vendor_get_delivery_mode()->>'mode', 'sndmart');
 select t.fails('own delivery needs City Admin approval', $$select public.vendor_set_delivery_mode('own')$$, 'City Admin se chalu');
-reset role;
+reset role; select t.as_server();
 update public.vendors set own_delivery_allowed = true where id = t.id('own');   -- what admin_set_vendor_own_delivery does
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('switch to own delivery', public.vendor_set_delivery_mode('own')->>'mode', 'own');
 select t.fails('unknown mode', $$select public.vendor_set_delivery_mode('drone')$$, 'own chunein');
 select t.fails('vendor cannot use the admin switch', format($$select public.admin_set_vendor_delivery_mode('%s', 'sndmart')$$, t.id('own')), 'Not allowed');
-reset role;
+reset role; select t.as_server();
 select t.eq('website charge is 0 for own delivery', public.website_order_delivery_charge((select v from public.vendors v where id = t.id('own')), 7.2), 0::numeric);
 select t.eq('website charge stays for Sndmart delivery', public.website_order_delivery_charge((select v from public.vendors v where id = t.id('snd')), 7.2), 80::numeric);
 
@@ -72,7 +85,7 @@ insert into t.ids select 'o_cash', id from public.orders where vendor_id = t.id(
 insert into public.orders(customer_id, vendor_id, address_id, city_id, status, payment_method, subtotal, delivery_fee, handling_fee, total_amount, commission_amount, vendor_amount, channel)
 values (t.id('cust'), t.id('own'), t.id('addr'), t.id('city'), 'confirmed', 'upi', 200, 30, 20, 250, 30, 170, 'app');
 insert into t.ids select 'o_upi', id from public.orders where vendor_id = t.id('own') and payment_method = 'upi';
-insert into public.payment_transactions values (t.id('o_upi'), 'paid');
+insert into public.payment_transactions(order_id, amount, status) values (t.id('o_upi'), 250, 'paid');
 insert into public.orders(customer_id, vendor_id, address_id, city_id, status, payment_method, subtotal, delivery_fee, total_amount, commission_amount, vendor_amount, channel)
 values (t.id('cust'), t.id('snd'), t.id('addr'), t.id('city'), 'confirmed', 'cash', 100, 30, 130, 15, 85, 'app');
 insert into t.ids select 'o_snd', id from public.orders where vendor_id = t.id('snd');
@@ -85,7 +98,7 @@ select t.as_user(t.id('own_user'));
 select t.eq('own: start preparing', (public.vendor_update_order_status(t.id('o_cash'), 'preparing')).status::text, 'preparing');
 select t.as_user(t.id('snd_user'));
 select t.eq('Sndmart: start preparing', (public.vendor_update_order_status(t.id('o_snd'), 'preparing')).status::text, 'preparing');
-reset role;
+reset role; select t.as_server();
 select t.eq('no rider asked for the own order', (select count(*) from public.delivery_assignments where order_id = t.id('o_cash')), 0::bigint);
 select t.eq('rider asked for the Sndmart order', (select count(*) from public.delivery_assignments where order_id = t.id('o_snd')), 1::bigint);
 select t.fails('a manual rider pick is refused', format($$insert into public.delivery_assignments(order_id, delivery_partner_id, status) values ('%s', '%s', 'assigned')$$, t.id('o_cash'), t.id('rider')), 'delivers its own orders');
@@ -93,7 +106,7 @@ select t.fails('a manual rider pick is refused', format($$insert into public.del
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select set_config('sndmart.internal_checkout', 'false', true);
-reset role;
+reset role; select t.as_server();
 create policy t_cust_update on public.orders for update to authenticated using (customer_id = auth.uid());
 set local role authenticated;
 select t.as_user(t.id('cust'));
@@ -112,7 +125,7 @@ select t.as_user(t.id('snd_user'));
 select t.fails('Sndmart order: vendor cannot take it out', format($$select public.vendor_update_order_status('%s', 'out_for_delivery')$$, t.id('o_snd')), 'Invalid vendor transition');
 
 -- ---------- money ----------
-reset role;
+reset role; select t.as_server();
 select t.eq('cash order: order credit 170', (select amount from public.vendor_wallet_transactions where order_id = t.id('o_cash') and type = 'credit'), 170::numeric);
 select t.eq('cash order: cash 250 taken off', (select amount from public.vendor_wallet_transactions where order_id = t.id('o_cash') and type = 'own_delivery_cash'), 250::numeric);
 select t.eq('cash order: delivery fee 30 to vendor', (select amount from public.vendor_wallet_transactions where order_id = t.id('o_cash') and type = 'adjustment'), 30::numeric);
@@ -121,11 +134,11 @@ select t.eq('upi order: no cash line', (select count(*) from public.vendor_walle
 select t.eq('wallet: 200 - 50 = 150', public.vendor_wallet_balance(t.id('own')), 150::numeric);
 update public.orders set status = 'delivered' where id = t.id('o_cash');
 select t.eq('settles once', (select count(*) from public.vendor_wallet_transactions where order_id = t.id('o_cash')), 3::bigint);
-insert into public.city_admins values (t.id('own_user'), t.id('city'));
+insert into public.city_admins(user_id, city_id) values (t.id('own_user'), t.id('city'));
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('reconciliation has no difference', (select (r->>'difference')::numeric from jsonb_array_elements(public.city_admin_vendor_wallet_reconciliation(t.id('city'))) r where r->>'vendor_id' = t.id('own')::text), 0::numeric);
-reset role;
+reset role; select t.as_server();
 delete from public.city_admins where user_id = t.id('own_user');
 
 -- ---------- customer contact ----------
@@ -136,16 +149,17 @@ select t.eq('own delivery shows the address', public.vendor_order_contact(t.id('
 select t.as_user(t.id('snd_user'));
 select t.fails('rider order hides the phone', format($$select public.vendor_order_contact('%s')$$, t.id('o_snd')), 'number nahi dikhaya');
 select t.fails('other vendor''s order', format($$select public.vendor_order_contact('%s')$$, t.id('o_cash')), 'Order not found');
-reset role;
+reset role; select t.as_server();
 insert into public.orders(customer_id, vendor_id, address_id, city_id, status, payment_method, subtotal, total_amount, channel)
-values (t.id('cust'), t.id('snd'), t.id('addr'), t.id('city'), 'confirmed', 'upi', 100, 100, 'website');
+values (t.id('cust'), t.id('snd'), t.id('addr'), t.id('city'), 'confirmed', 'cash', 100, 100, 'website');
+insert into t.ids select 'o_web_snd', id from public.orders where vendor_id = t.id('snd') and channel = 'website';
 set local role authenticated;
 select t.as_user(t.id('snd_user'));
-select t.eq('website order shows the phone even with riders', public.vendor_order_contact((select id from public.orders where channel = 'website' limit 1))->>'phone', '+919000000013');
+select t.fails('website order brought by a rider hides the phone too', format($$select public.vendor_order_contact('%s')$$, t.id('o_web_snd')), 'number nahi dikhaya');
 
 -- ---------- multi-shop trips ----------
-reset role;
-insert into public.order_groups(id, city_id) values (t.id('g1'), t.id('city')), (t.id('g2'), t.id('city'));
+reset role; select t.as_server();
+insert into public.order_groups(id, city_id, customer_id) values (t.id('g1'), t.id('city'), t.id('cust')), (t.id('g2'), t.id('city'), t.id('cust'));
 insert into public.orders(customer_id, vendor_id, address_id, city_id, status, group_id, total_amount) values
   (t.id('cust'), t.id('own'), t.id('addr'), t.id('city'), 'confirmed', t.id('g1'), 100),
   (t.id('cust'), t.id('snd'), t.id('addr'), t.id('city'), 'confirmed', t.id('g1'), 100),
@@ -159,7 +173,7 @@ select t.eq('own-only trip status', (select status from public.order_groups wher
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('back to Sndmart delivery', public.vendor_set_delivery_mode('sndmart')->>'mode', 'sndmart');
-reset role;
+reset role; select t.as_server();
 select t.eq('old order keeps own delivery', (select delivery_by from public.orders where id = t.id('o_cash')), 'vendor');
 insert into public.orders(customer_id, vendor_id, address_id, city_id, status, total_amount) values (t.id('cust'), t.id('own'), t.id('addr'), t.id('city'), 'confirmed', 50);
 select t.eq('new order goes to riders', (select delivery_by from public.orders where vendor_id = t.id('own') and total_amount = 50), 'sndmart');

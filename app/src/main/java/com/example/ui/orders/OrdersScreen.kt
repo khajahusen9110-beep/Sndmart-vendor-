@@ -53,9 +53,13 @@ val ORDER_STATUS_FILTERS = listOf(
 private fun isActiveScheduled(o: Order): Boolean =
     o.isScheduled && o.status?.lowercase() in setOf("confirmed", "preparing", "ready", "out_for_delivery")
 
+/** Waiting for the kitchen: accepted by the City Admin, or a new order from the shop's own website. */
+private fun isNewOrder(o: Order): Boolean = o.status?.lowercase() == "confirmed" || o.waitsForVendor
+
 private fun matchesOrderFilter(o: Order, key: String): Boolean = when (key) {
     "ALL" -> true
     "SCHEDULED" -> isActiveScheduled(o)
+    "CONFIRMED" -> isNewOrder(o)
     else -> o.status.equals(key, ignoreCase = true)
 }
 
@@ -95,7 +99,7 @@ fun OrdersScreen(
     }
 
     val filteredOrders = remember(state.orders, state.activeFilter, state.searchQuery) {
-        val visibleOrders = state.orders.filter { it.status?.lowercase() != "pending" }
+        val visibleOrders = state.orders.filter { it.isVisibleToVendor }
         val byFilter = visibleOrders.filter { matchesOrderFilter(it, state.activeFilter) }
             // the scheduled list reads by time: the order due first comes first
             .let { l -> if (state.activeFilter == "SCHEDULED") l.sortedBy { it.scheduledForMillis ?: Long.MAX_VALUE } else l }
@@ -118,8 +122,8 @@ fun OrdersScreen(
     }
 
     // "New" = confirmed orders still waiting for the kitchen; shown first under their own header
-    val newOrders = remember(filteredOrders) { filteredOrders.filter { it.status?.lowercase() == "confirmed" } }
-    val otherOrders = remember(filteredOrders) { filteredOrders.filterNot { it.status?.lowercase() == "confirmed" } }
+    val newOrders = remember(filteredOrders) { filteredOrders.filter(::isNewOrder) }
+    val otherOrders = remember(filteredOrders) { filteredOrders.filterNot(::isNewOrder) }
 
     // Refreshes the "x min ago" label on new orders
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -207,7 +211,7 @@ fun OrdersScreen(
             ) {
                 items(ORDER_STATUS_FILTERS) { (filterKey, label) ->
                     val isSelected = state.activeFilter.equals(filterKey, ignoreCase = true)
-                    val visibleOrders = state.orders.filter { it.status?.lowercase() != "pending" }
+                    val visibleOrders = state.orders.filter { it.isVisibleToVendor }
                     val count = visibleOrders.count { matchesOrderFilter(it, filterKey) }
 
                     FilterChip(
@@ -336,7 +340,7 @@ fun OrdersScreen(
                 }
             } else {
                 val renderOrder: @Composable (Order) -> Unit = { order ->
-                    val isConfirmed = order.status?.lowercase() == "confirmed"
+                    val isConfirmed = isNewOrder(order)
                     val isPreparing = order.status?.lowercase() == "preparing"
 
                     OrderCardSurface(
@@ -534,6 +538,38 @@ fun OrdersScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 when (order.status?.lowercase()) {
+                                    "pending" -> if (order.waitsForVendor) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { orderToCancel = order },
+                                                enabled = !state.isUpdating,
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PolishRose),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(0.7f)
+                                            ) {
+                                                Text("Reject")
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    onUpdateOrderStatus(order.id, "pending", "confirmed") { success, err ->
+                                                        if (!success) Toast.makeText(context, err ?: "Could not accept the order. Please try again.", Toast.LENGTH_LONG).show()
+                                                    }
+                                                },
+                                                enabled = !state.isUpdating,
+                                                colors = ButtonDefaults.buttonColors(containerColor = SprucePrimary),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1.3f)
+                                            ) {
+                                                Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Accept order", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
                                     "confirmed" -> {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -764,7 +800,7 @@ fun OrdersScreen(
                                     ?: order.customer?.fullName?.takeIf { it.isNotBlank() }
                                     ?: order.customerName
                                     ?: "Guest Customer"
-                                // the number and address are shown only when this shop delivers the order itself, or for a website order
+                                // the number and address are shown only when this shop delivers the order itself
                                 val contact by produceState<com.example.data.model.OrderContact?>(null, order.id, order.showsCustomerContact) {
                                     value = if (order.showsCustomerContact) loadOrderContact(order.id) else null
                                 }
@@ -1184,11 +1220,12 @@ fun OrdersScreen(
             modifier = androidx.compose.ui.Modifier.then(com.example.util.TapFeedbackModifier),
             onDismissRequest = { if (!state.isUpdating) orderToCancel = null },
             title = {
-                Text("Cancel Order #${targetOrder.orderNumber ?: targetOrder.id.take(6).uppercase()}?", fontWeight = FontWeight.Bold, color = Slate900)
+                Text("${if (targetOrder.waitsForVendor) "Reject" else "Cancel"} Order #${targetOrder.orderNumber ?: targetOrder.id.take(6).uppercase()}?", fontWeight = FontWeight.Bold, color = Slate900)
             },
             text = {
                 Text(
-                    text = "The customer will be informed that this order was cancelled. This cannot be undone.",
+                    text = if (targetOrder.waitsForVendor) "The customer will be told that you cannot take this order. Money paid online goes back to the customer. This cannot be undone."
+                        else "The customer will be informed that this order was cancelled. This cannot be undone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Slate500
                 )
@@ -1196,7 +1233,8 @@ fun OrdersScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onUpdateOrderStatus(targetOrder.id, "confirmed", "cancelled") { success, err ->
+                        val reject = targetOrder.waitsForVendor
+                        onUpdateOrderStatus(targetOrder.id, if (reject) "pending" else "confirmed", if (reject) "rejected" else "cancelled") { success, err ->
                             orderToCancel = null
                             if (!success) {
                                 Toast.makeText(context, err ?: "Could not cancel the order. Please try again.", Toast.LENGTH_LONG).show()
@@ -1207,7 +1245,7 @@ fun OrdersScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PolishRose)
                 ) {
-                    Text("Yes, Cancel Order", fontWeight = FontWeight.Bold)
+                    Text(if (targetOrder.waitsForVendor) "Yes, Reject Order" else "Yes, Cancel Order", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

@@ -75,7 +75,14 @@ secrets {
   defaultPropertiesFileName = ".env.example"
 }
 
+// Razorpay checkout asks for the LATEST standard-core; pinned like the customer and partner apps so the UPI option cannot vanish
+// after a Razorpay release. Move on purpose, after testing UPI on a real phone.
+configurations.all {
+  resolutionStrategy.force("com.razorpay:standard-core:1.7.21", "com.razorpay:core:1.0.21")
+}
+
 dependencies {
+  implementation(libs.razorpay.checkout)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.androidx.activity.compose)

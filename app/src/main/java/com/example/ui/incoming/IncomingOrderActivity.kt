@@ -118,7 +118,12 @@ class IncomingOrderActivity : ComponentActivity() {
         lifecycleScope.launch {
             val sessionManager = SessionManager(applicationContext)
             val repository = VendorRepository(SupabaseClient(sessionManager), sessionManager)
-            when (val res = repository.updateOrderStatus(id, "preparing", "confirmed")) {
+            var res = repository.updateOrderStatus(id, "preparing", "confirmed")
+            // a new order from the shop's own website is still pending: accept it first
+            if (res is Resource.Error && res.code == 409 && repository.updateOrderStatus(id, "confirmed", "pending") is Resource.Success) {
+                res = repository.updateOrderStatus(id, "preparing", "confirmed")
+            }
+            when (res) {
                 is Resource.Success -> {
                     OrderEventBus.notifyNewOrder(id) // refresh the Orders screen if it is open
                     Toast.makeText(this@IncomingOrderActivity, "Order accepted - start preparing", Toast.LENGTH_SHORT).show()

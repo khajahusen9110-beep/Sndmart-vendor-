@@ -907,6 +907,70 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     fun setWebsiteDomain(domain: String, onDone: (String?) -> Unit) = domainStep(onDone) { repository.setWebsiteDomain(domain) }
     fun removeWebsiteDomain(onDone: (String?) -> Unit) = domainStep(onDone) { repository.removeWebsiteDomain() }
 
+    // ---- the website's monthly plan (Razorpay or wallet). The server confirms every payment; the app only starts it.
+    private val _websitePlan = MutableStateFlow<WebsitePlan?>(null)
+    val websitePlan: StateFlow<WebsitePlan?> = _websitePlan.asStateFlow()
+    private val _websitePayRequest = MutableStateFlow<WebsitePayOrder?>(null)
+    /** set = MainActivity opens Razorpay with it, once */
+    val websitePayRequest: StateFlow<WebsitePayOrder?> = _websitePayRequest.asStateFlow()
+    private val _websitePayMessage = MutableStateFlow<String?>(null)
+    val websitePayMessage: StateFlow<String?> = _websitePayMessage.asStateFlow()
+    private var openWebsitePayment: WebsitePayOrder? = null
+
+    fun loadWebsitePlan() {
+        viewModelScope.launch {
+            val r = repository.websiteRpc("vendor_get_website_plan") { WebsitePlan.parse(it) }
+            r.onSuccess { _websitePlan.value = it }.onFailure { _websiteError.value = it.message }
+            // a UPI payment that this phone never heard back about
+            val pending = r.getOrNull()?.pendingPaymentId ?: return@launch
+            if (openWebsitePayment == null) syncWebsitePayment(pending, quiet = true)
+        }
+    }
+
+    fun startWebsitePayment(kind: String, quantity: Int, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            _websitePayMessage.value = null
+            val what = if (kind == "plan") "Website plan, $quantity month(s)" else "$quantity AI credits"
+            val r = repository.websiteFunction("website-payment", mapOf("action" to "create", "kind" to kind, "quantity" to quantity)) { WebsitePayOrder.parse(it, what) }
+            r.onSuccess { openWebsitePayment = it; _websitePayRequest.value = it }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    fun websitePayRequestOpened(error: String?) {
+        _websitePayRequest.value = null
+        if (error != null) { openWebsitePayment = null; _websitePayMessage.value = error }
+    }
+
+    /** Razorpay's answer. A failed or closed screen is checked once with the server: the money may still have gone through in the UPI app. */
+    fun onWebsitePaymentResult(orderId: String?, paymentId: String?, signature: String?, failed: Boolean) {
+        val open = openWebsitePayment ?: return
+        openWebsitePayment = null
+        viewModelScope.launch {
+            if (failed || paymentId.isNullOrBlank() || signature.isNullOrBlank()) { syncWebsitePayment(open.paymentId, quiet = false); return@launch }
+            val r = repository.websiteFunction("website-payment", mapOf("action" to "verify", "payment_id" to open.paymentId,
+                "razorpay_order_id" to (orderId ?: open.razorpayOrderId), "razorpay_payment_id" to paymentId, "razorpay_signature" to signature)) { true }
+            if (r.isSuccess) websitePaid() else syncWebsitePayment(open.paymentId, quiet = false, fallback = r.exceptionOrNull()?.message)
+        }
+    }
+    private suspend fun syncWebsitePayment(id: String, quiet: Boolean, fallback: String? = null) {
+        val result = repository.websiteFunction("website-payment", mapOf("action" to "sync", "payment_id" to id)) { org.json.JSONObject(it).optString("result") }.getOrNull()
+        if (result == "paid" || result == "already_paid") websitePaid()
+        else if (!quiet) _websitePayMessage.value = fallback ?: "Payment nahi hua. Paisa kata ho to thodi der mein apne aap chalu ho jayega."
+    }
+    private suspend fun websitePaid() {
+        _websitePayMessage.value = "Payment ho gaya. Shukriya!"
+        repository.websiteRpc("vendor_get_website_plan") { WebsitePlan.parse(it) }.onSuccess { _websitePlan.value = it }
+        repository.getMyWebsite().onSuccess { _myWebsite.value = it }
+    }
+
+    fun payWebsiteFromWallet(kind: String, quantity: Int, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.websiteRpc("vendor_pay_website_from_wallet", mapOf("p_kind" to kind, "p_quantity" to quantity)) { WebsitePlan.parse(it) }
+            r.onSuccess { _websitePlan.value = it; repository.getMyWebsite().onSuccess { w -> _myWebsite.value = w } }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+
     fun loadWebsiteCategories() {
         viewModelScope.launch { repository.getWebsiteCategories().onSuccess { _websiteCategories.value = it }.onFailure { _websiteError.value = it.message } }
     }
@@ -1683,7 +1747,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
      */
     private fun alertForNewConfirmedOrders(orders: List<Order>) {
         val newOrders = orders.filter {
-            it.status?.lowercase() == "confirmed" && OrderAlertTracker.markIfNew(it.id)
+            (it.status?.lowercase() == "confirmed" || it.waitsForVendor) && OrderAlertTracker.markIfNew(it.id)
         }
         if (newOrders.isEmpty()) return
 

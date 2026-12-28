@@ -646,7 +646,7 @@ class VendorRepository(
         try {
             var response = api.getOrders(
                 vendorIdFilter = "eq.$vendorId",
-                statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
+                statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
                 limit = limit,
                 offset = offset
             )
@@ -659,7 +659,7 @@ class VendorRepository(
                     val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name)"
                     response = api.getOrders(
                         vendorIdFilter = "eq.$vendorId",
-                        statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
+                        statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
                         select = fallbackSelect,
                         limit = limit,
                         offset = offset
@@ -670,7 +670,7 @@ class VendorRepository(
                         val baseSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price)"
                         response = api.getOrders(
                             vendorIdFilter = "eq.$vendorId",
-                            statusFilter = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
+                            statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
                             select = baseSelect,
                             limit = limit,
                             offset = offset
@@ -680,9 +680,10 @@ class VendorRepository(
             }
 
             if (response.isSuccessful) {
-                // Defensive filter: Vendor never sees pending orders until City Admin accepts
+                // A pending order is shown only when it is the shop's own website order that it delivers itself;
+                // all other pending orders wait for the City Admin.
                 val confirmedAndActiveOrders = (response.body() ?: emptyList())
-                    .filter { it.status?.lowercase() != "pending" }
+                    .filter { it.isVisibleToVendor }
 
                 // Enrich orders with customer profiles if missing
                 val enrichedOrders = confirmedAndActiveOrders.toMutableList()
@@ -1179,7 +1180,7 @@ class VendorRepository(
     }
 
     private fun quoteError(raw: String, code: Int, fallback: String): String =
-        runCatching { org.json.JSONObject(raw).optString("message") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "$fallback (HTTP $code)"
+        runCatching { org.json.JSONObject(raw).let { o -> o.optString("message").ifBlank { o.optString("error") } } }.getOrNull()?.takeIf { it.isNotBlank() } ?: "$fallback (HTTP $code)"
 
     suspend fun getQuotes(vendorId: String): Result<List<VendorQuote>> = withContext(Dispatchers.IO) {
         try {
@@ -1256,6 +1257,12 @@ class VendorRepository(
     /** Sends the OTP again to the customer (app notification, and WhatsApp when set up). */
     suspend fun sendOwnDeliveryOtp(orderId: String): Result<OwnDeliveryOtpSent> =
         websiteCall("Could not send the OTP", { OwnDeliveryOtpSent.parse(it) }) { api.vendorSendOwnDeliveryOtp(mapOf("p_order_id" to orderId)) }
+
+    // ---- the paid parts of the website: database functions and edge functions that answer with JSON
+    suspend fun <T> websiteRpc(name: String, body: Map<String, Any?> = emptyMap(), parse: (String) -> T): Result<T> =
+        websiteCall("Kaam nahi ho paya. Dobara koshish karein.", parse) { api.postWebsite("rest/v1/rpc/$name", body) }
+    suspend fun <T> websiteFunction(name: String, body: Map<String, Any?>, parse: (String) -> T): Result<T> =
+        websiteCall("Kaam nahi ho paya. Dobara koshish karein.", parse) { api.postWebsite("functions/v1/$name", body) }
 
     // ---- website design (draft, templates, publish, versions, preview link) and own domain
     private suspend fun designCall(fallback: String, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<WebsiteDesignState?> =

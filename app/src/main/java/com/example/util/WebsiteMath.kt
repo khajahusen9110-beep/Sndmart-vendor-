@@ -59,6 +59,20 @@ object WebsiteMath {
     /** Empty (default colour) or #RRGGBB. */
     fun isValidColor(c: String): Boolean = c.isBlank() || Regex("^#[0-9a-fA-F]{6}$").matches(c.trim())
 
+    /** "₹999" or "₹49.50" */
+    fun rupees(v: Double): String = if (v % 1.0 == 0.0) "₹${v.toLong()}" else "₹" + String.format(java.util.Locale.ENGLISH, "%.2f", v)
+
+    /** "5%" or "2.5%" */
+    fun percent(v: Double): String = (if (v % 1.0 == 0.0) "${v.toLong()}" else "$v") + "%"
+
+    /** "2027-01-28" -> "28 Jan 2027" */
+    fun niceDate(iso: String?): String {
+        val p = iso.orEmpty().take(10).split("-")
+        val month = p.getOrNull(1)?.toIntOrNull()?.let { listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrNull(it - 1) }
+        val day = p.getOrNull(2)?.toIntOrNull()
+        return if (p.size == 3 && month != null && day != null) "$day $month ${p[0]}" else ""
+    }
+
     /** Moves one item up or down in the website's category order; out-of-range moves leave the list as it is. */
     fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
         if (from !in list.indices || to !in list.indices || from == to) return list

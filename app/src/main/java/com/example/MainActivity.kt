@@ -57,7 +57,7 @@ import com.example.ui.components.FullScreenPermissionScreen
 import com.example.util.NotificationHelper
 import com.example.util.PlayUpdateManager
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataListener {
     private val viewModel: VendorViewModel by viewModels()
     private lateinit var playUpdateManager: PlayUpdateManager
     private var isFlexibleUpdateDownloaded by mutableStateOf(false)
@@ -240,6 +240,16 @@ class MainActivity : ComponentActivity() {
         // keeps reporting the permission as off. A small reminder strip is all that stays.
         if (isFullScreenPermissionRequired) setFullScreenSkipped(true)
         super.onStop()
+    }
+
+    /** Razorpay result for the website plan or AI credits: the server confirms it before anything is switched on. */
+    override fun onPaymentSuccess(razorpayPaymentId: String?, data: com.razorpay.PaymentData?) {
+        viewModel.onWebsitePaymentResult(data?.orderId, razorpayPaymentId ?: data?.paymentId, data?.signature, failed = false)
+    }
+
+    override fun onPaymentError(code: Int, response: String?, data: com.razorpay.PaymentData?) {
+        Log.w("WebsitePayment", "Razorpay closed or failed, code $code")
+        viewModel.onWebsitePaymentResult(data?.orderId, data?.paymentId, null, failed = true)
     }
 
     override fun onDestroy() {
@@ -611,6 +621,15 @@ private fun MainVendorAppContent(
             val deliveryMode by viewModel.deliveryMode.collectAsStateWithLifecycle()
             LaunchedEffect(vendor.id) { viewModel.loadDeliveryMode() }
 
+            val websitePlan by viewModel.websitePlan.collectAsStateWithLifecycle()
+            val websitePayMessage by viewModel.websitePayMessage.collectAsStateWithLifecycle()
+            val websitePayRequest by viewModel.websitePayRequest.collectAsStateWithLifecycle()
+            LaunchedEffect(websitePayRequest) {
+                val request = websitePayRequest ?: return@LaunchedEffect
+                val opened = (remoteContext as? android.app.Activity)?.let { com.example.util.WebsitePaymentCheckout.open(it, request, vendor.phone) }
+                viewModel.websitePayRequestOpened(if (opened?.isSuccess == true) null else "Payment screen nahi khula. Dobara koshish karein.")
+            }
+
             if (showingWebsiteScreen) {
                 com.example.ui.website.MyWebsiteScreen(
                     website = myWebsite, loading = websiteLoading, error = websiteError,
@@ -643,6 +662,12 @@ private fun MainVendorAppContent(
                     ),
                     deliveryMode = deliveryMode,
                     onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) },
+                    plan = websitePlan, payMessage = websitePayMessage,
+                    planActions = com.example.ui.website.WebsitePlanActions(
+                        onLoad = { viewModel.loadWebsitePlan() },
+                        onPayOnline = { kind, n, done -> viewModel.startWebsitePayment(kind, n, done) },
+                        onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) }
+                    ),
                     onBack = { showingWebsiteScreen = false }
                 )
             } else if (showingQuotesScreen) {

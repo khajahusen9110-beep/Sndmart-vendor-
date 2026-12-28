@@ -260,8 +260,16 @@ data class Order(
     val isScheduled: Boolean get() = !scheduled_for.isNullOrBlank()
     val isWebsiteOrder: Boolean get() = channel == "website"
     val isOwnDelivery: Boolean get() = delivery_by == "vendor"
-    /** The customer's number and address are shown only for orders the shop delivers itself and for its website orders. */
-    val showsCustomerContact: Boolean get() = isOwnDelivery || isWebsiteOrder
+    /** The customer's number and address are shown only for orders the shop delivers itself (the server enforces this too). */
+    val showsCustomerContact: Boolean get() = isOwnDelivery
+    /**
+     * A new order from the shop's own website that the shop also delivers itself: the shop accepts or rejects it.
+     * Every other pending order waits for the City Admin first and is not shown.
+     */
+    val waitsForVendor: Boolean
+        get() = status?.lowercase() == "pending" && isWebsiteOrder && isOwnDelivery &&
+            (payment_method?.lowercase() != "upi" || payment_status?.lowercase() == "paid")
+    val isVisibleToVendor: Boolean get() = status?.lowercase() != "pending" || waitsForVendor
     val scheduledForMillis: Long? get() = parseIsoMillis(scheduled_for)
     val prepareFromMillis: Long? get() = parseIsoMillis(prepare_from)
     val orderNumber: String? get() = order_number

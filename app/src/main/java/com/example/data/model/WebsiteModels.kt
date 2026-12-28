@@ -70,7 +70,8 @@ data class Storefront(
     val acceptCash: Boolean = true,
     val acceptUpi: Boolean = true,
     val openTime: String? = null,   // "HH:MM" India time; null = follow the hotel's open switch
-    val closeTime: String? = null
+    val closeTime: String? = null,
+    val badgeEnabled: Boolean = true
 ) {
     val isLive: Boolean get() = status == "live"
     val isSuspended: Boolean get() = status == "suspended"
@@ -107,7 +108,8 @@ data class Storefront(
                 acceptCash = o.optBoolean("accept_cash", true),
                 acceptUpi = o.optBoolean("accept_upi", true),
                 openTime = o.strOrNull("website_open_time")?.take(5),
-                closeTime = o.strOrNull("website_close_time")?.take(5)
+                closeTime = o.strOrNull("website_close_time")?.take(5),
+                badgeEnabled = o.optBoolean("badge_enabled", true)
             )
         }
     }

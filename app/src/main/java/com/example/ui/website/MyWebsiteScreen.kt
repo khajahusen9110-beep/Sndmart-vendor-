@@ -71,8 +71,13 @@ fun MyWebsiteScreen(
     designActions: WebsiteDesignActions,
     deliveryMode: DeliveryMode? = null,
     onSetDeliveryMode: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    plan: WebsitePlan? = null,
+    payMessage: String? = null,
+    planActions: WebsitePlanActions,
     onBack: () -> Unit
 ) {
+    // picked "monthly plan" while setting up: open the Plan page once the website is on
+    var openPlanFirst by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { onRefresh() }
     Scaffold(topBar = {
@@ -89,11 +94,11 @@ fun MyWebsiteScreen(
                 }
                 !website.eligible -> Text("Your website opens once your account is approved. It is not available for your category yet.", color = Muted, modifier = Modifier.padding(24.dp))
                 website.storefront == null || website.storefront.status == "draft" ->
-                    WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile, deliveryMode, onSetDeliveryMode)
+                    WebsiteSetup(website, logoUrl, bannerUrl, onCheckSlug, onSave, onOpenProfile, deliveryMode, onSetDeliveryMode) { openPlanFirst = it }
                 else -> website.storefront?.let { store ->
                     WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
                         onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile,
-                        design, domain, designActions, deliveryMode, onSetDeliveryMode)
+                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, if (openPlanFirst) "Plan" else "Dashboard")
                 }
             }
         }
@@ -111,7 +116,8 @@ private fun WebsiteSetup(
     onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
     onOpenProfile: () -> Unit,
     deliveryMode: DeliveryMode?,
-    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit
+    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit,
+    onMonthlyPlan: (Boolean) -> Unit
 ) {
     val rules = website.rules
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -147,13 +153,13 @@ private fun WebsiteSetup(
                         PlanOption("5% per website order", "No monthly fee. Address: name.${website.baseDomain}", plan == "commission_5", true) { plan = "commission_5" }
                         Spacer(Modifier.height(8.dp))
                         PlanOption("${rs(rules.subscriptionPrice)} per month, 0% commission",
-                            if (rules.subscriptionPlanEnabled) "Your own domain allowed (coming soon)" else "Coming soon",
+                            if (rules.subscriptionPlanEnabled) "Your own domain, no Sndmart badge. You pay after your website is on." else "Coming soon",
                             plan == "subscription_999", rules.subscriptionPlanEnabled) { plan = "subscription_999" }
                         website.breakEvenOrders?.let {
                             Text("Your average order is ${rs(website.avgOrderValue)}. The ${rs(rules.subscriptionPrice)} plan costs less once you get more than $it website orders a month.",
                                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
                         }
-                        Text("Sndmart app orders stay at ${rules.appCommissionPercent.toInt()}% commission, whatever plan you pick. A \"Powered by Sndmart\" badge shows on every website.",
+                        Text("Sndmart app orders stay at ${rules.appCommissionPercent.toInt()}% commission, whatever plan you pick.",
                             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                     }
                     1 -> {
@@ -212,8 +218,9 @@ private fun WebsiteSetup(
                         message = null
                         if (step < steps.size - 1) { step++; return@Button }
                         saving = true
+                        onMonthlyPlan(plan == "subscription_999")
                         onSave(mapOf(
-                            "slug" to WebsiteMath.cleanSlug(slug), "plan" to plan, "status" to "live",
+                            "slug" to WebsiteMath.cleanSlug(slug), "status" to "live",
                             "website_discount_percent" to (discount.toDoubleOrNull() ?: 0.0),
                             "customer_delivery_fee_mode" to feeMode, "customer_delivery_fee" to (fee.toDoubleOrNull() ?: 0.0),
                             "free_delivery_above" to (if (feeMode == "free_above") freeAbove.toDoubleOrNull() else null)
@@ -292,25 +299,30 @@ private fun WebsiteHome(
     domain: WebsiteDomain?,
     designActions: WebsiteDesignActions,
     deliveryMode: DeliveryMode?,
-    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit
+    onSetDeliveryMode: (String, (String?) -> Unit) -> Unit,
+    plan: WebsitePlan?,
+    payMessage: String?,
+    planActions: WebsitePlanActions,
+    firstTab: String
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Dashboard", "Design", "Settings", "Look", "Rates", "Customers", "Wallet")
+    var tab by rememberSaveable { mutableStateOf(firstTab) }
+    val tabs = listOf("Dashboard", "Design", "Rates", "Look", "Settings", "Plan", "Customers", "Wallet")
     LaunchedEffect(tab) {
-        when (tab) { 3 -> onLoadCategories(); 4 -> onLoadPrices(); 5 -> onLoadCustomers(); 6 -> onLoadCharges() }
+        when (tab) { "Look" -> onLoadCategories(); "Rates" -> onLoadPrices(); "Customers" -> onLoadCustomers(); "Wallet" -> onLoadCharges() }
     }
     Column(Modifier.fillMaxSize()) {
-        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, fontWeight = FontWeight.Bold, fontSize = 13.sp) }) }
+        ScrollableTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), edgePadding = 8.dp) {
+            tabs.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t, fontWeight = FontWeight.Bold, fontSize = 13.sp) }) }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         when (tab) {
-            0 -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
-            1 -> WebsiteDesignTab(design, prices, designActions, onLoadPrices)
-            2 -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode)
-            3 -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
-            4 -> RatesTab(prices, store, onSavePrices)
-            5 -> CustomersTab(customers)
+            "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
+            "Design" -> WebsiteDesignTab(design, prices, designActions, onLoadPrices)
+            "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
+            "Plan" -> WebsitePlanTab(store, plan, payMessage, planActions, onSave)
+            "Look" -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
+            "Rates" -> RatesTab(prices, store, onSavePrices)
+            "Customers" -> CustomersTab(customers)
             else -> WalletTab(website, charges)
         }
     }
@@ -440,7 +452,7 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
 private fun validTime(t: String): Boolean = WebsiteMath.isValidTime(t)
 
 @Composable
-private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit, domain: WebsiteDomain?, designActions: WebsiteDesignActions, deliveryMode: DeliveryMode?, onSetDeliveryMode: (String, (String?) -> Unit) -> Unit) {
+private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit, domain: WebsiteDomain?, designActions: WebsiteDesignActions, deliveryMode: DeliveryMode?, onSetDeliveryMode: (String, (String?) -> Unit) -> Unit, onOpenPlan: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var ownHours by remember(store) { mutableStateOf(store.openTime != null) }
@@ -507,14 +519,8 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
         }
         item {
             InfoCard("Plan") {
-                Text(if (store.plan == "subscription_999") "${rs(website.rules.subscriptionPrice)} per month, 0% on website orders" else "${store.websiteCommissionPercent.toInt()}% per website order")
-                website.breakEvenOrders?.let {
-                    if (store.plan == "commission_5") Text("The ${rs(website.rules.subscriptionPrice)} plan costs less above $it website orders a month${if (website.rules.subscriptionPlanEnabled) "" else " (coming soon)"}.", fontSize = 13.sp, color = Muted)
-                }
-                if (website.rules.subscriptionPlanEnabled && store.plan == "commission_5")
-                    TextButton(enabled = !saving, onClick = { save(mapOf("plan" to "subscription_999")) }) { Text("Switch to ${rs(website.rules.subscriptionPrice)} plan") }
-                if (store.plan == "subscription_999")
-                    TextButton(enabled = !saving, onClick = { save(mapOf("plan" to "commission_5")) }) { Text("Switch to 5% plan") }
+                Text("${WebsiteMath.percent(store.websiteCommissionPercent)} per website order" + if (store.plan == "subscription_999") " (monthly plan)" else "")
+                TextButton(onClick = onOpenPlan) { Text("Plan and payments") }
             }
         }
         item { DeliveryModeCard(deliveryMode, onSetDeliveryMode) }
@@ -701,14 +707,14 @@ private fun RatesTab(prices: WebsitePrices?, store: Storefront, onSavePrices: (L
 private fun CustomersTab(customers: List<WebsiteCustomer>) {
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("People who ordered from your website. Customers of the Sndmart app are not shown.", fontSize = 13.sp, color = Muted) }
+        item { Text("People who ordered from your website. Their number is shown when you deliver the order yourself; when a Sndmart rider delivers, it stays with the rider.", fontSize = 13.sp, color = Muted) }
         if (customers.isEmpty()) item { Text("No website customers yet. Share your website link to get your first order.", color = Muted) }
         items(customers, key = { it.customerId }) { c ->
             Surface(shape = RoundedCornerShape(12.dp), color = Color.White, border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(c.name ?: "Customer", fontWeight = FontWeight.Bold)
-                        Text("${c.phone ?: "-"} • ${c.orders} order(s) • ${rs(c.spent)}", fontSize = 12.sp, color = Muted)
+                        Text("${c.phone?.let { "$it • " }.orEmpty()}${c.orders} order(s) • ${rs(c.spent)}", fontSize = 12.sp, color = Muted)
                     }
                     c.phone?.let { phone ->
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }) { Text("Call") }
