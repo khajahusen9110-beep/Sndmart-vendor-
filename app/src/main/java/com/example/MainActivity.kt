@@ -659,6 +659,7 @@ private fun MainVendorAppContent(
                         onUploadPhoto = { bytes, done -> viewModel.uploadWebsitePhoto(bytes, done) },
                         onLoadDomain = { viewModel.loadWebsiteDomain() },
                         onSetDomain = { d, done -> viewModel.setWebsiteDomain(d, done) },
+                        onCheckDomain = { done -> viewModel.checkWebsiteDomain(done) },
                         onRemoveDomain = { done -> viewModel.removeWebsiteDomain(done) }
                     ),
                     deliveryMode = deliveryMode,

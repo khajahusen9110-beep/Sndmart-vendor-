@@ -353,7 +353,7 @@ select t.eq('admin moves to Rs 999 plan again', (public.admin_set_storefront_pla
 select t.as_user(t.id('vendor_user'));
 select t.eq('add domain', public.vendor_set_website_domain('https://www.BiryaniHouse.in/')->>'domain', 'biryanihouse.in');
 select t.eq('domain pending', public.vendor_get_website_domain()->>'status', 'pending');
-select t.eq('two DNS records', jsonb_array_length(public.vendor_get_website_domain()->'records'), 2);
+select t.eq('one DNS record, for the www address', public.vendor_get_website_domain()->'records', '[{"type": "CNAME", "name": "www", "value": "stores.sndmart.in"}]'::jsonb);
 select t.fails('sndmart domain refused', $$select public.vendor_set_website_domain('shop.sndmart.in')$$, 'nahi jod');
 select t.fails('bad domain', $$select public.vendor_set_website_domain('not a domain')$$, 'biryanihouse.in');
 reset role; select t.as_server();
@@ -369,7 +369,7 @@ select t.eq('admin verifies', (public.admin_set_website_domain_status(t.id('sf')
 reset role; select t.as_server();
 set local role anon;
 select t.eq('verified domain opens the site', public.get_storefront('www.biryanihouse.in')->>'slug', 'biryani-house');
-select t.eq('site url is the domain', public.get_storefront('biryanihouse.in')->>'url', 'https://biryanihouse.in');
+select t.eq('site url is the domain', public.get_storefront('biryanihouse.in')->>'url', 'https://www.biryanihouse.in');
 reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('admin'));

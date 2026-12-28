@@ -463,7 +463,10 @@ data class WebsiteDomain(
     val verified: Boolean,
     val allowed: Boolean,      // only on the Rs 999 plan
     val note: String?,
-    val records: List<WebsiteDnsRecord>
+    val records: List<WebsiteDnsRecord>,
+    val host: String? = null,         // the address that is connected: www.biryanihouse.in
+    val automatic: Boolean = false,   // Cloudflare checks it by itself
+    val forwardFrom: String? = null   // biryanihouse.in, which can be forwarded to the www address
 ) {
     companion object {
         fun parse(raw: String): WebsiteDomain? = from(objectOrNull(raw))
@@ -472,7 +475,8 @@ data class WebsiteDomain(
             return WebsiteDomain(
                 domain = o.strOrNull("domain"), status = o.optString("status", "none"), verified = o.optBoolean("verified", false),
                 allowed = o.optBoolean("allowed", false), note = o.strOrNull("note"),
-                records = o.optJSONArray("records")?.objects()?.map { WebsiteDnsRecord(it.optString("type"), it.optString("name"), it.optString("value")) } ?: emptyList()
+                records = o.optJSONArray("records")?.objects()?.map { WebsiteDnsRecord(it.optString("type"), it.optString("name"), it.optString("value")) } ?: emptyList(),
+                host = o.strOrNull("host") ?: o.strOrNull("domain"), automatic = o.optBoolean("automatic", false), forwardFrom = o.strOrNull("forward_from")
             )
         }
     }

@@ -1281,10 +1281,11 @@ class VendorRepository(
 
     suspend fun getWebsiteDomain(): Result<WebsiteDomain?> =
         websiteCall("Could not load the domain", { WebsiteDomain.parse(it) }) { api.vendorGetWebsiteDomain() }
-    suspend fun setWebsiteDomain(domain: String): Result<WebsiteDomain?> =
-        websiteCall("Could not add the domain", { WebsiteDomain.parse(it) }) { api.vendorSetWebsiteDomain(mapOf("p_domain" to domain)) }
-    suspend fun removeWebsiteDomain(): Result<WebsiteDomain?> =
-        websiteCall("Could not remove the domain", { WebsiteDomain.parse(it) }) { api.vendorRemoveWebsiteDomain() }
+    // the website-domain edge function saves the domain and registers it at Cloudflare in one step
+    private suspend fun domainFunction(body: Map<String, Any?>): Result<WebsiteDomain?> = websiteFunction("website-domain", body) { WebsiteDomain.parse(it) }
+    suspend fun setWebsiteDomain(domain: String): Result<WebsiteDomain?> = domainFunction(mapOf("action" to "add", "domain" to domain))
+    suspend fun checkWebsiteDomain(): Result<WebsiteDomain?> = domainFunction(mapOf("action" to "check"))
+    suspend fun removeWebsiteDomain(): Result<WebsiteDomain?> = domainFunction(mapOf("action" to "remove"))
 
     /** A banner or gallery photo for the website (same public bucket as the shop banner). Returns its public link. */
     suspend fun uploadWebsitePhoto(vendorId: String, fileBytes: ByteArray, mimeType: String): Resource<String> =

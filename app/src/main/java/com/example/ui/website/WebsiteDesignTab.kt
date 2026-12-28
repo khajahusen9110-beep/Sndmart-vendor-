@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.*
 import com.example.ui.LocalVendorLabels
 import com.example.util.ImageShrink
+import com.example.util.DomainCompany
 import com.example.util.WebsiteMath
 import kotlinx.coroutines.launch
 
@@ -45,6 +46,7 @@ data class WebsiteDesignActions(
     val onUploadPhoto: (ByteArray, (String?, String?) -> Unit) -> Unit,
     val onLoadDomain: () -> Unit,
     val onSetDomain: (String, (String?) -> Unit) -> Unit,
+    val onCheckDomain: ((String?) -> Unit) -> Unit,
     val onRemoveDomain: ((String?) -> Unit) -> Unit
 )
 
@@ -126,6 +128,7 @@ fun WebsiteDesignTab(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageOk by remember { mutableStateOf(true) }
+    var previewing by remember { mutableStateOf(false) }
     var confirmPublish by remember { mutableStateOf(false) }
     var pendingTemplate by remember { mutableStateOf<WebsiteTemplate?>(null) }
     var pickingSpecials by remember { mutableStateOf(false) }
@@ -155,6 +158,9 @@ fun WebsiteDesignTab(
     }
     fun pickPhoto(target: String) { photoTarget = target; photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
+    if (previewing) WebsitePreviewDialog(state.previewUrl, canPublish = state.hasUnpublishedChanges || state.designVersion == 0,
+        onPublish = { previewing = false; confirmPublish = true }, onClose = { previewing = false })
+
     val sections = fullSections(d)
     val items = prices?.items.orEmpty()
 
@@ -171,7 +177,7 @@ fun WebsiteDesignTab(
                     }, fontSize = 13.sp, color = Muted
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !busy, onClick = { saveThen { busy = false; uri.openUri(state.previewUrl) } }) { Text("Preview") }
+                    OutlinedButton(enabled = !busy, onClick = { saveThen { busy = false; previewing = true } }) { Text("Preview") }
                     Button(enabled = !busy && (dirty || state.hasUnpublishedChanges || state.designVersion == 0), onClick = { confirmPublish = true }) { Text("Publish") }
                     if (dirty || state.hasUnpublishedChanges) TextButton(enabled = !busy, onClick = {
                         if (dirty && !state.hasUnpublishedChanges) d = state.draft
@@ -369,54 +375,85 @@ fun WebsiteDesignTab(
 }
 
 /** The hotel's own domain (Rs 999 plan): add it, see the two DNS records to set, and its status. Shown in the Settings tab. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions) {
+fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions, onOpenPlan: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     LaunchedEffect(Unit) { actions.onLoadDomain() }
-    var typed by remember(domain?.domain) { mutableStateOf(domain?.domain ?: "") }
+    val waiting = domain?.domain != null && domain.status != "verified"
+    // the server looks at waiting domains every few minutes; the card follows while it is open
+    LaunchedEffect(waiting) { while (waiting) { kotlinx.coroutines.delay(20_000); actions.onLoadDomain() } }
+    var typed by remember { mutableStateOf("") }
+    var changing by remember(domain?.domain) { mutableStateOf(domain?.domain == null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var askRemove by remember { mutableStateOf(false) }
+    var company by remember { mutableStateOf(DomainCompany.ALL.first()) }
+
+    if (askRemove) AlertDialog(onDismissRequest = { askRemove = false }, title = { Text("Domain hatayein?") },
+        text = { Text("${domain?.host ?: ""} par website band ho jayegi. Aapki sndmart.in wali website chalti rahegi.") },
+        confirmButton = { TextButton(onClick = { askRemove = false; busy = true; message = null; actions.onRemoveDomain { err -> busy = false; message = err ?: "Domain hata diya" } }) { Text("Hatayein") } },
+        dismissButton = { TextButton(onClick = { askRemove = false }) { Text("Nahi") } })
+
     Card("Apna domain") {
         when {
             domain == null -> CircularProgressIndicator(Modifier.size(20.dp))
-            !domain.allowed -> Text("Apna domain (jaise biryanihouse.in) Rs 999 wale plan ke saath jodte hain. Abhi aapki website sndmart.in ke naam se chalti hai.", fontSize = 13.sp, color = Muted)
+            !domain.allowed -> {
+                Text(if (domain.domain == null) "Apna domain (jaise biryanihouse.in) monthly plan ke saath milta hai. Abhi aapki website sndmart.in ke naam se chalti hai."
+                     else "${domain.host} saved hai, par plan khatam hone se abhi band hai. Plan lete hi phir chalu ho jayega.", fontSize = 13.sp, color = Muted)
+                TextButton(onClick = onOpenPlan, contentPadding = PaddingValues(0.dp)) { Text("Plan dekhein") }
+            }
             else -> {
-                OutlinedTextField(value = typed, onValueChange = { typed = it.trim().lowercase().take(253) }, singleLine = true,
-                    label = { Text("Domain, jaise biryanihouse.in") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !busy && typed.isNotBlank() && typed != domain.domain, onClick = {
-                        busy = true; message = null
-                        actions.onSetDomain(typed) { err -> busy = false; message = err ?: "Domain jud gaya. Neeche ke 2 records lagayein." }
-                    }) { Text(if (domain.domain == null) "Domain jodein" else "Domain badlein") }
-                    if (domain.domain != null) TextButton(enabled = !busy, onClick = {
-                        busy = true; message = null
-                        actions.onRemoveDomain { err -> busy = false; message = err ?: "Domain hata diya" }
-                    }) { Text("Hatayein") }
-                }
                 if (domain.domain != null) {
+                    Text(domain.host ?: domain.domain, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                     Text(
                         when (domain.status) {
-                            "verified" -> "Chalu hai: website ${domain.domain} par khulti hai."
-                            "failed" -> "Abhi chalu nahi hua." + (domain.note?.let { " Wajah: $it" } ?: "")
-                            else -> "Sndmart check kar raha hai. Records lagane ke baad isme 1 din tak lag sakta hai."
+                            "verified" -> "✓ Chalu hai. Aapki website is naam par khulti hai."
+                            "failed" -> "Abhi nahi juda." + (domain.note?.let { " Wajah: $it" } ?: "")
+                            else -> if (domain.automatic) "Record ka intezaar hai. Lagate hi hum khud jod denge, aksar 5 se 30 minute mein." else "Sndmart team isse jodegi. Tab tak neeche ka record laga dein."
                         },
                         color = if (domain.status == "verified") OkGreen else if (domain.status == "failed") MaterialTheme.colorScheme.error else Muted, fontSize = 13.sp
                     )
-                    if (domain.status != "verified") {
-                        Text("Domain jahan se khareeda (GoDaddy, Hostinger, BigRock) wahan DNS mein ye 2 records lagayein:", fontSize = 13.sp)
-                        domain.records.forEach { r ->
-                            Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFF1F5F9), modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("${r.type}  •  ${r.name}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text(r.value, fontSize = 13.sp)
+                }
+                if (waiting) {
+                    HorizontalDivider()
+                    Text("Domain kahan se khareeda?", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DomainCompany.ALL.forEach { c -> FilterChip(selected = c == company, onClick = { company = c }, label = { Text(c.name, fontSize = 12.sp) }) }
+                    }
+                    company.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", fontSize = 13.sp) }
+                    domain?.records?.forEach { r ->
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFF1F5F9), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp)) {
+                                listOf("Type" to r.type, "Name" to r.name, "Value" to r.value).forEach { (label, value) ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(label, fontSize = 12.sp, color = Muted, modifier = Modifier.width(48.dp))
+                                        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                        if (label != "Type") TextButton(onClick = { clipboard.setText(AnnotatedString(value)); message = "$label copy ho gaya" }) { Text("Copy") }
                                     }
-                                    TextButton(onClick = { clipboard.setText(AnnotatedString(r.value)); message = "${r.type} value copy ho gayi" }) { Text("Copy") }
                                 }
                             }
                         }
-                        Text("Agar root domain par CNAME na lage to wahi CNAME www.${domain.domain} par lagayein.", fontSize = 12.sp, color = Muted)
                     }
+                    Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        busy = true; message = null
+                        actions.onCheckDomain { err -> busy = false; message = err ?: "Check ho gaya" }
+                    }) { Text(if (busy) "Ruko…" else "Record laga diya, check karein") }
+                }
+                domain?.forwardFrom?.takeIf { domain.domain != null }?.let {
+                    Text("Tip: domain company mein \"Forwarding\" se $it ko https://${domain.host} par bhej dein, taaki bina www ke bhi khule.", fontSize = 12.sp, color = Muted)
+                }
+                if (changing) {
+                    OutlinedTextField(value = typed, onValueChange = { typed = it.trim().lowercase().take(253) }, singleLine = true,
+                        label = { Text("Aapka domain, jaise biryanihouse.in") }, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = !busy && typed.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                        busy = true; message = null
+                        actions.onSetDomain(typed) { err -> busy = false; message = err; if (err == null) { typed = ""; changing = false } }
+                    }) { Text(if (busy) "Ruko…" else "Domain jodein") }
+                    if (domain?.domain == null) Text("Domain nahi hai? Hostinger ya GoDaddy se khareed lein, phir yahan likhein.", fontSize = 12.sp, color = Muted)
+                } else Row {
+                    TextButton(enabled = !busy, onClick = { changing = true; message = null }) { Text("Domain badlein") }
+                    TextButton(enabled = !busy, onClick = { askRemove = true }) { Text("Hatayein", color = MaterialTheme.colorScheme.error) }
                 }
                 message?.let { Text(it, fontSize = 13.sp) }
             }

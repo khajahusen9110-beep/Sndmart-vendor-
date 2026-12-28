@@ -905,6 +905,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
     fun setWebsiteDomain(domain: String, onDone: (String?) -> Unit) = domainStep(onDone) { repository.setWebsiteDomain(domain) }
+    fun checkWebsiteDomain(onDone: (String?) -> Unit) = domainStep(onDone) { repository.checkWebsiteDomain() }
     fun removeWebsiteDomain(onDone: (String?) -> Unit) = domainStep(onDone) { repository.removeWebsiteDomain() }
 
     // ---- the website's monthly plan (Razorpay or wallet). The server confirms every payment; the app only starts it.

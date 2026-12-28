@@ -377,5 +377,48 @@ select t.eq('the dashboard shows visitors', (public.vendor_website_dashboard(7)-
 select t.eq('and where they came from', public.vendor_website_dashboard(7)#>>'{sources,0,source}', 'qr');
 reset role; select t.as_server();
 
+-- ======================= D: own domain =======================
+select t.eq('host: ' || d, public.website_domain_host(d), w) from (values ('biryanihouse.in', 'www.biryanihouse.in'), ('biryanihouse.co.in', 'www.biryanihouse.co.in'),
+  ('order.biryanihouse.in', 'order.biryanihouse.in'), ('order.biryanihouse.co.in', 'order.biryanihouse.co.in'), ('shop.online', 'www.shop.online'), (null, null)) x(d, w);
+update public.vendor_storefronts set plan = 'subscription_999', plan_expires_at = now() + interval '20 days' where id in (t.id('sf_h'), t.id('sf_k'));
+set local role authenticated;
+select t.as_user('h_user');
+select t.eq('domain waits', public.vendor_set_website_domain('https://www.MyBiryani.in/menu')->>'host', 'www.mybiryani.in');
+select t.eq('bare name can be forwarded', public.vendor_get_website_domain()->>'forward_from', 'mybiryani.in');
+select t.fails('the vendor cannot say it is connected', $$select public.website_domain_cf_set(t.id('sf_h'), 'www.mybiryani.in', 'cf1', 'verified', null)$$, 'permission denied');
+select t.fails('or read the work list', $$select public.website_domain_work()$$, 'permission denied');
+select t.fails('or the clean-up list', $$select * from public.website_domain_cleanup$$, 'permission denied');
+select t.as_user('k_user');
+select t.fails('one domain, one website', $$select public.vendor_set_website_domain('mybiryani.in')$$, 'aur website');
+select t.eq('a vendor sees only its own', public.website_domain_my()->>'host', null::text);
+reset role; select t.as_server();
+select t.eq('sweep: one waiting', jsonb_array_length(public.website_domain_work()->'check'), 1);
+select t.eq('registered', (public.website_domain_cf_set(t.id('sf_h'), 'www.mybiryani.in', 'cf1', 'pending', null)->>'automatic')::boolean, true);
+select t.eq('sweep: not again right away', jsonb_array_length(public.website_domain_work()->'check'), 0);
+select t.eq('an answer for another domain is ignored', public.website_domain_cf_set(t.id('sf_h'), 'www.other.in', 'cf9', 'verified', null), null::jsonb);
+select t.eq('not open yet', public.get_storefront('www.mybiryani.in'), null::jsonb);
+select t.eq('connected', public.website_domain_cf_set(t.id('sf_h'), 'www.mybiryani.in', 'cf1', 'verified', null)->>'status', 'verified');
+select public.website_domain_cf_set(t.id('sf_h'), 'www.mybiryani.in', 'cf1', 'verified', null) is not null;
+select t.eq('told once', (select count(*) from public.notifications where user_id = t.id('h_user') and title = 'Aapka domain chalu ho gaya'), 1::bigint);
+select t.eq('opens on its own domain', public.get_storefront('www.mybiryani.in')->>'url', 'https://www.mybiryani.in');
+select t.eq('checkout stays on the Sndmart address', public.get_storefront('mybiryani.in')->>'home_url', 'https://biryani-house.sndmart.in');
+update public.vendor_storefronts set plan_expires_at = now() - interval '1 day' where id = t.id('sf_h');
+select t.eq('plan over: the own domain is closed', public.get_storefront('www.mybiryani.in'), null::jsonb);
+select t.eq('plan over: the Sndmart address works', public.get_storefront('biryani-house')->>'url', 'https://biryani-house.sndmart.in');
+update public.vendor_storefronts set plan_expires_at = now() + interval '20 days' where id = t.id('sf_h');
+set local role authenticated;
+select t.as_user('h_user');
+select t.eq('another domain starts again', public.vendor_set_website_domain('order.mybiryani.in')->>'status', 'pending');
+select t.eq('its record', public.vendor_get_website_domain()#>>'{records,0,name}', 'order');
+reset role; select t.as_server();
+select t.eq('the old registration is cleaned up', public.website_domain_work()->'remove', '["cf1"]'::jsonb);
+select public.website_domain_cleaned('cf1');
+select public.website_domain_cf_set(t.id('sf_h'), 'order.mybiryani.in', 'cf2', 'pending', null) is not null;
+set local role authenticated;
+select t.as_user('h_user');
+select t.eq('removed', public.vendor_remove_website_domain()->>'status', 'none');
+reset role; select t.as_server();
+select t.eq('removed at Cloudflare too', public.website_domain_work()->'remove', '["cf2"]'::jsonb);
+
 --NEXT--
 rollback;

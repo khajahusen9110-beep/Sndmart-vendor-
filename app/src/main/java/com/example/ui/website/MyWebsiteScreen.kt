@@ -569,7 +569,7 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
             }
         }
         item { DeliveryModeCard(deliveryMode, onSetDeliveryMode) }
-        item { WebsiteDomainCard(domain, designActions) }
+        item { WebsiteDomainCard(domain, designActions, onOpenPlan) }
         message?.let { item { Text(it, color = if (it == "Saved") Green else MaterialTheme.colorScheme.error) } }
         item {
             Button(enabled = !saving && (cash || upi) && (delivers || pickup) && (!ownHours || (validTime(openTime) && validTime(closeTime))), modifier = Modifier.fillMaxWidth(), onClick = {
