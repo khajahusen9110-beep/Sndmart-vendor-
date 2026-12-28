@@ -1,0 +1,106 @@
+package com.example.ui.website
+
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.BranchNumbers
+import com.example.data.model.Branches
+import com.example.util.WebsiteMath
+import org.json.JSONObject
+
+private val Muted = Color(0xFF64748B)
+private val Line = Color(0xFFE2E8F0)
+private val OkGreen = Color(0xFF16A34A)
+
+private fun nums(n: BranchNumbers) = "Aaj ${n.todayOrders} order, Rs ${WebsiteMath.plain(n.todaySales)} · 7 din ${n.weekOrders} order, Rs ${WebsiteMath.plain(n.weekSales)}" +
+    if (n.open > 0) " · ${n.open} chal rahe" else ""
+
+/** The main shop sees every branch; another shop joins a main shop with its code. */
+@Composable
+fun WebsiteBranchesCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
+    val context = LocalContext.current
+    var b by remember { mutableStateOf<Branches?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var joining by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf<String?>(null) }
+    val shopName = b?.myName ?: "aapki dukaan"
+    fun apply(j: String?, e: String?) { error = e; j?.let { runCatching { Branches.from(it) }.getOrNull() }?.let { x -> b = x; if (x.newCode != null) code = x.newCode } }
+    LaunchedEffect(Unit) { rpc("vendor_list_branches", emptyMap(), ::apply) }
+    Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("🏬 Kai branch ek account mein", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Text("Main dukaan har branch ke orders aur sale ek jagah dekhti hai, aur unke same naam wale products ke rate apne jaise kar sakti hai. Har branch ka login, orders, wallet aur payout alag rehta hai.",
+                fontSize = 13.sp, color = Muted)
+            val x = b
+            if (x == null) { if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error) else LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
+            if (x.role == "branch") {
+                Text("Ye dukaan \"${x.mainName}\" ki branch hai.", fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { rpc("vendor_remove_branch", mapOf("p_branch_vendor_id" to null), ::apply) }) { Text("Group se nikal jaayein", color = MaterialTheme.colorScheme.error) }
+                return@Column
+            }
+            if (x.allowed) {
+                x.main?.let { Text("$shopName (main): ${nums(it)}", fontSize = 13.sp) }
+                x.branches.forEach { br ->
+                    Column {
+                        Text("${br.name}${br.city?.let { " · $it" } ?: ""}${if (br.isOpen) "" else " · band"}", fontWeight = FontWeight.SemiBold)
+                        Text(nums(br.numbers), fontSize = 12.sp, color = Muted)
+                        Row {
+                            TextButton(onClick = { rpc("vendor_sync_branch_prices", mapOf("p_branch_vendor_id" to br.vendorId)) { j, e ->
+                                note = e ?: "${br.name}: ${j?.let { JSONObject(it).optInt("changed") } ?: 0} product ke rate badle" } }) { Text("Rate main jaise karein") }
+                            TextButton(onClick = { rpc("vendor_remove_branch", mapOf("p_branch_vendor_id" to br.vendorId), ::apply) }) { Text("Hatayein", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+                Button(onClick = { rpc("vendor_branch_code", emptyMap(), ::apply) }) { Text(if (x.codeValid) "Naya branch code" else "Branch jodne ka code") }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🔒 Branch jodna ${x.planName} plan mein hai.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenPlan) { Text("Plan dekhein") }
+            }
+            if (x.branches.isEmpty()) TextButton(onClick = { joining = true }) { Text("Ye dukaan kisi main dukaan ki branch hai? Code daalein") }
+            note?.let { Text(it, fontSize = 13.sp, color = OkGreen) }
+            error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+    code?.let { c ->
+        AlertDialog(onDismissRequest = {}, title = { Text("Branch code: $c") },
+            text = { Text("48 ghante tak chalega, ek baar dikhega. Branch ke owner apne Sndmart vendor app mein Website > Pro tools > Kai branch mein \"$shopName\" aur ye code daalein.", fontSize = 14.sp) },
+            confirmButton = { Button(onClick = {
+                val text = "Sndmart par \"$shopName\" ki branch banne ka code: $c (48 ghante tak). Vendor app > Website > Pro tools > Kai branch."
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Code bhejein"))
+            }) { Text("Share karein") } },
+            dismissButton = { TextButton(onClick = { code = null }) { Text("Ho gaya") } })
+    }
+    if (joining) {
+        var main by remember { mutableStateOf("") }
+        var c by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(onDismissRequest = { if (!busy) joining = false }, title = { Text("Branch banein") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Judne ke baad main dukaan aapke orders aur sale dekh sakegi, aur same naam wale products ke rate badal sakegi.", fontSize = 13.sp, color = Muted)
+                OutlinedTextField(value = main, onValueChange = { main = it.take(80) }, singleLine = true, label = { Text("Main dukaan ka naam") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = c, onValueChange = { c = it.uppercase().filter(Char::isLetterOrDigit).take(8) }, singleLine = true, label = { Text("Code") }, modifier = Modifier.fillMaxWidth())
+                err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            } },
+            confirmButton = { Button(enabled = !busy && main.isNotBlank() && c.length == 8, onClick = {
+                busy = true
+                rpc("vendor_join_branch", mapOf("p_main_name" to main.trim(), "p_code" to c)) { j, e ->
+                    busy = false
+                    val problem = e ?: j?.let { JSONObject(it).optString("error").takeIf { s -> s.isNotBlank() } }
+                    if (problem != null) err = problem else { joining = false; rpc("vendor_list_branches", emptyMap(), ::apply) }
+                }
+            }) { Text("Judein") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { joining = false }) { Text("Band karein") } })
+    }
+}
