@@ -44,6 +44,10 @@ sealed interface AuthUiState {
     data class PendingApproval(val vendor: Vendor) : AuthUiState
     data class Rejected(val vendor: Vendor, val reason: String?) : AuthUiState
     data class Deactivated(val vendor: Vendor) : AuthUiState
+    /** A staff member of a shop (not its owner): only the staff screens. */
+    data class Staff(val me: com.example.data.model.StaffMe) : AuthUiState
+    /** Signed in, but neither a shop owner nor staff: can join a shop with a staff code. */
+    data object NoShop : AuthUiState
 }
 
 data class RegistrationUiState(
@@ -575,7 +579,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             // Re-check approval status when a pending/rejected/deactivated vendor returns to the app.
-            is AuthUiState.PendingApproval, is AuthUiState.Rejected, is AuthUiState.Deactivated -> checkSession()
+            is AuthUiState.PendingApproval, is AuthUiState.Rejected, is AuthUiState.Deactivated, is AuthUiState.Staff, AuthUiState.NoShop -> checkSession()
             // Initial session check is still running (or user is logged out): nothing to do.
             AuthUiState.Loading, AuthUiState.Unauthenticated -> {}
         }
@@ -626,6 +630,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                     processVendorStatus(result.data)
                 }
                 is Resource.Error -> {
+                    if (isNoVendor(result.message)) { routeNotOwner(); return@launch }
                     if (result.code == 401) {
                         // Attempt one refresh attempt before failing
                         val refreshRes = repository.validateOrRefreshSession()
@@ -700,11 +705,47 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                     onResult(true, null)
                 }
                 is Resource.Error -> {
-                    _authUiState.value = AuthUiState.Unauthenticated
-                    onResult(false, result.message)
+                    // signed in, but not a shop owner: a staff member, or someone who can join with a staff code
+                    if (isNoVendor(result.message) && sessionManager.isLoggedIn) {
+                        routeNotOwner()
+                        onResult(true, null)
+                    } else {
+                        _authUiState.value = AuthUiState.Unauthenticated
+                        onResult(false, result.message)
+                    }
                 }
                 Resource.Loading -> {}
             }
+        }
+    }
+
+    private fun isNoVendor(message: String?) = message?.startsWith("No vendor record found") == true
+
+    /** Not a shop owner: staff of a shop, or no shop yet. */
+    private suspend fun routeNotOwner() {
+        stopAutoPolling()
+        val r = repository.websiteRpc("staff_me") { com.example.data.model.StaffMe.from(it) }
+        _authUiState.value = r.getOrNull()?.let { AuthUiState.Staff(it) } ?: AuthUiState.NoShop
+    }
+
+    /** A new staff member: makes the account with the shop's code, then signs in with it. */
+    fun staffJoin(phone: String, code: String, password: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.websiteFunction("vendor-staff-join", mapOf("phone" to phone, "code" to code, "password" to password)) { it }
+            val err = r.exceptionOrNull()?.message
+            if (err != null) { onResult(err); return@launch }
+            login(phone, password) { ok, msg -> onResult(if (ok) null else msg) }
+        }
+    }
+
+    /** Signed in with an account that exists: joins the shop with the code. */
+    fun staffAccept(code: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.websiteRpc("staff_accept", mapOf("p_code" to code)) { it }
+            val raw = r.getOrNull()
+            val problem = r.exceptionOrNull()?.message ?: raw?.let { runCatching { org.json.JSONObject(it).optString("error").takeIf { e -> e.isNotBlank() } }.getOrNull() }
+            if (problem != null) { onResult(problem); return@launch }
+            routeNotOwner(); onResult(null)
         }
     }
 

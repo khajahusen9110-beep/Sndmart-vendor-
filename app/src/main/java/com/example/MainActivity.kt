@@ -496,6 +496,7 @@ private fun MainVendorAppContent(
     val websiteDomain by viewModel.websiteDomain.collectAsState()
     var showingRegisterScreen by remember { mutableStateOf(false) }
     var showingForgotScreen by remember { mutableStateOf(false) }
+    var showingStaffJoin by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize().globalTapFeedback()) {
         when (val state = authState) {
@@ -541,9 +542,16 @@ private fun MainVendorAppContent(
                             onBack = { showingForgotScreen = false },
                             modifier = Modifier.fillMaxSize()
                         )
+                    } else if (showingStaffJoin) {
+                        com.example.ui.staff.StaffJoinScreen(
+                            onJoin = { phone, code, password, onResult -> viewModel.staffJoin(phone, code, password, onResult) },
+                            onBack = { showingStaffJoin = false },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     } else {
                         LoginScreen(
                             onForgotPassword = { showingForgotScreen = true },
+                            onStaffJoin = { showingStaffJoin = true },
                             onLogin = { email, password, onComplete ->
                                 viewModel.login(email, password, onComplete)
                             },
@@ -555,6 +563,23 @@ private fun MainVendorAppContent(
                     }
                 }
             }
+        }
+
+        is AuthUiState.Staff -> {
+            com.example.ui.staff.StaffHome(
+                me = state.me,
+                rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) },
+                onLogout = { viewModel.logout() },
+                modifier = modifier.statusBarsPadding()
+            )
+        }
+
+        AuthUiState.NoShop -> {
+            com.example.ui.staff.NoShopScreen(
+                onAccept = { code, onResult -> viewModel.staffAccept(code, onResult) },
+                onLogout = { viewModel.logout() },
+                modifier = modifier.statusBarsPadding()
+            )
         }
 
         is AuthUiState.PendingApproval -> {

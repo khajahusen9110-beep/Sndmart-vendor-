@@ -35,6 +35,7 @@ fun LoginScreen(
     onLogin: (identifier: String, password: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
     onNavigateToRegister: () -> Unit = {},
     onForgotPassword: () -> Unit = {},
+    onStaffJoin: () -> Unit = {},
     sessionNotice: String? = null,
     onClearSessionNotice: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -266,6 +267,11 @@ fun LoginScreen(
                     }
 
                     HorizontalDivider(color = PolishBorderLight, modifier = Modifier.padding(vertical = 4.dp))
+
+                    // a shop's staff member with the owner's code
+                    TextButton(onClick = onStaffJoin, modifier = Modifier.fillMaxWidth()) {
+                        Text("Staff hain? Code se judein", color = SprucePrimary, fontWeight = FontWeight.SemiBold)
+                    }
 
                     // Self Registration Entry Point
                     OutlinedButton(

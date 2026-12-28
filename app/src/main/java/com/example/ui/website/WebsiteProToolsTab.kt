@@ -65,6 +65,7 @@ fun WebsiteProToolsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        item { WebsiteStaffCard(rpc, onOpenPlan) }
         item { bulk?.let { b -> WholesaleCard(b, rpc, onOpenPlan) { bulk = it } } ?: if (error == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else Unit }
         links?.let { l ->
             item { FeedCard(l, rpc, onOpenPlan) { links = it } }

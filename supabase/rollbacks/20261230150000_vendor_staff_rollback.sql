@@ -1,0 +1,25 @@
+-- Rollback of 20261230150000_vendor_staff.sql: staff lose access; their accounts stay.
+begin;
+delete from public.api_guard_config where endpoint = 'vendor_staff_join';
+drop function if exists public.staff_today();
+drop function if exists public.staff_set_product(uuid, boolean, numeric);
+drop function if exists public.staff_list_products();
+drop function if exists public.staff_set_order_status(uuid, text);
+drop function if exists public.staff_list_orders();
+drop function if exists public.staff_need(text);
+drop function if exists public.staff_accept(text);
+drop function if exists public.staff_me();
+drop function if exists public.staff_row();
+drop function if exists public.staff_join_check(text, text);
+drop function if exists public.staff_link(uuid, uuid);
+drop function if exists public.staff_check_code(text, text);
+drop function if exists public.vendor_remove_staff(uuid);
+drop function if exists public.vendor_set_staff_role(uuid, text);
+drop function if exists public.vendor_staff_code(uuid);
+drop function if exists public.vendor_add_staff(text, text, text);
+drop function if exists public.staff_new_code(uuid);
+drop function if exists public.vendor_list_staff();
+drop function if exists public.staff_code_hash(text);
+drop function if exists public.staff_phone(text);
+drop table if exists public.vendor_staff;
+commit;
