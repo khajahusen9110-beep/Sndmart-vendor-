@@ -341,7 +341,7 @@ private fun WebsiteHome(
         when (tab) {
             "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
             "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices, website.categoryKey)
-            "AI" -> WebsiteAiToolsTab(ai, offerActions.rpc) { tab = "Plan" }
+            "AI" -> WebsiteAiToolsTab(ai, offerActions.rpc, designActions.onUploadPhoto) { tab = "Plan" }
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
             "Offers" -> WebsiteOffersTab(coupons, offerActions)
             "Marketing" -> WebsiteMarketingTab(offerActions.rpc) { tab = "Plan" }

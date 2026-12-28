@@ -7,13 +7,13 @@ begin;
 
 -- ---------------------------------------------------------------- 1. uses: a tip list is one use too
 alter table public.website_ai_uses drop constraint if exists website_ai_uses_kind_check;
-alter table public.website_ai_uses add constraint website_ai_uses_kind_check check (kind in ('write', 'design', 'insights'));
+alter table public.website_ai_uses add constraint website_ai_uses_kind_check check (kind in ('write', 'design', 'insights', 'photo'));
 
 create or replace function public.website_ai_take(p_user_id uuid, p_kind text)
 returns jsonb language plpgsql security definer set search_path to '' as $$
 declare st public.vendor_storefronts; v_back integer; v_left jsonb; v_source text; v_id uuid;
 begin
-  if p_kind not in ('write', 'design', 'insights') then raise exception 'INVALID_REQUEST'; end if;
+  if p_kind not in ('write', 'design', 'insights', 'photo') then raise exception 'INVALID_REQUEST'; end if;
   st := public.website_payment_storefront(p_user_id);
   perform 1 from public.vendor_storefronts where id = st.id for update;
   -- a use whose answer never came (the function was stopped) goes back
@@ -53,7 +53,7 @@ begin
     'price', p.price, 'mrp', p.mrp, 'unit', p.unit, 'veg', p.is_veg, 'description', left(p.description, 600),
     'sizes', coalesce((select jsonb_agg(jsonb_build_object('label', v.label, 'price', v.price) order by v.price) from public.product_variants v
                         where v.product_id = p.id and v.is_active), '[]'::jsonb),
-    'made_to_order', coalesce(p.is_customizable, false));
+    'made_to_order', coalesce(p.is_customizable, false), 'image_url', p.image_url);
 end $$;
 revoke all on function public.website_ai_product_facts(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.website_ai_product_facts(uuid, uuid) to service_role;
@@ -104,6 +104,22 @@ begin
 end $$;
 revoke all on function public.website_ai_business_facts(uuid) from public, anon, authenticated;
 grant execute on function public.website_ai_business_facts(uuid) to service_role;
+
+-- the vendor keeps an AI photo (uploaded by the app to its own folder) as the product's photo
+create or replace function public.vendor_set_product_image(p_product_id uuid, p_url text)
+returns jsonb language plpgsql security definer set search_path to '' as $$
+declare vid uuid := public.current_vendor_id();
+begin
+  if vid is null then raise exception 'Vendor access required'; end if;
+  if p_url is null or p_url !~ ('^https://[a-z0-9.-]+/storage/v1/object/public/restaurant-images/' || vid::text || '/[A-Za-z0-9._-]+$') then
+    raise exception 'Photo aapke folder ki nahi hai.';
+  end if;
+  update public.products set image_url = p_url, updated_at = now() where id = p_product_id and vendor_id = vid;
+  if not found then raise exception 'Product nahi mila.'; end if;
+  return jsonb_build_object('id', p_product_id, 'image_url', p_url);
+end $$;
+revoke all on function public.vendor_set_product_image(uuid, text) from public, anon, authenticated;
+grant execute on function public.vendor_set_product_image(uuid, text) to authenticated;
 
 -- the vendor keeps an AI text as a product's description
 create or replace function public.vendor_set_product_description(p_product_id uuid, p_text text)
@@ -219,8 +235,8 @@ begin
     'daily_limit', public.website_ai_chat_limit(st), 'used_today', public.website_ai_chat_used(st),
     'plan_name', public.website_feature_tier_name('ai_chatbot'),
     -- the AI tools for the vendor (product texts, posts, tips) and the products to pick from
-    'tools_allowed', public.website_has_feature(st, 'ai_advanced'), 'tools_plan_name', public.website_feature_tier_name('ai_advanced'),
-    'products', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'has_description', coalesce(p.description, '') <> '') order by p.name)
+    'tools_allowed', public.website_has_feature(st, 'ai_advanced'), 'photos_allowed', public.website_has_feature(st, 'ai_photos'), 'tools_plan_name', public.website_feature_tier_name('ai_advanced'),
+    'products', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'has_description', coalesce(p.description, '') <> '', 'has_photo', coalesce(p.image_url, '') <> '') order by p.name)
                             from (select * from public.products x where x.vendor_id = vid and x.is_active order by x.name limit 400) p), '[]'::jsonb));
 end $$;
 revoke all on function public.vendor_get_ai_tools() from public, anon, authenticated;

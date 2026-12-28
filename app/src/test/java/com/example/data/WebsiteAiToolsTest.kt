@@ -46,4 +46,13 @@ class WebsiteAiToolsTest {
         assertEquals("product", a.names[0].kind)
         assertTrue(WebsiteAiAnswer.parse("""{"left":1}""").names.isEmpty())
     }
+
+    @Test fun aiPhotoIsRead() {
+        val a = WebsiteAiAnswer.parse("""{"image":{"mime":"image/png","data":"iVBORw0KGgo="},"left":4}""")
+        assertEquals("image/png", a.image!!.first)
+        assertEquals("iVBORw0KGgo=", a.image!!.second)
+        assertNull(WebsiteAiAnswer.parse("""{"left":1}""").image)
+        val t = WebsiteAiTools.from("""{"photos_allowed":true,"products":[{"id":"p","name":"Ghee","has_photo":true}]}""")
+        assertTrue(t.photosAllowed); assertTrue(t.products[0].hasPhoto)
+    }
 }

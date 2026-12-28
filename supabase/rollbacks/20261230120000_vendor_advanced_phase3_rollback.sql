@@ -12,11 +12,12 @@ delete from public.api_guard_config where endpoint = 'website_ai_chat';
 alter table public.website_channel_settings drop column if exists ai_chat_daily;
 alter table public.vendor_storefronts drop column if exists ai_chat_on;
 drop function if exists public.vendor_set_product_description(uuid, text);
+drop function if exists public.vendor_set_product_image(uuid, text);
 drop function if exists public.website_ai_business_facts(uuid);
 drop function if exists public.website_ai_product_facts(uuid, uuid);
 drop function if exists public.website_ai_need(uuid, text);
 -- tip lists count as writer uses after the rollback, so the month's count stays the same
-update public.website_ai_uses set kind = 'write' where kind = 'insights';
+update public.website_ai_uses set kind = 'write' where kind in ('insights', 'photo');
 alter table public.website_ai_uses drop constraint if exists website_ai_uses_kind_check;
 alter table public.website_ai_uses add constraint website_ai_uses_kind_check check (kind in ('write', 'design'));
 CREATE OR REPLACE FUNCTION public.website_ai_take(p_user_id uuid, p_kind text)

@@ -110,7 +110,7 @@ private fun Option(text: String, content: @Composable RowScope.() -> Unit) {
  * and the helper that answers customers on the website. Every AI answer is one AI use; the vendor decides what to keep.
  */
 @Composable
-fun WebsiteAiToolsTab(ai: WebsiteAiActions, rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
+fun WebsiteAiToolsTab(ai: WebsiteAiActions, rpc: WebsiteRpc, onUpload: (ByteArray, (String?, String?) -> Unit) -> Unit, onOpenPlan: () -> Unit) {
     val context = LocalContext.current
     var tools by remember { mutableStateOf<WebsiteAiTools?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -131,6 +131,7 @@ fun WebsiteAiToolsTab(ai: WebsiteAiActions, rpc: WebsiteRpc, onOpenPlan: () -> U
                     ". Har jawab 1 use hai.", fontSize = 12.sp, color = Muted)
         }
         item { ProductTextCard(t, ai, rpc, onOpenPlan) { load() } }
+        item { WebsitePhotoCard(t, ai, rpc, onUpload, onOpenPlan) }
         item { PostCard(t, ai, context, onOpenPlan) }
         item { TipsCard(t, ai, onOpenPlan) }
         item { HelperCard(t, rpc, onOpenPlan) { tools = it } }

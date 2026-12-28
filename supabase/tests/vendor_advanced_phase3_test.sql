@@ -99,6 +99,7 @@ select t.eq('Pro has the AI tools', public.website_ai_need(t.id('h_user'), 'ai_a
 select t.fails('Free has not', format($$select public.website_ai_need('%s', 'ai_advanced')$$, t.id('k_user')), 'Growth plan');
 
 -- ======================= facts =======================
+select t.eq('a photo takes one use', (public.website_ai_take(t.id('h_user'), 'photo')->>'ok')::boolean, true);
 select t.eq('product facts: name', public.website_ai_product_facts(t.id('h_user'), t.id('bir'))->>'name', 'Chicken Biryani');
 select t.eq('product facts: sizes', jsonb_array_length(public.website_ai_product_facts(t.id('h_user'), t.id('bir'))->'sizes'), 2);
 select t.fails('another vendor''s product', format($$select public.website_ai_product_facts('%s', '%s')$$, t.id('k_user'), t.id('bir')), 'NO_PRODUCT');
@@ -114,6 +115,9 @@ set local role authenticated;
 select t.as_user('h_user');
 select t.eq('description saved', public.vendor_set_product_description(t.id('naan'), ' Soft <b>tandoor</b> naan ')->>'description', 'Soft btandoor/b naan');
 select t.fails('not the vendor''s product', format($$select public.vendor_set_product_description('%s', 'x')$$, t.id('rice')), 'nahi mila');
+select t.fails('photo must be in the vendor folder', format($$select public.vendor_set_product_image('%s', 'https://evil.example/x.jpg')$$, t.id('naan')), 'folder');
+select t.fails('another vendor folder', format($$select public.vendor_set_product_image('%s', 'https://p.supabase.co/storage/v1/object/public/restaurant-images/%s/a.jpg')$$, t.id('naan'), t.id('kirana')), 'folder');
+select t.eq('photo saved', public.vendor_set_product_image(t.id('naan'), format('https://p.supabase.co/storage/v1/object/public/restaurant-images/%s/ai-1.jpg', t.id('hotel')))->>'image_url' like '%/ai-1.jpg', true);
 select t.eq('empty clears it', public.vendor_set_product_description(t.id('naan'), '  ')->'description', 'null'::jsonb);
 
 -- ======================= AI helper on the website =======================

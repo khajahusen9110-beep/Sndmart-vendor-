@@ -30,7 +30,9 @@ data class KnName(val kind: String, val id: String, val name: String, val kn: St
     }
 }
 
-data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<WebsiteAiText>, val left: Int, val tips: List<WebsiteAiTip> = emptyList(), val names: List<KnName> = emptyList()) {
+data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<WebsiteAiText>, val left: Int, val tips: List<WebsiteAiTip> = emptyList(), val names: List<KnName> = emptyList(),
+    /** an AI photo: its type and the picture as base64 */
+    val image: Pair<String, String>? = null) {
     companion object {
         fun parse(raw: String): WebsiteAiAnswer {
             val o = JSONObject(raw)
@@ -46,7 +48,8 @@ data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<W
                 },
                 left = o.optInt("left"),
                 tips = o.optJSONArray("tips").objs().mapNotNull { t -> t.text("title")?.let { WebsiteAiTip(it, t.text("why"), t.text("step")) } },
-                names = KnName.listFrom(o.optJSONArray("names"))
+                names = KnName.listFrom(o.optJSONArray("names")),
+                image = o.optJSONObject("image")?.let { i -> i.text("data")?.let { (i.text("mime") ?: "image/png") to it } }
             )
         }
     }
@@ -65,19 +68,19 @@ data class WebsiteAiLeft(val monthLimit: Int, val monthLeft: Int, val credits: I
 }
 
 /** A product to write about. */
-data class AiProduct(val id: String, val name: String, val hasDescription: Boolean)
+data class AiProduct(val id: String, val name: String, val hasDescription: Boolean, val hasPhoto: Boolean = false)
 
 /** The AI tools tab: which tools the plan has, the products, and the helper that answers customers on the website. */
 data class WebsiteAiTools(
-    val toolsAllowed: Boolean, val toolsPlan: String, val products: List<AiProduct>,
+    val toolsAllowed: Boolean, val toolsPlan: String, val products: List<AiProduct>, val photosAllowed: Boolean,
     val chatAllowed: Boolean, val chatOn: Boolean, val chatDailyLimit: Int, val chatUsedToday: Int, val chatPlan: String
 ) {
     companion object {
         fun from(raw: String): WebsiteAiTools {
             val o = JSONObject(raw)
             return WebsiteAiTools(
-                toolsAllowed = o.optBoolean("tools_allowed"), toolsPlan = o.text("tools_plan_name") ?: "Growth",
-                products = o.optJSONArray("products").objs().map { AiProduct(it.optString("id"), it.optString("name"), it.optBoolean("has_description")) },
+                toolsAllowed = o.optBoolean("tools_allowed"), toolsPlan = o.text("tools_plan_name") ?: "Growth", photosAllowed = o.optBoolean("photos_allowed"),
+                products = o.optJSONArray("products").objs().map { AiProduct(it.optString("id"), it.optString("name"), it.optBoolean("has_description"), it.optBoolean("has_photo")) },
                 chatAllowed = o.optBoolean("allowed"), chatOn = o.optBoolean("on"), chatDailyLimit = o.optInt("daily_limit"),
                 chatUsedToday = o.optInt("used_today"), chatPlan = o.text("plan_name") ?: "Growth"
             )
