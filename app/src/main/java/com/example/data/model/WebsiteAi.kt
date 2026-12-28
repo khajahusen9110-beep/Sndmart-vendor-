@@ -20,7 +20,10 @@ data class WebsiteAiDesign(val name: String, val how: String?, val design: Websi
 /** A text to choose; for a banner also the line under the heading and the button. */
 data class WebsiteAiText(val text: String, val subtitle: String? = null, val button: String? = null)
 
-data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<WebsiteAiText>, val left: Int) {
+/** A tip from the vendor's own numbers: what to do, the number behind it, the step in the app. */
+data class WebsiteAiTip(val title: String, val why: String?, val step: String?)
+
+data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<WebsiteAiText>, val left: Int, val tips: List<WebsiteAiTip> = emptyList()) {
     companion object {
         fun parse(raw: String): WebsiteAiAnswer {
             val o = JSONObject(raw)
@@ -34,7 +37,8 @@ data class WebsiteAiAnswer(val designs: List<WebsiteAiDesign>, val texts: List<W
                     if (b != null) b.text("title")?.let { WebsiteAiText(it, b.text("subtitle"), b.text("button_text")) }
                     else options.optString(i).takeIf { it.isNotBlank() }?.let { WebsiteAiText(it) }
                 },
-                left = o.optInt("left")
+                left = o.optInt("left"),
+                tips = o.optJSONArray("tips").objs().mapNotNull { t -> t.text("title")?.let { WebsiteAiTip(it, t.text("why"), t.text("step")) } }
             )
         }
     }
@@ -48,6 +52,27 @@ data class WebsiteAiLeft(val monthLimit: Int, val monthLeft: Int, val credits: I
         fun from(o: JSONObject?): WebsiteAiLeft? = o?.let {
             WebsiteAiLeft(it.optInt("month_limit"), it.optInt("month_left"), it.optInt("credits"), if (it.isNull("credit_price")) 0.0 else it.optDouble("credit_price", 0.0),
                 it.optJSONArray("packs")?.let { a -> (0 until a.length()).map { i -> a.optInt(i) } }?.filter { n -> n > 0 } ?: emptyList())
+        }
+    }
+}
+
+/** A product to write about. */
+data class AiProduct(val id: String, val name: String, val hasDescription: Boolean)
+
+/** The AI tools tab: which tools the plan has, the products, and the helper that answers customers on the website. */
+data class WebsiteAiTools(
+    val toolsAllowed: Boolean, val toolsPlan: String, val products: List<AiProduct>,
+    val chatAllowed: Boolean, val chatOn: Boolean, val chatDailyLimit: Int, val chatUsedToday: Int, val chatPlan: String
+) {
+    companion object {
+        fun from(raw: String): WebsiteAiTools {
+            val o = JSONObject(raw)
+            return WebsiteAiTools(
+                toolsAllowed = o.optBoolean("tools_allowed"), toolsPlan = o.text("tools_plan_name") ?: "Growth",
+                products = o.optJSONArray("products").objs().map { AiProduct(it.optString("id"), it.optString("name"), it.optBoolean("has_description")) },
+                chatAllowed = o.optBoolean("allowed"), chatOn = o.optBoolean("on"), chatDailyLimit = o.optInt("daily_limit"),
+                chatUsedToday = o.optInt("used_today"), chatPlan = o.text("plan_name") ?: "Growth"
+            )
         }
     }
 }

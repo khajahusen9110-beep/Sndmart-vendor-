@@ -327,10 +327,10 @@ private fun WebsiteHome(
     firstTab: String
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
-    val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Marketing", "Reviews", "Reports", "Bills", "Returns", "Look", "Settings", "Plan", "Customers", "Wallet")
+    val tabs = listOf("Dashboard", "Design", "AI", "Rates", "Offers", "Marketing", "Reviews", "Reports", "Bills", "Returns", "Look", "Settings", "Plan", "Customers", "Wallet")
     val ai = WebsiteAiActions(plan?.ai, onAskAi) { tab = "Plan" }
     LaunchedEffect(tab) {
-        if ((tab == "Design" || tab == "Look") && plan == null) planActions.onLoad()
+        if ((tab == "Design" || tab == "Look" || tab == "AI") && plan == null) planActions.onLoad()
         when (tab) { "Look" -> onLoadCategories(); "Rates" -> onLoadPrices(); "Customers" -> onLoadCustomers(); "Wallet" -> onLoadCharges() }
     }
     Column(Modifier.fillMaxSize()) {
@@ -341,6 +341,7 @@ private fun WebsiteHome(
         when (tab) {
             "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
             "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices, website.categoryKey)
+            "AI" -> WebsiteAiToolsTab(ai, offerActions.rpc) { tab = "Plan" }
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
             "Offers" -> WebsiteOffersTab(coupons, offerActions)
             "Marketing" -> WebsiteMarketingTab(offerActions.rpc) { tab = "Plan" }
@@ -694,6 +695,7 @@ private fun LookTab(
         }
         item {
             InfoCard("Google search") {
+                WebsiteAiWriteButton("seo", ai) { t -> seoTitle = t.text.take(70); seoDescription = (t.subtitle ?: "").take(160) }
                 OutlinedTextField(value = seoTitle, onValueChange = { seoTitle = it.take(70) }, singleLine = true, label = { Text("Title (${seoTitle.length}/70)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = seoDescription, onValueChange = { seoDescription = it.take(160) }, minLines = 2, label = { Text("Description (${seoDescription.length}/160)") }, modifier = Modifier.fillMaxWidth())
                 Text("Empty = your name and a standard line.", fontSize = 12.sp, color = Muted)

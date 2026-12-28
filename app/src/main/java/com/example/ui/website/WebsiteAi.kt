@@ -122,7 +122,7 @@ fun WebsiteAiWriteButton(kind: String, actions: WebsiteAiActions, onPick: (Websi
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) open = false },
-        title = { Text(when (kind) { "about" -> "About us likhwayein"; "announcement" -> "Offer line likhwayein"; "banner" -> "Banner likhwayein"; else -> "Ek line likhwayein" }) },
+        title = { Text(when (kind) { "about" -> "About us likhwayein"; "announcement" -> "Offer line likhwayein"; "banner" -> "Banner likhwayein"; "seo" -> "Google search ke liye likhwayein"; else -> "Ek line likhwayein" }) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = words, onValueChange = { words = it.take(300) }, minLines = 2, modifier = Modifier.fillMaxWidth(),
