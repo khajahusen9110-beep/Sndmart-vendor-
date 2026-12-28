@@ -29,7 +29,8 @@ data class WebsitePlan(
     val sales30d: Double,
     val commissionWouldBe30d: Double,
     val pendingPaymentId: String?,
-    val payments: List<WebsitePayment>
+    val payments: List<WebsitePayment>,
+    val ai: WebsiteAiLeft? = null
 ) {
     companion object {
         fun parse(raw: String): WebsitePlan {
@@ -47,7 +48,8 @@ data class WebsitePlan(
                 payments = o.optJSONArray("payments").objs().map { p ->
                     WebsitePayment(p.optString("id"), p.optString("kind"), if (p.isNull("months")) p.optInt("credits") else p.optInt("months"), p.dbl("amount"),
                         p.optString("method"), p.optString("status"), p.text("paid_on"))
-                }
+                },
+                ai = WebsiteAiLeft.from(o.optJSONObject("ai"))
             )
         }
     }

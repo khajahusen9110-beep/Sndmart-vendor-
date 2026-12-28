@@ -972,6 +972,16 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ---- the AI writer and designer of the website
+    fun askWebsiteAi(body: Map<String, Any?>, onDone: (WebsiteAiAnswer?, String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.askWebsiteAi(body)
+            onDone(r.getOrNull(), r.exceptionOrNull()?.message)
+            // how many uses are left now
+            repository.websiteRpc("vendor_get_website_plan") { WebsitePlan.parse(it) }.onSuccess { _websitePlan.value = it }
+        }
+    }
+
     // ---- the vendor's own coupons for the website
     private val _websiteCoupons = MutableStateFlow<List<WebsiteCoupon>?>(null)
     val websiteCoupons: StateFlow<List<WebsiteCoupon>?> = _websiteCoupons.asStateFlow()

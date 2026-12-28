@@ -9,6 +9,7 @@ import org.json.JSONObject
 private fun JSONObject.numOrNull(key: String): Double? = if (!has(key) || isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
 private fun JSONObject.num(key: String, default: Double = 0.0): Double = numOrNull(key) ?: default
 private fun JSONObject.strOrNull(key: String): String? = if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+private fun JSONObject?.texts(): Map<String, String> = this?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } } ?: emptyMap()
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 private fun JSONArray.strings(): List<String> = (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotBlank() } }
 
@@ -352,9 +353,11 @@ data class WebsiteDesign(
     val heroImageUrl: String? = null,
     val sections: List<WebsiteSection> = emptyList(),
     val featuredProductIds: List<String> = emptyList(),
-    val gallery: List<String> = emptyList()
+    val gallery: List<String> = emptyList(),
+    val look: Map<String, String> = emptyMap(),     // finer choices (header, cards, ...), made by the AI designer
+    val labels: Map<String, String> = emptyMap()    // own section headings
 ) {
-    /** What vendor_save_website_design takes (layout and template are not sent: the template decides those). */
+    /** What vendor_save_website_design takes (the layout is not sent: the template decides it). */
     fun toMap(): Map<String, Any?> = mapOf(
         "colors" to listOfNotNull(primary?.let { "primary" to it }, accent?.let { "accent" to it },
             background?.let { "background" to it }, text?.let { "text" to it }).toMap(),
@@ -365,9 +368,11 @@ data class WebsiteDesign(
         "sections" to sections.map { mapOf("type" to it.type, "visible" to it.visible) },
         "featured_product_ids" to featuredProductIds,
         "gallery" to gallery
-    )
+    ) + listOfNotNull(template?.let { "template" to it }, look.takeIf { it.isNotEmpty() }?.let { "look" to it },
+        labels.takeIf { it.isNotEmpty() }?.let { l -> "labels" to LABEL_KEYS.associateWith { l[it] ?: "" } })
 
     companion object {
+        val LABEL_KEYS = listOf("featured", "menu", "gallery", "about", "hours", "contact", "map")
         val SECTION_TYPES = listOf("announcement", "hero", "featured", "menu", "gallery", "about", "hours", "contact", "map")
 
         fun from(o: JSONObject?): WebsiteDesign? {
@@ -393,7 +398,9 @@ data class WebsiteDesign(
                 heroImageUrl = hero?.strOrNull("image_url"),
                 sections = o.optJSONArray("sections")?.objects()?.map { WebsiteSection(it.optString("type"), it.optBoolean("visible", true)) } ?: emptyList(),
                 featuredProductIds = o.optJSONArray("featured_product_ids")?.strings() ?: emptyList(),
-                gallery = o.optJSONArray("gallery")?.strings() ?: emptyList()
+                gallery = o.optJSONArray("gallery")?.strings() ?: emptyList(),
+                look = o.optJSONObject("look").texts(),
+                labels = o.optJSONObject("labels").texts()
             )
         }
     }

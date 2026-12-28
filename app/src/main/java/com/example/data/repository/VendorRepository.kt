@@ -1213,6 +1213,7 @@ class VendorRepository(
                 val res = call()
                 val raw = res.body()?.string() ?: res.errorBody()?.string().orEmpty()
                 if (res.isSuccessful) Result.success(parse(raw)) else Result.failure(Exception(quoteError(raw, res.code(), fallback)))
+            } catch (e: java.io.IOException) { Result.failure(Exception("Internet slow hai ya band hai. Dobara koshish karein."))
             } catch (e: Exception) { Result.failure(e) }
         }
 
@@ -1263,6 +1264,8 @@ class VendorRepository(
         websiteCall("Kaam nahi ho paya. Dobara koshish karein.", parse) { api.postWebsite("rest/v1/rpc/$name", body) }
     suspend fun <T> websiteFunction(name: String, body: Map<String, Any?>, parse: (String) -> T): Result<T> =
         websiteCall("Kaam nahi ho paya. Dobara koshish karein.", parse) { api.postWebsite("functions/v1/$name", body) }
+
+    suspend fun askWebsiteAi(body: Map<String, Any?>): Result<WebsiteAiAnswer> = websiteFunction("website-ai", body) { WebsiteAiAnswer.parse(it) }
 
     // ---- website design (draft, templates, publish, versions, preview link) and own domain
     private suspend fun designCall(fallback: String, call: suspend () -> retrofit2.Response<okhttp3.ResponseBody>): Result<WebsiteDesignState?> =

@@ -195,6 +195,11 @@ class SupabaseClient(private val sessionManager: SessionManager) {
         .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 24 })
         .connectionPool(okhttp3.ConnectionPool(8, 5, TimeUnit.MINUTES))
         .addInterceptor(retryInterceptor)
+        // the AI designer thinks for up to a minute and a half
+        .addInterceptor { chain ->
+            val slow = chain.request().url.encodedPath.endsWith("/functions/v1/website-ai")
+            (if (slow) chain.withReadTimeout(100, TimeUnit.SECONDS) else chain).proceed(chain.request())
+        }
         .addInterceptor(authInterceptor)
         .authenticator(tokenAuthenticator)
         .addInterceptor(loggingInterceptor)

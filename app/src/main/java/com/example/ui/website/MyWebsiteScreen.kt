@@ -76,6 +76,7 @@ fun MyWebsiteScreen(
     planActions: WebsitePlanActions,
     coupons: List<WebsiteCoupon>? = null,
     offerActions: WebsiteOfferActions,
+    onAskAi: (Map<String, Any?>, (WebsiteAiAnswer?, String?) -> Unit) -> Unit,
     onBack: () -> Unit
 ) {
     // picked "monthly plan" while setting up: open the Plan page once the website is on
@@ -100,7 +101,7 @@ fun MyWebsiteScreen(
                 else -> website.storefront?.let { store ->
                     WebsiteHome(website, store, error, dashboard, categories, prices, customers, charges, logoUrl, bannerUrl, onSave,
                         onLoadDashboard, onLoadCategories, onLoadPrices, onSavePrices, onLoadCustomers, onLoadCharges, onOpenProfile,
-                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, coupons, offerActions, if (openPlanFirst) "Plan" else "Dashboard")
+                        design, domain, designActions, deliveryMode, onSetDeliveryMode, plan, payMessage, planActions, coupons, offerActions, onAskAi, if (openPlanFirst) "Plan" else "Dashboard")
                 }
             }
         }
@@ -307,11 +308,14 @@ private fun WebsiteHome(
     planActions: WebsitePlanActions,
     coupons: List<WebsiteCoupon>?,
     offerActions: WebsiteOfferActions,
+    onAskAi: (Map<String, Any?>, (WebsiteAiAnswer?, String?) -> Unit) -> Unit,
     firstTab: String
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
     val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Look", "Settings", "Plan", "Customers", "Wallet")
+    val ai = WebsiteAiActions(plan?.ai, onAskAi) { tab = "Plan" }
     LaunchedEffect(tab) {
+        if ((tab == "Design" || tab == "Look") && plan == null) planActions.onLoad()
         when (tab) { "Look" -> onLoadCategories(); "Rates" -> onLoadPrices(); "Customers" -> onLoadCustomers(); "Wallet" -> onLoadCharges() }
     }
     Column(Modifier.fillMaxSize()) {
@@ -321,11 +325,11 @@ private fun WebsiteHome(
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         when (tab) {
             "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
-            "Design" -> WebsiteDesignTab(design, prices, designActions, onLoadPrices)
+            "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices)
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
             "Offers" -> WebsiteOffersTab(coupons, offerActions)
             "Plan" -> WebsitePlanTab(store, plan, payMessage, planActions, onSave)
-            "Look" -> LookTab(store, categories, logoUrl, bannerUrl, onSave, onLoadCategories, onOpenProfile)
+            "Look" -> LookTab(store, categories, logoUrl, bannerUrl, ai, onSave, onLoadCategories, onOpenProfile)
             "Rates" -> RatesTab(prices, store, onSavePrices)
             "Customers" -> CustomersTab(customers)
             else -> WalletTab(website, charges)
@@ -595,6 +599,7 @@ private fun LookTab(
     categories: List<WebsiteCategory>,
     logoUrl: String?,
     bannerUrl: String?,
+    ai: WebsiteAiActions,
     onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
     onLoadCategories: () -> Unit,
     onOpenProfile: () -> Unit
@@ -629,8 +634,11 @@ private fun LookTab(
         item {
             InfoCard(if (LocalVendorLabels.current.isShop) "About your shop" else "About your hotel") {
                 OutlinedTextField(value = tagline, onValueChange = { tagline = it.take(120) }, singleLine = true, label = { Text("One line under your name") }, modifier = Modifier.fillMaxWidth())
+                WebsiteAiWriteButton("tagline", ai) { tagline = it.text }
                 OutlinedTextField(value = about, onValueChange = { about = it.take(600) }, minLines = 3, label = { Text("About us (${about.length}/600)") }, modifier = Modifier.fillMaxWidth())
+                WebsiteAiWriteButton("about", ai) { about = it.text }
                 OutlinedTextField(value = announcement, onValueChange = { announcement = it.take(120) }, singleLine = true, label = { Text("Offer line at the top, like \"10% off on first order\"") }, modifier = Modifier.fillMaxWidth())
+                WebsiteAiWriteButton("announcement", ai) { announcement = it.text }
             }
         }
         item {

@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,10 +109,10 @@ fun WebsiteDesignTab(
     state: WebsiteDesignState?,
     prices: WebsitePrices?,
     actions: WebsiteDesignActions,
+    ai: WebsiteAiActions,
     onLoadPrices: () -> Unit
 ) {
     val shop = LocalVendorLabels.current.isShop
-    val uri = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -188,6 +187,16 @@ fun WebsiteDesignTab(
             }
         }
 
+        // ---- AI designer
+        item {
+            WebsiteAiDesigner(ai, enabled = !busy, hasDesign = state.designVersion > 0 || state.hasUnpublishedChanges || dirty,
+                beforeEdit = { next -> if (!dirty) next(null) else actions.onSave(d) { err -> next(err) } },
+                onTry = { x ->
+                    busy = true; message = null
+                    actions.onSave(x.on(d)) { err -> if (err != null) fail(err) else { busy = false; messageOk = true; message = "AI design draft mein lag gaya. Pasand aaye to Publish karein, warna Undo."; previewing = true } }
+                })
+        }
+
         // ---- templates
         item {
             Card("Template") {
@@ -239,6 +248,7 @@ fun WebsiteDesignTab(
             Card("Banner") {
                 ChipRow(listOf("banner" to "Badi photo", "split" to "Photo + text", "compact" to "Chhota", "none" to "Banner nahi"), d.heroStyle) { d = d.copy(heroStyle = it) }
                 if (d.heroStyle != "none") {
+                    WebsiteAiWriteButton("banner", ai) { t -> d = d.copy(heroTitle = t.text, heroSubtitle = t.subtitle, heroButtonText = t.button) }
                     OutlinedTextField(value = d.heroTitle ?: "", onValueChange = { d = d.copy(heroTitle = it.take(60)) }, singleLine = true,
                         label = { Text(if (shop) "Heading (khali = dukaan ka naam)" else "Heading (khali = hotel ka naam)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroSubtitle ?: "", onValueChange = { d = d.copy(heroSubtitle = it.take(140)) },

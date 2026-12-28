@@ -113,6 +113,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
                 }
             }
         }
+        plan.ai?.let { a -> item { WebsiteAiCredits(a, plan.walletAvailable, actions) } }
         (message ?: payMessage)?.let { m -> item { Text(m, fontSize = 14.sp, color = if (m == "Saved" || m.startsWith("Payment ho gaya")) OkGreen else MaterialTheme.colorScheme.error) } }
         if (plan.payments.isNotEmpty()) {
             item { Text("Payments", fontWeight = FontWeight.Bold) }

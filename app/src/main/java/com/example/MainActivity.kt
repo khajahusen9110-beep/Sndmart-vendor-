@@ -670,6 +670,7 @@ private fun MainVendorAppContent(
                         onPayOnline = { kind, n, done -> viewModel.startWebsitePayment(kind, n, done) },
                         onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) }
                     ),
+                    onAskAi = { body, done -> viewModel.askWebsiteAi(body, done) },
                     coupons = websiteCoupons,
                     offerActions = com.example.ui.website.WebsiteOfferActions(
                         onLoad = { viewModel.loadWebsiteCoupons() },
