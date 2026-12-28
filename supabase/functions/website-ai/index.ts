@@ -212,7 +212,7 @@ const ADVANCED = new Set(["product", "seo", "social", "whatsapp"]);
 
 function productLines(p: Any): string {
   if (!p) return "";
-  return ["Product:", `Name: ${p.name}`, p.category ? `Group: ${p.category}` : "", p.brand ? `Brand: ${p.brand}` : "",
+  return ["Product:", `Name: ${p.name}`, p.category ? `Group: ${p.category}` : "",
     `Price: Rs ${p.price}${p.mrp && Number(p.mrp) > Number(p.price) ? ` (MRP Rs ${p.mrp})` : ""}${p.unit ? ` for ${p.unit}` : ""}`,
     Array.isArray(p.sizes) && p.sizes.length ? `Sizes: ${p.sizes.map((x: Any) => `${x.label} Rs ${x.price}`).join(", ")}` : "",
     p.veg === true ? "Vegetarian." : p.veg === false ? "Non-vegetarian." : "",

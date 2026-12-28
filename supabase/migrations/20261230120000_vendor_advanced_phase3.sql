@@ -50,7 +50,7 @@ begin
   select * into p from public.products where id = p_product_id and vendor_id = st.vendor_id and is_active;
   if p.id is null then raise exception 'NO_PRODUCT'; end if;
   return jsonb_build_object('name', p.name, 'category', (select c.name from public.categories c where c.id = p.category_id),
-    'price', p.price, 'mrp', p.mrp, 'unit', p.unit, 'brand', p.brand, 'veg', p.is_veg, 'description', left(p.description, 600),
+    'price', p.price, 'mrp', p.mrp, 'unit', p.unit, 'veg', p.is_veg, 'description', left(p.description, 600),
     'sizes', coalesce((select jsonb_agg(jsonb_build_object('label', v.label, 'price', v.price) order by v.price) from public.product_variants v
                         where v.product_id = p.id and v.is_active), '[]'::jsonb),
     'made_to_order', coalesce(p.is_customizable, false));

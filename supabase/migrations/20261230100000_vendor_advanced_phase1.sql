@@ -662,7 +662,7 @@ begin
     insert into public.order_items(order_id, product_id, variant_id, product_name, variant_label, quantity, unit_price, total_price, vendor_id, custom_note, custom_photo_path)
     values (o.id, l.product_id, l.variant_id, l.product_name, l.variant_label, l.quantity, l.unit_price, l.quantity * l.unit_price, v.id, l.custom_note, l.custom_photo_path);
     v_sub := v_sub + l.quantity * l.unit_price; v_lead := greatest(v_lead, l.lead_hours);
-    v_lines := v_lines || jsonb_build_object('product_id', l.product_id, 'quantity', l.quantity, 'unit_price', l.unit_price);
+    v_lines := v_lines || jsonb_build_object('product_id', l.product_id, 'variant_id', l.variant_id, 'quantity', l.quantity, 'unit_price', l.unit_price);
   end loop;
   v_reason := public.website_schedule_problem(st, v_lead, p_scheduled_for);
   if v_reason is not null then raise exception '%', v_reason; end if;
