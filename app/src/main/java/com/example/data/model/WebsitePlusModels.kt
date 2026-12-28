@@ -10,7 +10,10 @@ private fun JSONObject.dbl(key: String): Double = if (isNull(key)) 0.0 else optD
 private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 private fun JSONArray?.objs(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
 
-data class WebsitePayment(val id: String, val kind: String, val quantity: Int, val amount: Double, val method: String, val status: String, val paidOn: String?)
+data class WebsitePayment(val id: String, val kind: String, val quantity: Int, val amount: Double, val method: String, val status: String, val paidOn: String?, val tier: String? = null) {
+    /** "Pro" for a Pro plan payment; null for Growth (the old plan) and for AI credits */
+    val tierName: String? get() = tier?.takeIf { kind == "plan" && it != "growth" }?.replaceFirstChar { it.uppercase() }
+}
 
 data class WebsitePlan(
     val hasWebsite: Boolean,
@@ -30,7 +33,14 @@ data class WebsitePlan(
     val commissionWouldBe30d: Double,
     val pendingPaymentId: String?,
     val payments: List<WebsitePayment>,
-    val ai: WebsiteAiLeft? = null
+    val ai: WebsiteAiLeft? = null,
+    /** Free, Growth, Pro, Enterprise (empty from an older server: only the Growth plan is sold) */
+    val tiers: List<WebsiteTier> = emptyList(),
+    /** the plan the website is on now: free, growth, pro or enterprise */
+    val tier: String = "free",
+    val tierName: String? = null,
+    /** feature key -> words for the app, e.g. flash_sale -> "Flash sale" */
+    val featureLabels: Map<String, String> = emptyMap()
 ) {
     companion object {
         fun parse(raw: String): WebsitePlan {
@@ -47,9 +57,13 @@ data class WebsitePlan(
                 commissionWouldBe30d = o.dbl("commission_would_be_30d"), pendingPaymentId = o.text("pending_payment_id"),
                 payments = o.optJSONArray("payments").objs().map { p ->
                     WebsitePayment(p.optString("id"), p.optString("kind"), if (p.isNull("months")) p.optInt("credits") else p.optInt("months"), p.dbl("amount"),
-                        p.optString("method"), p.optString("status"), p.text("paid_on"))
+                        p.optString("method"), p.optString("status"), p.text("paid_on"), p.text("tier"))
                 },
-                ai = WebsiteAiLeft.from(o.optJSONObject("ai"))
+                ai = WebsiteAiLeft.from(o.optJSONObject("ai")),
+                tiers = WebsiteTier.listFrom(o.optJSONArray("tiers")),
+                tier = f.optString("tier", if (f.optBoolean("plan_active")) "growth" else "free"),
+                tierName = f.text("tier_name"),
+                featureLabels = o.optJSONObject("feature_labels")?.let { l -> l.keys().asSequence().associateWith { l.optString(it) } } ?: emptyMap()
             )
         }
     }

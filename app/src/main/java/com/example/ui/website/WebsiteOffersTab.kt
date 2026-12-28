@@ -24,7 +24,9 @@ import com.example.util.WebsiteMath
 data class WebsiteOfferActions(
     val onLoad: () -> Unit,
     val onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit,
-    val onDelete: (String, (String?) -> Unit) -> Unit
+    val onDelete: (String, (String?) -> Unit) -> Unit,
+    /** any website function by name, for the Marketing and Reviews tabs */
+    val rpc: WebsiteRpc = { _, _, done -> done(null, "App update karein.") }
 )
 
 private val Muted = Color(0xFF64748B)

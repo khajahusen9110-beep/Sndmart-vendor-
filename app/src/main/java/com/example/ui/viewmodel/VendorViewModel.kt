@@ -928,11 +928,14 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** kind "plan" (Growth), "plan:pro" / "plan:enterprise" (another plan), or "ai_credits" */
     fun startWebsitePayment(kind: String, quantity: Int, onDone: (String?) -> Unit) {
         viewModelScope.launch {
             _websitePayMessage.value = null
-            val what = if (kind == "plan") "Website plan, $quantity month(s)" else "$quantity AI credits"
-            val r = repository.websiteFunction("website-payment", mapOf("action" to "create", "kind" to kind, "quantity" to quantity)) { WebsitePayOrder.parse(it, what) }
+            val (what0, tier) = com.example.util.WebsiteMath.planKind(kind)
+            val what = if (what0 == "plan") "Website ${tier.replaceFirstChar { it.uppercase() }} plan, $quantity month(s)" else "$quantity AI credits"
+            val body = mapOf("action" to "create", "kind" to what0, "quantity" to quantity) + (if (what0 == "plan" && tier != "growth") mapOf("tier" to tier) else emptyMap())
+            val r = repository.websiteFunction("website-payment", body) { WebsitePayOrder.parse(it, what) }
             r.onSuccess { openWebsitePayment = it; _websitePayRequest.value = it }
             onDone(r.exceptionOrNull()?.message)
         }
@@ -966,7 +969,8 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun payWebsiteFromWallet(kind: String, quantity: Int, onDone: (String?) -> Unit) {
         viewModelScope.launch {
-            val r = repository.websiteRpc("vendor_pay_website_from_wallet", mapOf("p_kind" to kind, "p_quantity" to quantity)) { WebsitePlan.parse(it) }
+            val (k, tier) = com.example.util.WebsiteMath.planKind(kind)
+            val r = repository.websiteRpc("vendor_pay_website_from_wallet", mapOf("p_kind" to k, "p_quantity" to quantity) + (if (k == "plan" && tier != "growth") mapOf("p_tier" to tier) else emptyMap())) { WebsitePlan.parse(it) }
             r.onSuccess { _websitePlan.value = it; repository.getMyWebsite().onSuccess { w -> _myWebsite.value = w } }
             onDone(r.exceptionOrNull()?.message)
         }
@@ -990,6 +994,13 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             val r = repository.websiteRpc(name, body) { WebsiteCoupon.listFrom(it) }
             r.onSuccess { _websiteCoupons.value = it }
             onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    /** Any website RPC by name; the answer is the raw JSON (the Marketing and Reviews tabs parse it themselves). */
+    fun websiteRawRpc(name: String, body: Map<String, Any?>, onDone: (String?, String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.websiteRpc(name, body) { it }
+            onDone(r.getOrNull(), r.exceptionOrNull()?.message)
         }
     }
     fun loadWebsiteCoupons() = couponCall("vendor_list_website_coupons", emptyMap()) { if (it != null) _websiteError.value = it }

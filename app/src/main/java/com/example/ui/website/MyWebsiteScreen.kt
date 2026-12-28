@@ -327,7 +327,7 @@ private fun WebsiteHome(
     firstTab: String
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
-    val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Look", "Settings", "Plan", "Customers", "Wallet")
+    val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Marketing", "Reviews", "Look", "Settings", "Plan", "Customers", "Wallet")
     val ai = WebsiteAiActions(plan?.ai, onAskAi) { tab = "Plan" }
     LaunchedEffect(tab) {
         if ((tab == "Design" || tab == "Look") && plan == null) planActions.onLoad()
@@ -343,6 +343,8 @@ private fun WebsiteHome(
             "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices, website.categoryKey)
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
             "Offers" -> WebsiteOffersTab(coupons, offerActions)
+            "Marketing" -> WebsiteMarketingTab(offerActions.rpc) { tab = "Plan" }
+            "Reviews" -> WebsiteReviewsTab(offerActions.rpc)
             "Plan" -> WebsitePlanTab(store, plan, payMessage, planActions, onSave)
             "Look" -> LookTab(store, categories, logoUrl, bannerUrl, ai, onSave, onLoadCategories, onOpenProfile)
             "Rates" -> RatesTab(prices, store, onSavePrices)

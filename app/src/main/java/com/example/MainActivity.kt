@@ -675,7 +675,8 @@ private fun MainVendorAppContent(
                     offerActions = com.example.ui.website.WebsiteOfferActions(
                         onLoad = { viewModel.loadWebsiteCoupons() },
                         onSave = { v, done -> viewModel.saveWebsiteCoupon(v, done) },
-                        onDelete = { id, done -> viewModel.deleteWebsiteCoupon(id, done) }
+                        onDelete = { id, done -> viewModel.deleteWebsiteCoupon(id, done) },
+                        rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) }
                     ),
                     onBack = { showingWebsiteScreen = false }
                 )

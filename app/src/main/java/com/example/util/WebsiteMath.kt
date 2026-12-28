@@ -83,4 +83,14 @@ object WebsiteMath {
         if (from !in list.indices || to !in list.indices || from == to) return list
         return list.toMutableList().also { it.add(to, it.removeAt(from)) }
     }
+
+    /** "plan:pro" -> ("plan", "pro"); "plan" -> ("plan", "growth"); "ai_credits" -> ("ai_credits", "growth") */
+    fun planKind(kind: String): Pair<String, String> {
+        val parts = kind.split(':', limit = 2)
+        val tier = parts.getOrNull(1)?.takeIf { it in setOf("growth", "pro", "enterprise") } ?: "growth"
+        return parts[0] to tier
+    }
+
+    /** 2.0 -> "2", 2.5 -> "2.5", 4.25 -> "4.25": a number in a form field or a rating, without trailing zeros */
+    fun plain(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 }
