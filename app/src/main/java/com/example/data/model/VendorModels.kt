@@ -260,12 +260,17 @@ data class Order(
     // who delivers it: "sndmart" (rider) or "vendor" (own delivery), fixed when the order was placed
     val delivery_by: String? = null,
     // "pickup" = the customer collects it at the shop (website orders)
-    val fulfilment: String? = null
+    val fulfilment: String? = null,
+    // "Table 5": ordered at a table of the hotel with its QR code
+    val table_name: String? = null
 ) {
     val isScheduled: Boolean get() = !scheduled_for.isNullOrBlank()
     val isWebsiteOrder: Boolean get() = channel == "website"
     val isOwnDelivery: Boolean get() = delivery_by == "vendor"
-    val isPickup: Boolean get() = fulfilment == "pickup"
+    val isTable: Boolean get() = !table_name.isNullOrBlank()
+    val isPickup: Boolean get() = fulfilment == "pickup" && !isTable
+    /** Cash still to be collected by the shop. */
+    val cashToCollect: Boolean get() = payment_method?.lowercase() in setOf("cash", "cod") && payment_status?.lowercase() != "paid"
     /** The customer's number and address are shown only for orders the shop delivers itself (the server enforces this too). */
     val showsCustomerContact: Boolean get() = isOwnDelivery
     /**

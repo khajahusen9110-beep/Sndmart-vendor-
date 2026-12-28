@@ -79,6 +79,8 @@ fun OrdersScreen(
     // own delivery: "delivered" needs the customer's 4-digit OTP; the OTP can be sent to the customer again
     onCompleteOwnDelivery: (orderId: String, otp: String, onComplete: (Boolean, String?) -> Unit) -> Unit = { _, _, _ -> },
     onSendOwnDeliveryOtp: (orderId: String, onResult: (String) -> Unit) -> Unit = { _, _ -> },
+    // an order from a table (QR on the table): served and paid, no OTP
+    onFinishTableOrder: (orderId: String, onComplete: (Boolean, String?) -> Unit) -> Unit = { _, _ -> },
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
@@ -90,6 +92,7 @@ fun OrdersScreen(
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); nowMs = System.currentTimeMillis() } }
     var orderToCancel by remember { mutableStateOf<Order?>(null) }
     var orderToDeliver by remember { mutableStateOf<Order?>(null) }
+    var orderToFinish by remember { mutableStateOf<Order?>(null) }
     var localSearchText by remember { mutableStateOf(state.searchQuery) }
 
     // Rule 5: Debounce search inputs by 400ms
@@ -378,7 +381,11 @@ fun OrdersScreen(
                                             Text("🌐 Website", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
                                         }
                                     }
-                                    if (order.isPickup) {
+                                    if (order.isTable) {
+                                        Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF16A34A))) {
+                                            Text("🍽️ ${order.table_name}", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
+                                        }
+                                    } else if (order.isPickup) {
                                         Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF9333EA))) {
                                             Text("🛍️ Pickup", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7E22CE))
                                         }
@@ -620,11 +627,14 @@ fun OrdersScreen(
                                     "preparing", "ready", "out_for_delivery" -> if (order.isOwnDelivery) {
                                         val st = order.status!!.lowercase()
                                         // pickup: ready -> the customer collects it with the OTP; own delivery: out for delivery -> OTP at the door
-                                        val outNow = st == if (order.isPickup) "ready" else "out_for_delivery"
-                                        val next = if (order.isPickup) "ready" else "out_for_delivery"
+                                        // table: ready -> it is served and paid at the counter
+                                        val stays = order.isPickup || order.isTable
+                                        val outNow = st == if (stays) "ready" else "out_for_delivery"
+                                        val next = if (stays) "ready" else "out_for_delivery"
                                         Button(
                                             onClick = {
-                                                if (outNow) orderToDeliver = order
+                                                if (outNow && order.isTable) orderToFinish = order
+                                                else if (outNow) orderToDeliver = order
                                                 else onUpdateOrderStatus(order.id, st, next) { success, err ->
                                                     if (!success) Toast.makeText(context, err ?: "Could not update the order. Please try again.", Toast.LENGTH_LONG).show()
                                                 }
@@ -634,9 +644,9 @@ fun OrdersScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(imageVector = if (outNow || order.isPickup) Icons.Default.CheckCircle else Icons.Default.DeliveryDining, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(imageVector = if (outNow || stays) Icons.Default.CheckCircle else Icons.Default.DeliveryDining, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(when { outNow && order.isPickup -> "Customer collected it (OTP)"; order.isPickup -> "Ready, tell the customer"; outNow -> "Mark delivered"; else -> "Out for delivery (you deliver)" }, fontWeight = FontWeight.Bold)
+                                            Text(when { outNow && order.isTable -> if (order.cashToCollect) "Served and paid" else "Served"; order.isTable -> "Ready for ${order.table_name}"; outNow && order.isPickup -> "Customer collected it (OTP)"; order.isPickup -> "Ready, tell the customer"; outNow -> "Mark delivered"; else -> "Out for delivery (you deliver)" }, fontWeight = FontWeight.Bold)
                                         }
                                     } else if (order.status?.lowercase() == "preparing") {
                                         Surface(
@@ -694,7 +704,7 @@ fun OrdersScreen(
                                     "delivered" -> {
                                         Surface(color = PolishEmeraldLight, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, PolishEmerald.copy(alpha = 0.5f))) {
                                             Text(
-                                                text = "✓ Order completed & delivered",
+                                                text = if (order.isTable) "✓ Served at ${order.table_name}" else "✓ Order completed & delivered",
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                                 fontSize = 12.sp,
                                                 color = PolishEmeraldDark,
@@ -864,7 +874,8 @@ fun OrdersScreen(
                                 } ?: order.deliveryAddress
                                 val contactAddress = contact?.address?.let { line -> contact?.landmark?.let { "$line (Near $it)" } ?: line }
                                 val shownAddress = if (order.showsCustomerContact) contactAddress ?: displayAddress else null
-                                if (order.isPickup) Text("Pickup: the customer collects it from your shop.", fontSize = 12.sp, color = Slate500)
+                                if (order.isTable) Text("The customer sits at ${order.table_name}. Bring the order there.", fontSize = 12.sp, color = Slate500)
+                                else if (order.isPickup) Text("Pickup: the customer collects it from your shop.", fontSize = 12.sp, color = Slate500)
                                 else if (!shownAddress.isNullOrBlank()) {
                                     Text("Delivery Address: $shownAddress", fontSize = 12.sp, color = Slate500)
                                     val lat = contact?.lat; val lng = contact?.lng
@@ -1200,6 +1211,23 @@ fun OrdersScreen(
                 }
             },
             shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // --- Table order: served, and paid at the counter ---
+    orderToFinish?.let { o ->
+        AlertDialog(
+            onDismissRequest = { if (!state.isUpdating) orderToFinish = null },
+            title = { Text("${o.table_name}: finish order #${o.orderNumber ?: o.id.take(6).uppercase()}?", fontWeight = FontWeight.Bold, color = Slate900) },
+            text = { Text(if (o.cashToCollect) "Collect ${CurrencyFormatter.format(o.totalAmount)} at the counter first. To close all orders of this table together, use Website > Tables." else "This order is already paid by UPI.") },
+            confirmButton = {
+                Button(enabled = !state.isUpdating, onClick = {
+                    onFinishTableOrder(o.id) { ok, err ->
+                        if (ok) orderToFinish = null else Toast.makeText(context, err ?: "Could not finish the order. Please try again.", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(if (o.cashToCollect) "Paid, finish" else "Finish") }
+            },
+            dismissButton = { TextButton(enabled = !state.isUpdating, onClick = { orderToFinish = null }) { Text("Back") } }
         )
     }
 

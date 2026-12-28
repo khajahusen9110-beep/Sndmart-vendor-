@@ -298,7 +298,9 @@ data class WebsiteDashboard(
     val placed: Int = 0,
     val sources: List<WebsiteSource> = emptyList(),
     val discounts: Double = 0.0,
-    val pickupOrders: Int = 0
+    val pickupOrders: Int = 0,
+    val tableOrders: Int = 0,
+    val tableSales: Double = 0.0
 ) {
     companion object {
         fun from(raw: String): WebsiteDashboard {
@@ -324,7 +326,8 @@ data class WebsiteDashboard(
                 closedReason = o.strOrNull("closed_reason"),
                 visitors = o.optInt("visitors"), carts = o.optInt("carts"), checkouts = o.optInt("checkouts"), placed = o.optInt("placed"),
                 sources = (o.optJSONArray("sources") ?: JSONArray()).objects().map { WebsiteSource(it.optString("source"), it.optInt("visitors")) },
-                discounts = o.num("discounts"), pickupOrders = o.optInt("pickup_orders")
+                discounts = o.num("discounts"), pickupOrders = o.optInt("pickup_orders"),
+                tableOrders = o.optInt("table_orders"), tableSales = o.num("table_sales")
             )
         }
     }

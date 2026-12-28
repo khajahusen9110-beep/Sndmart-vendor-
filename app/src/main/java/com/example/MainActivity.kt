@@ -906,6 +906,7 @@ private fun MainVendorAppContent(
                                         },
                                         onRejectItem = { itemId, reason, onComplete -> viewModel.rejectOrderItem(itemId, reason, onComplete) },
                                         onCompleteOwnDelivery = { orderId, otp, onComplete -> viewModel.completeOwnDelivery(orderId, otp, onComplete) },
+                                        onFinishTableOrder = { orderId, onComplete -> viewModel.finishTableOrder(orderId, onComplete) },
                                         onSendOwnDeliveryOtp = { orderId, onResult -> viewModel.sendOwnDeliveryOtp(orderId, onResult) },
                                         onRefresh = { viewModel.refreshAll() },
                                         onLoadMore = { viewModel.loadMoreOrders() },

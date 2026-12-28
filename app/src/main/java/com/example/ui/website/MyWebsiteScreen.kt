@@ -329,7 +329,8 @@ private fun WebsiteHome(
     firstTab: String
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
-    val tabs = listOf("Dashboard", "Design", "AI", "Rates", "Offers", "Marketing", "Reviews", "Reports", "Bills", "Returns", "Pro tools", "Look", "Settings", "Plan", "Customers", "Wallet")
+    val hasTables = WebsiteTables.fitsShop(LocalVendorLabels.current.isShop, website.categoryKey)
+    val tabs = listOfNotNull("Dashboard", if (hasTables) "Tables" else null, "Design", "AI", "Rates", "Offers", "Marketing", "Reviews", "Reports", "Bills", "Returns", "Pro tools", "Look", "Settings", "Plan", "Customers", "Wallet")
     val ai = WebsiteAiActions(plan?.ai, onAskAi) { tab = "Plan" }
     LaunchedEffect(tab) {
         if ((tab == "Design" || tab == "Look" || tab == "AI") && plan == null) planActions.onLoad()
@@ -342,6 +343,7 @@ private fun WebsiteHome(
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         when (tab) {
             "Dashboard" -> DashboardTab(website, store, dashboard, onSave, onLoadDashboard)
+            "Tables" -> WebsiteTablesTab(offerActions.rpc) { tab = "Plan" }
             "Design" -> WebsiteDesignTab(design, prices, designActions, ai, onLoadPrices, website.categoryKey)
             "AI" -> WebsiteAiToolsTab(ai, offerActions.rpc, designActions.onUploadPhoto) { tab = "Plan" }
             "Settings" -> SettingsTab(website, store, onSave, domain, designActions, deliveryMode, onSetDeliveryMode) { tab = "Plan" }
@@ -462,6 +464,7 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
                     if (d.discounts > 0) Text("− coupon discounts ${rs(d.discounts)}", fontSize = 13.sp)
                     Text("− commission ${rs(d.commission)} − Sndmart delivery charges ${rs(d.deliveryCharges)}", fontSize = 13.sp)
                     Text("= ${rs(d.netEarning)} to your wallet", fontWeight = FontWeight.Bold)
+                    if (d.tableOrders > 0) Text("${d.tableOrders} ordered at your tables: ${rs(d.tableSales)}.", fontSize = 13.sp, color = Muted)
                     if (d.pickupOrders > 0) Text("${d.pickupOrders} collected at your counter (pickup).", fontSize = 13.sp, color = Muted)
                     if (d.openOrders > 0) Text("${d.openOrders} website order(s) in progress (Orders tab, \"Website\" label).", fontSize = 13.sp, color = Muted)
                     if (d.cancelled > 0) Text("${d.cancelled} cancelled or rejected.", fontSize = 13.sp, color = Muted)

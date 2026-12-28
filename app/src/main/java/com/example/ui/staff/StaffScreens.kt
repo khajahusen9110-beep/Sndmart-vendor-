@@ -20,6 +20,8 @@ import com.example.data.model.StaffList
 import com.example.data.model.StaffMe
 import com.example.data.model.StaffOrder
 import com.example.data.model.StaffProduct
+import com.example.data.model.TableCall
+import com.example.ui.website.TableCallRow
 import com.example.util.WebsiteMath
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -114,9 +116,13 @@ private fun StaffOrdersTab(rpc: StaffRpc) {
     var busy by remember { mutableStateOf<String?>(null) }
     fun load() = rpc("staff_list_orders", emptyMap()) { j, e -> error = e; j?.let { orders = runCatching { StaffOrder.listFrom(it) }.getOrNull() } }
     // new orders show up on their own while this screen is open
-    LaunchedEffect(Unit) { while (true) { load(); delay(20_000) } }
+    // somebody at a table asks for the waiter or the bill (hotels with QR ordering)
+    var calls by remember { mutableStateOf<List<TableCall>>(emptyList()) }
+    fun showCalls(j: String?) { j?.let { runCatching { TableCall.listFrom(it) }.getOrNull() }?.let { calls = it } }
+    LaunchedEffect(Unit) { while (true) { load(); rpc("staff_table_calls", emptyMap()) { j, _ -> showCalls(j) }; delay(15_000) } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        items(calls, key = { "call-" + it.id }) { c -> TableCallRow(c) { rpc("staff_table_call_done", mapOf("p_call_id" to c.id)) { j, e -> error = e; showCalls(j) } } }
         val list = orders
         if (list == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         else if (list.isEmpty()) item { Text("No orders yet today.", color = Muted) }
@@ -127,7 +133,7 @@ private fun StaffOrdersTab(rpc: StaffRpc) {
                         Text("#${o.number}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(statusName(o.status), fontSize = 13.sp, color = Muted)
                     }
-                    Text("${if (o.channel == "website") "Website" else "App"} · ${if (o.pickup) "Pickup" else "Delivery"} · ${o.createdAt.drop(11).take(5)}", fontSize = 12.sp, color = Muted)
+                    Text("${if (o.channel == "website") "Website" else "App"} · ${o.where} · ${o.createdAt.drop(11).take(5)}", fontSize = 12.sp, color = Muted)
                     o.items.forEach { i -> Text("${WebsiteMath.plain(i.quantity)} × ${i.name}${i.size?.let { " ($it)" } ?: ""}${i.note?.let { " · $it" } ?: ""}", fontSize = 14.sp) }
                     o.note?.let { Text("Note: $it", fontSize = 13.sp) }
                     o.nextStep?.let { step ->

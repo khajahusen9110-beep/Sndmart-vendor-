@@ -51,8 +51,11 @@ data class StaffList(val allowed: Boolean, val planName: String, val staff: List
 data class StaffOrderItem(val name: String, val size: String?, val quantity: Double, val note: String?)
 data class StaffOrder(
     val id: String, val number: String, val status: String, val channel: String, val pickup: Boolean, val createdAt: String,
-    val total: Double, val payment: String?, val note: String?, val items: List<StaffOrderItem>
+    val total: Double, val payment: String?, val note: String?, val items: List<StaffOrderItem>, val table: String? = null
 ) {
+    /** "Table 5", "Pickup" or "Delivery" */
+    val where: String get() = table ?: if (pickup) "Pickup" else "Delivery"
+
     /** The one step a staff member may take now, or null. */
     val nextStep: String? get() = when (status) { "confirmed" -> "preparing"; "preparing" -> "ready"; else -> null }
 
@@ -60,7 +63,7 @@ data class StaffOrder(
         fun listFrom(raw: String): List<StaffOrder> = JSONArray(raw).objs().map { o ->
             StaffOrder(o.optString("id"), o.optString("order_number"), o.optString("status"), o.optString("channel", "app"), o.optString("fulfilment") == "pickup",
                 o.optString("created_at"), o.optDouble("total", 0.0), o.text("payment_method"), o.text("note"),
-                o.optJSONArray("items").objs().map { StaffOrderItem(it.optString("name"), it.text("size"), it.optDouble("quantity", 1.0), it.text("note")) })
+                o.optJSONArray("items").objs().map { StaffOrderItem(it.optString("name"), it.text("size"), it.optDouble("quantity", 1.0), it.text("note")) }, o.text("table"))
         }
     }
 }

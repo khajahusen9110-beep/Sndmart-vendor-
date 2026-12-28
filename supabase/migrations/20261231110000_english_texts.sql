@@ -296,7 +296,13 @@ begin
   ('Customers ki ginti badal gayi (ab %). Dobara dekh kar bhejein.', 'The number of customers has changed (now %). Please check again and send.'),
   ('% WhatsApp message chahiye, aapke paas % hain. Pehle recharge karein.', 'You need % WhatsApp messages and have %. Recharge first.'),
   ('Ye payment abhi ho chuka hai.', 'This payment was made just now.'),
-  ('Wallet mein Rs % chahiye, abhi Rs % hai. UPI se payment karein.', 'You need Rs % in the wallet, it has Rs % now. Please pay by UPI.');
+  ('Wallet mein Rs % chahiye, abhi Rs % hai. UPI se payment karein.', 'You need Rs % in the wallet, it has Rs % now. Please pay by UPI.'),
+  ('Naam 3 se 30 akshar ka ho: sirf a-z, 0-9 aur beech mein "-".', 'The name must have 3 to 30 characters: only a-z, 0-9 and "-" in the middle.'),
+  ('Ye naam rakha nahi ja sakta. Koi aur naam chunein.', 'This name cannot be used. Please choose another name.'),
+  ('Kisi doosri company ka naam nahi rakh sakte. Apne hotel ka naam chunein.', 'You cannot use the name of another company. Please choose the name of your own shop.'),
+  ('Ye naam pehle se kisi aur ka hai.', 'This name is already taken.'),
+  ('10 tag tak.', 'You can add up to 10 tags.'),
+  ('Chinte ಬೇಡ! Cash on Delivery (COD) ಕೂಡ available ಇದೆ. ನಿಮ್ಮ items still ready ಇವೆ, ಮತ್ತೊಮ್ಮೆ try ಮಾಡಿ.', 'ಚಿಂತೆ ಬೇಡ! Cash on Delivery (COD) ಕೂಡ available ಇದೆ. ನಿಮ್ಮ items still ready ಇವೆ, ಮತ್ತೊಮ್ಮೆ try ಮಾಡಿ.');
   for f in
     select p.oid from pg_catalog.pg_proc p join pg_catalog.pg_language l on l.oid = p.prolang
     where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and l.lanname in ('sql', 'plpgsql')

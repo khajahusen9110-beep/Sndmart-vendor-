@@ -863,6 +863,22 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun orderContact(orderId: String): OrderContact? = repository.getOrderContact(orderId).getOrNull()
 
     /** Own delivery: "delivered" only with the customer's OTP. onDone(false, message) on a wrong OTP or an error. */
+    /** An order from a table: served and paid. */
+    fun finishTableOrder(orderId: String, onDone: (Boolean, String?) -> Unit) {
+        if (_ordersState.value.isUpdating) return
+        _ordersState.update { it.copy(isUpdating = true, errorMessage = null) }
+        viewModelScope.launch {
+            val r = repository.websiteRpc("vendor_finish_table_order", mapOf("p_order_id" to orderId)) { it }
+            _ordersState.update { s ->
+                if (r.isFailure) s.copy(isUpdating = false)
+                else s.copy(isUpdating = false, orders = s.orders.map { o -> if (o.id == orderId) o.copy(status = "delivered") else o },
+                    selectedOrder = s.selectedOrder?.let { o -> if (o.id == orderId) o.copy(status = "delivered") else o })
+            }
+            if (r.isSuccess) loadDashboard() else loadOrders()
+            onDone(r.isSuccess, r.exceptionOrNull()?.message)
+        }
+    }
+
     fun completeOwnDelivery(orderId: String, otp: String, onDone: (Boolean, String?) -> Unit) {
         if (_ordersState.value.isUpdating) return
         _ordersState.update { it.copy(isUpdating = true, errorMessage = null) }
