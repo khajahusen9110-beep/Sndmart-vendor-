@@ -48,8 +48,8 @@ data class TaxProfile(
 ) {
     companion object {
         val GSTIN = Regex("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
-        fun gstinProblem(v: String): String? = if (v.isBlank() || GSTIN.matches(v.trim().uppercase())) null else "GSTIN 15 akshar ka hota hai, jaise 29ABCDE1234F1Z5."
-        fun hsnProblem(v: String): String? = if (v.isBlank() || Regex("^[0-9]{4,8}$").matches(v.trim())) null else "HSN 4 se 8 ank."
+        fun gstinProblem(v: String): String? = if (v.isBlank() || GSTIN.matches(v.trim().uppercase())) null else "A GSTIN has 15 characters, for example 29ABCDE1234F1Z5."
+        fun hsnProblem(v: String): String? = if (v.isBlank() || Regex("^[0-9]{4,8}$").matches(v.trim())) null else "HSN has 4 to 8 digits."
         fun parse(raw: String): TaxProfile {
             val o = JSONObject(raw)
             val p = o.optJSONObject("profile") ?: JSONObject()

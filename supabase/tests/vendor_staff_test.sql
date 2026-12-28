@@ -97,11 +97,11 @@ select t.as_user('h_user');
 select t.eq('Pro: staff allowed', (public.vendor_list_staff()->>'allowed')::boolean, true);
 select t.fails('bad number', $$select public.vendor_add_staff('Raju', '12345', 'orders')$$, 'mobile');
 select t.fails('bad role', $$select public.vendor_add_staff('Raju', '9811122233', 'boss')$$, 'Role');
-select t.fails('own number', $$select public.vendor_add_staff('Me', '+91 90000 00031', 'orders')$$, 'apna number');
+select t.fails('own number', $$select public.vendor_add_staff('Me', '+91 90000 00031', 'orders')$$, 'This is your own number');
 insert into codes select 'raju', public.vendor_add_staff('Raju', '098111 22233', 'orders')->>'code';
 select t.eq('a 6-digit code', (select code ~ '^[0-9]{6}$' from codes where k = 'raju'), true);
 select t.eq('number saved with +91', public.vendor_list_staff()#>>'{staff,0,phone}', '+919811122233');
-select t.fails('same number twice', $$select public.vendor_add_staff('Raju 2', '9811122233', 'stock')$$, 'pehle se');
+select t.fails('same number twice', $$select public.vendor_add_staff('Raju 2', '9811122233', 'stock')$$, 'This number is already in your staff');
 insert into codes select 'mona', public.vendor_add_staff('Mona', '9811122244', 'stock')->>'code';
 reset role;
 select t.eq('only the hash is kept', (select count(*)::int from public.vendor_staff s, codes c where s.code_hash = c.code), 0);
@@ -111,17 +111,17 @@ set local role authenticated;
 select t.as_user('s_user');
 select t.eq('not staff yet', public.staff_me(), null::jsonb);
 select t.fails('no orders before joining', $$select public.staff_list_orders()$$, 'Staff access');
-select t.eq('wrong code', public.staff_accept('000000')->>'error', 'Code galat hai.');
+select t.eq('wrong code', public.staff_accept('000000')->>'error', 'The code is wrong.');
 reset role;
 select t.eq('the wrong try is counted', (select code_tries from public.vendor_staff where phone = '+919811122233'), 1);
 set local role authenticated;
 select t.as_user('s_user');
-select t.eq('code of another number does not work', public.staff_accept((select code from codes where k = 'mona'))->>'error', 'Code galat hai.');
+select t.eq('code of another number does not work', public.staff_accept((select code from codes where k = 'mona'))->>'error', 'The code is wrong.');
 select t.eq('joined as orders staff', public.staff_accept((select code from codes where k = 'raju'))->>'role', 'orders');
 select t.eq('staff sees the shop', public.staff_me()->>'vendor_name', 'Biryani House');
 select t.eq('can do orders', (public.staff_me()->>'can_orders')::boolean, true);
 select t.eq('cannot do stock', (public.staff_me()->>'can_stock')::boolean, false);
-select t.eq('code works once', public.staff_accept((select code from codes where k = 'raju'))->>'error', 'Is number ke liye koi code nahi hai, ya code purana ho gaya. Dukaan se naya code lein.');
+select t.eq('code works once', public.staff_accept((select code from codes where k = 'raju'))->>'error', 'There is no code for this number, or the code has expired. Get a new code from the shop.');
 select t.fails('no stock screen', $$select public.staff_list_products()$$, 'role');
 select t.fails('no numbers', $$select public.staff_today()$$, 'role');
 -- staff are not the vendor: owner functions stay closed
@@ -131,7 +131,7 @@ select t.fails('no API keys', $$select public.vendor_list_api_keys()$$, 'Vendor 
 reset role;
 -- the edge function path for a new number: check, then link
 select t.eq('join check: the number has an account', (public.staff_join_check('9811122244', (select code from codes where k = 'mona'))->>'has_account')::boolean, true);
-select t.eq('join check: wrong code', public.staff_join_check('9811122244', '111111')->>'problem', 'Code galat hai.');
+select t.eq('join check: wrong code', public.staff_join_check('9811122244', '111111')->>'problem', 'The code is wrong.');
 select public.staff_link((public.staff_join_check('9811122244', (select code from codes where k = 'mona'))->>'staff_id')::uuid, t.id('s_user2'));
 select t.fails('owner cannot be staff', format($$select public.staff_link('%s', '%s')$$, (select id from public.vendor_staff where phone = '+919811122233'), t.id('h_user')), 'owner');
 
@@ -145,14 +145,14 @@ select t.as_user('s_user');
 select t.eq('staff sees the order', jsonb_array_length(public.staff_list_orders()), 1);
 select t.eq('no phone or address', public.staff_list_orders()->0 ?| array['address_id', 'phone', 'customer_id'], false);
 select t.eq('items listed', public.staff_list_orders()#>>'{0,items,0,name}', 'Naan');
-select t.fails('staff cannot accept', format($$select public.staff_set_order_status('%s', 'confirmed')$$, t.id('o1')), 'owner karega');
+select t.fails('staff cannot accept', format($$select public.staff_set_order_status('%s', 'confirmed')$$, t.id('o1')), 'Staff cannot change an order from "');
 reset role; select t.as_server();
 update public.orders set status = 'confirmed' where id = t.id('o1');
 set local role authenticated;
 select t.as_user('s_user');
 select t.eq('staff: preparing', public.staff_set_order_status(t.id('o1'), 'preparing')->0->>'status', 'preparing');
 select t.eq('staff: ready', public.staff_set_order_status(t.id('o1'), 'ready')->0->>'status', 'ready');
-select t.fails('staff cannot deliver', format($$select public.staff_set_order_status('%s', 'delivered')$$, t.id('o1')), 'owner karega');
+select t.fails('staff cannot deliver', format($$select public.staff_set_order_status('%s', 'delivered')$$, t.id('o1')), 'Staff cannot change an order from "');
 reset role;
 select t.eq('event says which staff', (select metadata->>'staff' from public.order_events where order_id = t.id('o1') and event_type = 'staff_status_changed' and metadata->>'status' = 'ready'), 'Raju');
 select t.eq('status history has ready', exists (select 1 from public.order_status_history where order_id = t.id('o1') and status = 'ready'), true);
@@ -163,7 +163,7 @@ select t.as_user('s_user2');
 select t.eq('stock staff sees products', jsonb_array_length(public.staff_list_products()), 3);
 select t.eq('marked out of stock', (select (x->>'available')::boolean from jsonb_array_elements(public.staff_set_product(t.id('naan'), false, 0)) x where x->>'name' = 'Naan'), false);
 select t.fails('no negative stock', format($$select public.staff_set_product('%s', true, -1)$$, t.id('naan')), 'Stock');
-select t.fails('not another shop''s product', format($$select public.staff_set_product('%s', true, 5)$$, t.id('rice')), 'nahi mila');
+select t.fails('not another shop''s product', format($$select public.staff_set_product('%s', true, 5)$$, t.id('rice')), 'Product not found');
 select t.fails('stock staff: no orders', $$select public.staff_list_orders()$$, 'role');
 
 -- ======================= the owner changes and removes =======================
@@ -187,7 +187,7 @@ select set_config('sndmart.storefront_admin', 'false', true);
 set local role authenticated;
 select t.as_user('s_user2');
 select t.eq('plan ended: told so', (public.staff_me()->>'plan_ok')::boolean, false);
-select t.fails('plan ended: no orders', $$select public.staff_list_orders()$$, 'plan khatam');
+select t.fails('plan ended: no orders', $$select public.staff_list_orders()$$, 'The shop''s plan has ended. Please talk to the owner');
 reset role;
 
 rollback;

@@ -41,9 +41,9 @@ fun WebsitePreviewDialog(url: String, canPublish: Boolean, onPublish: () -> Unit
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Band karein") }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                     Text("Preview", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { failed = false; loading = true; web?.reload() }) { Icon(Icons.Filled.Refresh, "Dobara kholein") }
+                    IconButton(onClick = { failed = false; loading = true; web?.reload() }) { Icon(Icons.Filled.Refresh, "Open again") }
                     if (canPublish) Button(onClick = onPublish, modifier = Modifier.padding(end = 8.dp)) { Text("Publish") }
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -76,9 +76,9 @@ fun WebsitePreviewDialog(url: String, canPublish: Boolean, onPublish: () -> Unit
                     }, onRelease = { it.stopLoading(); it.destroy() })
                     if (failed) Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Preview nahi khula", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text("Internet check karke dobara koshish karein.", fontSize = 14.sp)
-                            Button(onClick = { failed = false; loading = true; web?.loadUrl(url) }, modifier = Modifier.padding(top = 12.dp)) { Text("Dobara koshish karein") }
+                            Text("The preview did not open", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Check your internet and try again.", fontSize = 14.sp)
+                            Button(onClick = { failed = false; loading = true; web?.loadUrl(url) }, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
                         }
                     }
                 }

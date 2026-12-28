@@ -99,15 +99,15 @@ update public.vendor_storefronts set plan = 'subscription_999', plan_tier = 'ent
 select set_config('sndmart.storefront_admin', 'false', true);
 set local role authenticated;
 select t.as_user('k_user');
-select t.fails('rate must be below the price', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":60}]')$$, t.id('rice')), 'rate kam');
+select t.fails('rate must be below the price', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":60}]')$$, t.id('rice')), 'A larger quantity needs a lower rate (normal rate Rs');
 select t.fails('quantity from 2', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":1,"price":50}]')$$, t.id('rice')), 'Quantity');
-select t.fails('same quantity twice', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":55},{"min_qty":10,"price":50}]')$$, t.id('rice')), 'alag');
-select t.fails('more pieces, lower rate', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":50},{"min_qty":25,"price":55}]')$$, t.id('rice')), 'rate kam');
+select t.fails('same quantity twice', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":55},{"min_qty":10,"price":50}]')$$, t.id('rice')), 'Every quantity must be different');
+select t.fails('more pieces, lower rate', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":50},{"min_qty":25,"price":55}]')$$, t.id('rice')), 'A larger quantity needs a lower rate (normal rate Rs');
 select t.fails('at most 4', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":2,"price":59},{"min_qty":3,"price":58},{"min_qty":4,"price":57},{"min_qty":5,"price":56},{"min_qty":6,"price":55}]')$$, t.id('rice')), '4 rate');
 select t.fails('not a number', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":"ten","price":55}]')$$, t.id('rice')), 'Number');
 select t.eq('rates saved, in order', (select x->'tiers' from jsonb_array_elements(public.vendor_save_bulk_price(t.id('rice'), '[{"min_qty":25,"price":50},{"min_qty":10,"price":55}]')->'products') x where x->>'name' = 'Sona Masoori Rice'),
   '[{"price": 55, "min_qty": 10}, {"price": 50, "min_qty": 25}]'::jsonb);
-select t.fails('another vendor''s product', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":30}]')$$, t.id('naan')), 'nahi mila');
+select t.fails('another vendor''s product', format($$select public.vendor_save_bulk_price('%s', '[{"min_qty":10,"price":30}]')$$, t.id('naan')), 'Product not found');
 select t.as_user('cust');
 select t.eq('5 bags: normal rate', (public.get_website_quote(t.id('sf_k'), t.id('addr'), jsonb_build_array(t.item('rice', 5)))->>'offer_discount')::numeric, 0.00);
 select t.eq('10 bags: Rs 55 each', (public.get_website_quote(t.id('sf_k'), t.id('addr'), jsonb_build_array(t.item('rice', 10)))->>'offer_discount')::numeric, 50.00);
@@ -160,7 +160,7 @@ insert into k select public.vendor_create_api_key('My billing app')->>'key';
 select t.eq('key looks right', (select key ~ '^snd_live_[0-9a-f]{48}$' from k), true);
 select t.eq('list does not show the key', public.vendor_list_api_keys()->'keys'->0 ? 'key', false);
 select t.eq('list shows its start', public.vendor_list_api_keys()#>>'{keys,0,prefix}', (select left(key, 13) from k));
-select t.fails('no name', $$select public.vendor_create_api_key('  ')$$, 'naam');
+select t.fails('no name', $$select public.vendor_create_api_key('  ')$$, 'The key name must have 1 to 40 characters');
 reset role;
 select t.eq('only the hash is kept', (select count(*)::int from public.vendor_api_keys a, k where a.key_hash = encode(extensions.digest(k.key, 'sha256'), 'hex')), 1);
 insert into t.ids select 'key1', a.id from public.vendor_api_keys a, k where a.key_hash = encode(extensions.digest(k.key, 'sha256'), 'hex');

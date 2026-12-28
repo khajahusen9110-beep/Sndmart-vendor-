@@ -114,7 +114,7 @@ select t.eq('numbers: kirana has no orders', (public.website_ai_business_facts(t
 set local role authenticated;
 select t.as_user('h_user');
 select t.eq('description saved', public.vendor_set_product_description(t.id('naan'), ' Soft <b>tandoor</b> naan ')->>'description', 'Soft btandoor/b naan');
-select t.fails('not the vendor''s product', format($$select public.vendor_set_product_description('%s', 'x')$$, t.id('rice')), 'nahi mila');
+select t.fails('not the vendor''s product', format($$select public.vendor_set_product_description('%s', 'x')$$, t.id('rice')), 'Product not found');
 select t.fails('photo must be in the vendor folder', format($$select public.vendor_set_product_image('%s', 'https://evil.example/x.jpg')$$, t.id('naan')), 'folder');
 select t.fails('another vendor folder', format($$select public.vendor_set_product_image('%s', 'https://p.supabase.co/storage/v1/object/public/restaurant-images/%s/a.jpg')$$, t.id('naan'), t.id('kirana')), 'folder');
 select t.eq('photo saved', public.vendor_set_product_image(t.id('naan'), format('https://p.supabase.co/storage/v1/object/public/restaurant-images/%s/ai-1.jpg', t.id('hotel')))->>'image_url' like '%/ai-1.jpg', true);

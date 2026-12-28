@@ -1,9 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-// A vendor pays Sndmart for its own website: the monthly plan, or extra AI credits. Same pattern as market-payment:
+// A vendor pays Sndmart for its own website: the monthly plan, extra AI credits, or WhatsApp messages. Same pattern as market-payment:
 // the Razorpay secret never leaves this function and the amount always comes from the database, never from the app.
-//   create {kind: "plan"|"ai_credits", quantity, tier?}   -> Razorpay order (quantity = months, or number of credits; tier = growth|pro|enterprise)
+//   create {kind, quantity, tier?}   -> Razorpay order
+//     plan: quantity = months, tier = growth|pro|enterprise;  ai_credits, wa_credits: quantity = one of the packs;
+//     ai_amount, wa_amount: quantity = any whole rupees (Rs 50 to Rs 10000), the database says how many credits that buys
 //   verify {payment_id, razorpay_order_id, razorpay_payment_id, razorpay_signature}
 //   sync   {payment_id}                            -> asks Razorpay if a payment the app never reported was captured
 // razorpay-webhook marks the same payment paid if the app is closed too early. Errors for the app are plain; details go to the log.
@@ -36,14 +38,18 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 // the database raises these short codes
 const ERR: Record<string, [string, number]> = {
-  NO_WEBSITE: ["Pehle website ka naam chun kar website banayein.", 409],
-  WEBSITE_SUSPENDED: ["Aapki website abhi band hai. Support se baat karein.", 409],
-  PLAN_NOT_AVAILABLE: ["Ye plan aapke sheher mein abhi chalu nahi hai.", 409],
-  CREDITS_NOT_AVAILABLE: ["AI credits abhi nahi mil sakte.", 409],
-  ALREADY_FREE: ["Aapki website par ye plan pehle se free hai.", 409],
-  INVALID_REQUEST: ["Ye chunav sahi nahi hai. Dobara koshish karein.", 400],
+  NO_WEBSITE: ["Create your website first: choose its name.", 409],
+  WEBSITE_SUSPENDED: ["Your website is stopped now. Please contact support.", 409],
+  PLAN_NOT_AVAILABLE: ["This plan is not available in your city yet.", 409],
+  CREDITS_NOT_AVAILABLE: ["AI credits are not available now.", 409],
+  ALREADY_FREE: ["Your website already has this plan for free.", 409],
+  AMOUNT_LIMIT: ["A recharge can be Rs 50 to Rs 10000.", 400],
+  WA_NEEDS_PLAN: ["WhatsApp offers are in the Growth plan. Get the plan first.", 409],
+  WA_NOT_READY: ["WhatsApp offers have not started yet. You can recharge as soon as they start.", 409],
+  INVALID_REQUEST: ["This choice is not correct. Please try again.", 400],
 };
-type Pay = { id: string; amount_paise: number; razorpay_order_id: string | null; status: string };
+const KINDS = ["plan", "ai_credits", "ai_amount", "wa_credits", "wa_amount"];
+type Pay = { id: string; amount_paise: number; razorpay_order_id: string | null; status: string; credits?: number | null };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers });
@@ -67,7 +73,7 @@ Deno.serve(async (req) => {
     else if (!guard.data?.allowed) return reply({ error: guard.data?.message ?? "Too many requests. Please try again later." }, 429);
 
     const keyId = secret("RAZORPAY_KEY_ID"), keySecret = secret("RAZORPAY_KEY_SECRET");
-    if (!keyId || !keySecret) { console.error("website-payment: Razorpay secrets are not configured"); return reply({ error: "Online payment abhi nahi ho sakta." }, 503); }
+    if (!keyId || !keySecret) { console.error("website-payment: Razorpay secrets are not configured"); return reply({ error: "Online payment is not available now." }, 503); }
     const auth = "Basic " + btoa(`${keyId}:${keySecret}`);
     const markPaid = (orderId: string, paymentId: string, paise: number) =>
       admin.rpc("website_payment_mark_paid", { p_order_id: orderId, p_payment_id: paymentId, p_amount_paise: paise });
@@ -75,7 +81,7 @@ Deno.serve(async (req) => {
     if (action === "create") {
       const kind = String(body?.kind ?? "");
       const quantity = Number(body?.quantity);
-      if (!["plan", "ai_credits"].includes(kind) || !Number.isInteger(quantity) || quantity < 1) return reply({ error: "Invalid request." }, 400);
+      if (!KINDS.includes(kind) || !Number.isInteger(quantity) || quantity < 1) return reply({ error: "Invalid request." }, 400);
       // which paid plan (Growth, Pro, Enterprise); an old app sends none and buys Growth
       const tier = body?.tier == null || body?.tier === "" ? "growth" : String(body.tier);
       if (!["growth", "pro", "enterprise"].includes(tier)) return reply({ error: "Invalid request." }, 400);
@@ -83,12 +89,12 @@ Deno.serve(async (req) => {
       if (prep.error) {
         const known = Object.entries(ERR).find(([k]) => String(prep.error.message ?? "").includes(k));
         if (!known) console.error("website-payment: prepare failed", prep.error.code);
-        return reply({ error: known ? known[1][0] : "Payment shuru nahi ho paya." }, known ? known[1][1] : 500);
+        return reply({ error: known ? known[1][0] : "The payment could not start." }, known ? known[1][1] : 500);
       }
       const pay = prep.data as Pay;
       if (!Number.isInteger(pay.amount_paise) || pay.amount_paise < 100 || pay.amount_paise > MAX_PAISE) {
         console.error("website-payment: amount out of range", pay.id);
-        return reply({ error: "Ye payment online nahi ho sakta. Support se baat karein." }, 400);
+        return reply({ error: "This payment cannot be made online. Please contact support." }, 400);
       }
       let orderId = pay.razorpay_order_id;
       if (!orderId) {
@@ -99,32 +105,32 @@ Deno.serve(async (req) => {
           signal: AbortSignal.timeout(15000),
         });
         const rpBody = await rp.json().catch(() => null);
-        if (!rp.ok || !rpBody?.id) { console.error("website-payment: razorpay order HTTP", rp.status); return reply({ error: "Payment shuru nahi ho paya. Dobara koshish karein." }, 502); }
+        if (!rp.ok || !rpBody?.id) { console.error("website-payment: razorpay order HTTP", rp.status); return reply({ error: "The payment could not start. Please try again." }, 502); }
         // two taps at once: the database keeps the first order and both screens open that one
         const set = await admin.rpc("website_payment_set_order", { p_id: pay.id, p_order_id: rpBody.id });
-        if (set.error || !set.data) { console.error("website-payment: saving the order failed", set.error?.code); return reply({ error: "Payment shuru nahi ho paya. Dobara koshish karein." }, 500); }
+        if (set.error || !set.data) { console.error("website-payment: saving the order failed", set.error?.code); return reply({ error: "The payment could not start. Please try again." }, 500); }
         orderId = String(set.data);
       }
-      return reply({ payment_id: pay.id, razorpay_order_id: orderId, amount: pay.amount_paise, currency: "INR", key_id: keyId });
+      return reply({ payment_id: pay.id, razorpay_order_id: orderId, amount: pay.amount_paise, currency: "INR", key_id: keyId, credits: pay.credits ?? null });
     }
 
     const paymentRow = String(body?.payment_id ?? "").trim();
     if (!UUID.test(paymentRow)) return reply({ error: "Invalid request." }, 400);
     const got = await admin.rpc("website_payment_get", { p_user_id: userId, p_id: paymentRow });
-    if (got.error) { console.error("website-payment: read failed", got.error.code); return reply({ error: "Payment check nahi ho paya. Dobara koshish karein." }, 500); }
+    if (got.error) { console.error("website-payment: read failed", got.error.code); return reply({ error: "The payment could not be checked. Please try again." }, 500); }
     const pay = got.data as Pay | null;
-    if (!pay) return reply({ error: "Payment nahi mila." }, 404);
+    if (!pay) return reply({ error: "Payment not found." }, 404);
 
     if (action === "verify") {
       const orderId = String(body?.razorpay_order_id ?? "").trim();
       const paymentId = String(body?.razorpay_payment_id ?? "").trim();
       const signature = String(body?.razorpay_signature ?? "").trim();
       if (!RZP_ID.test(orderId) || !RZP_ID.test(paymentId) || !HEX64.test(signature)) return reply({ error: "Invalid payment details." }, 400);
-      if (pay.razorpay_order_id !== orderId) { console.error("website-payment: order mismatch", pay.id); return reply({ error: "Payment match nahi hua. Support se baat karein." }, 400); }
+      if (pay.razorpay_order_id !== orderId) { console.error("website-payment: order mismatch", pay.id); return reply({ error: "The payment does not match. Please contact support." }, 400); }
       const expected = await hmacSha256Hex(keySecret, `${orderId}|${paymentId}`);
-      if (!timingSafeEqual(expected, signature.toLowerCase())) return reply({ error: "Payment confirm nahi hua." }, 400);
+      if (!timingSafeEqual(expected, signature.toLowerCase())) return reply({ error: "The payment is not confirmed." }, 400);
       const { data, error } = await markPaid(orderId, paymentId, pay.amount_paise);
-      if (error || !["paid", "already_paid"].includes(String(data))) { console.error("website-payment: mark paid failed", error?.code ?? data); return reply({ error: "Payment abhi confirm nahi ho paya. Thodi der mein apne aap ho jayega." }, 500); }
+      if (error || !["paid", "already_paid"].includes(String(data))) { console.error("website-payment: mark paid failed", error?.code ?? data); return reply({ error: "The payment is not confirmed yet. It completes by itself in a few minutes." }, 500); }
       return reply({ success: true, result: data });
     }
 
@@ -140,6 +146,6 @@ Deno.serve(async (req) => {
     return reply({ success: true, result: m.data });
   } catch (e) {
     console.error("website-payment: unexpected error", e instanceof Error ? e.message : "unknown");
-    return reply({ error: "Payment poora nahi ho paya. Dobara koshish karein." }, 500);
+    return reply({ error: "The payment did not complete. Please try again." }, 500);
   }
 });

@@ -38,15 +38,15 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     LaunchedEffect(Unit) { rpc("vendor_list_staff", emptyMap(), ::apply) }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("👥 Staff aur permissions", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Staff apne number se isi app mein login karta hai aur sirf apne role ka kaam dekhta hai. Paisa, wallet, plan aur settings sirf aapke paas rehte hain. Order accept, cancel aur deliver bhi aap hi karte hain.",
+            Text("👥 Staff and permissions", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Text("Staff log in to this app with their own number and see only the work of their role. Money, wallet, plan and settings stay with you. Only you accept, cancel and deliver orders.",
                 fontSize = 13.sp, color = Muted)
             val l = list
             if (l == null) { if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error) else LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
             if (!l.allowed) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔒 Ye ${l.planName} plan mein hai.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onOpenPlan) { Text("Plan dekhein") }
+                    Text("🔒 This is in the ${l.planName} plan.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onOpenPlan) { Text("See plans") }
                 }
                 return@Column
             }
@@ -55,24 +55,24 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${s.name} · ${StaffList.roleName(s.role)}", fontWeight = FontWeight.SemiBold)
-                            Text("${s.phone} · ${if (s.status == "active") "Jud gaya" else if (s.codeValid) "Code bheja, judna baaki" else "Code purana ho gaya"}", fontSize = 12.sp, color = Muted)
+                            Text("${s.phone} · ${if (s.status == "active") "Joined" else if (s.codeValid) "Code sent, not joined yet" else "Code expired"}", fontSize = 12.sp, color = Muted)
                         }
                         var menu by remember { mutableStateOf(false) }
                         Box {
-                            TextButton(onClick = { menu = true }) { Text("Badlein") }
+                            TextButton(onClick = { menu = true }) { Text("Change") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 listOf("orders", "stock", "manager").filter { it != s.role }.forEach { r ->
                                     DropdownMenuItem(text = { Text("Role: ${StaffList.roleName(r)}") }, onClick = { menu = false; rpc("vendor_set_staff_role", mapOf("p_staff_id" to s.id, "p_role" to r), ::apply) })
                                 }
-                                if (s.status == "invited") DropdownMenuItem(text = { Text("Naya code") }, onClick = { menu = false; rpc("vendor_staff_code", mapOf("p_staff_id" to s.id), ::apply) })
-                                DropdownMenuItem(text = { Text("Staff se hatayein", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; rpc("vendor_remove_staff", mapOf("p_staff_id" to s.id), ::apply) })
+                                if (s.status == "invited") DropdownMenuItem(text = { Text("New code") }, onClick = { menu = false; rpc("vendor_staff_code", mapOf("p_staff_id" to s.id), ::apply) })
+                                DropdownMenuItem(text = { Text("Remove from staff", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; rpc("vendor_remove_staff", mapOf("p_staff_id" to s.id), ::apply) })
                             }
                         }
                     }
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-            if (l.staff.size < 10) OutlinedButton(onClick = { adding = true }) { Text("+ Staff jodein") }
+            if (l.staff.size < 10) OutlinedButton(onClick = { adding = true }) { Text("+ Add staff") }
         }
     }
     if (adding) {
@@ -82,10 +82,10 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
         var busy by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!busy) adding = false },
-            title = { Text("Staff jodein") },
+            title = { Text("Add staff") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it.take(60) }, singleLine = true, label = { Text("Naam") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it.take(60) }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = phone, onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16) }, singleLine = true, label = { Text("Mobile number") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
                     listOf("orders", "stock", "manager").forEach { r ->
@@ -99,20 +99,20 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
             confirmButton = { Button(enabled = !busy && name.isNotBlank() && phone.count(Char::isDigit) >= 10, onClick = {
                 busy = true
                 rpc("vendor_add_staff", mapOf("p_name" to name.trim(), "p_phone" to phone.trim(), "p_role" to role)) { j, e -> busy = false; apply(j, e); if (e == null) adding = false }
-            }) { Text("Jodein") } },
-            dismissButton = { TextButton(enabled = !busy, onClick = { adding = false }) { Text("Band karein") } }
+            }) { Text("Add") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { adding = false }) { Text("Close") } }
         )
     }
     code?.let { (who, c) ->
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("$who ka code: $c") },
-            text = { Text("Ye code 48 ghante chalega aur ek hi baar dikhega. $who ko bhejein: Sndmart vendor app kholein, \"Staff hain? Code se judein\" dabayein, apna number aur ye code daalein.", fontSize = 14.sp) },
+            title = { Text("Code for $who: $c") },
+            text = { Text("This code works for 48 hours and is shown only once. Send it to $who: open the Sndmart vendor app, tap \"Are you staff? Join with a code\", and enter your number and this code.", fontSize = 14.sp) },
             confirmButton = { Button(onClick = {
-                val text = "Sndmart vendor app mein staff ke roop mein judne ka code: $c (48 ghante tak). App kholein > \"Staff hain? Code se judein\"."
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Code bhejein"))
-            }) { Text("Share karein") } },
-            dismissButton = { TextButton(onClick = { code = null }) { Text("Ho gaya") } }
+                val text = "Code to join as staff in the Sndmart vendor app: $c (valid for 48 hours). Open the app > \"Are you staff? Join with a code\"."
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Send the code"))
+            }) { Text("Share") } },
+            dismissButton = { TextButton(onClick = { code = null }) { Text("Done") } }
         )
     }
 }

@@ -72,7 +72,7 @@ fun DashboardScreen(
             Surface(onClick = onOpenWebsite, shape = RoundedCornerShape(16.dp), color = if (websiteLive) Color(0xFFDCFCE7) else Color(0xFFEFF6FF), border = BorderStroke(1.dp, if (websiteLive) Color(0xFF16A34A) else Color(0xFF93C5FD)), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(if (websiteLive) "My Website" else "Apni website banayein", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        Text(if (websiteLive) "My Website" else "Create your own website", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                         Text(if (websiteLive) (websiteUrl ?: "Your website is on") else if (deliveryMode?.isOwn == true) "Take orders on your own website at your own rates. You deliver them yourself." else "Take orders on your own website at your own rates. Sndmart riders deliver.", fontSize = 12.sp, color = Color(0xFF64748B))
                     }
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF64748B))

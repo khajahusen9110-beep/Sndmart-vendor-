@@ -9,39 +9,39 @@ object WebsiteIdeas {
 
     private fun of(line: String, specs: String, vararg looks: String) = Ideas(looks.toList(), line, specs.split(",").map { it.trim() })
 
-    val HOTEL = of("Since 1998, ghar jaisa swaad", "", "Royal, laal aur sunehra", "Street food, bold", "Ghar jaisa, halka rang")
-    private val SHOP = of("Aapke mohalle ki dukaan", "Brand, Size, Colour, Material, Warranty", "Taaza aur hara", "Simple aur tez", "Tyohaar wala look")
+    val HOTEL = of("Since 1998, tastes like home", "", "Royal, red and gold", "Street food, bold", "Homely, light colours")
+    private val SHOP = of("Your neighbourhood shop", "Brand, Size, Colour, Material, Warranty", "Fresh and green", "Simple and fast", "Festive look")
 
     val BY_CATEGORY: Map<String, Ideas> = mapOf(
-        "kirana" to of("Mahine ka poora ration, ek order mein", "Brand, Weight, Type, Best before", "Hara aur safed, saaf suthra", "Peela, offers upar dikhein", "Simple aur tez, chhote cards"),
-        "vegetables_fruits" to of("Subah ki mandi, aapke ghar", "Weight, From, Type", "Taaza hara, badi photos", "Kisan ke khet jaisa", "Halka rang, gol photos"),
-        "bakery_sweets" to of("Har khushi ke liye cake", "Weight, Flavour, Egg or eggless, Serves", "Gulabi aur cream, meetha look", "Royal, chocolate aur sunehra", "Bachchon ki party jaisa"),
-        "dairy" to of("Subah ka doodh, samay par", "Fat, Weight, Type, Best before", "Neela aur safed, thanda look", "Gaon ka taaza doodh", "Simple aur saaf"),
-        "dry_fruits" to of("Ghar aur gift ke liye mewa", "Weight, Grade, From, Pack", "Shahi, bhoora aur sunehra", "Gift box jaisa premium", "Halka cream, simple"),
-        "meat_fish" to of("Aaj ka cut, aapki pasand ka", "Weight, Cut, Cleaned, Pieces", "Laal aur safed, saaf", "Kaala, bold", "Samundar jaisa neela"),
-        "ice_cream" to of("Garmi ka meetha jawab", "Flavour, Quantity, Egg or eggless", "Gulabi, thanda aur mazedaar", "Bachchon wala rang birangi", "Neela aur safed, baraf jaisa"),
-        "electronics" to of("Naye gadgets, apni dukaan se", "Model, Display, RAM, Storage, Battery, Colour, Warranty", "Kaala aur neela, tech look", "Safed, bilkul saaf", "Offers bade aur bold"),
-        "stationery" to of("School aur office ka sab kuch", "Pages, Size, Class, Subject, Pack", "Neela aur peela, school jaisa", "Rang birangi, bachchon wala", "Simple aur saaf"),
-        "baby_kids" to of("Chhoton ke liye pyaari cheezein", "Age, Size, Material, Colour, Pack", "Halka gulabi aur neela, pyaara", "Rang birangi, khilone jaisa", "Naram rang, simple"),
-        "pets" to of("Aapke dost ka khayal", "For, Age, Weight, Flavour", "Orange, khush mizaaj", "Hara, natural look", "Paw prints wala mazedaar look"),
-        "gifts_flowers" to of("Phoolon se kahiye", "Flowers, Colour, Size, Occasion", "Laal gulab, romantic", "Halka gulabi, naram", "Shaadi jaisa royal"),
-        "personalised" to of("Aapki photo, aapka naam", "Size, Material, Frame, Print", "Yaadon jaisa garam rang", "Rang birangi, mazedaar", "Safed, photo par dhyan"),
-        "printing" to of("Card, banner, print: jaisa aap chahein", "Size, Paper, Colour, Quantity, Finish", "Baingani, creative studio", "Kaala aur peela, bold", "Saaf, office jaisa"),
-        "beauty" to of("Aapki roz ki chamak", "Shade, Quantity, Skin type, Brand", "Gulabi, naram aur classy", "Kaala aur sunehra, luxury", "Natural, halka hara"),
-        "footwear" to of("Aapke size ka agla joda", "Size, Material, Colour, For", "Kaala aur safed, street style", "Sporty, laal", "Classy, bhoora"),
-        "jewellery" to of("Khaas dinon ke gehne", "Metal, Purity, Weight, Stone, Size", "Maroon aur sunehra, shahi", "Safed aur sunehra, naram", "Dulhan jaisa royal"),
-        "watches" to of("Har din ka saathi", "Dial, Strap, Colour, Water proof, Warranty", "Gehra neela aur tamba, luxury", "Safed, minimal", "Sporty, kaala"),
-        "bags" to of("School, office aur safar ke bags", "Size, Material, Pockets, Colour, Warranty", "Chamde jaisa bhoora", "Safar wala, sporty", "Rang birangi, school ke liye"),
-        "home_kitchen" to of("Ghar ke dil ke liye", "Size, Material, Capacity, Pieces, Induction", "Garam mitti jaisa rang", "Safed aur hara, saaf", "Modern, bada photo"),
-        "furniture" to of("Ghar jaisa aap chahein", "Size, Material, Wood, Colour, Seats, Warranty", "Lakdi jaisa, khula khula", "Hara aur cream, showroom look", "Modern, safed"),
-        "hardware" to of("Har kaam ka auzaar", "Size, Brand, Power, Material, Warranty", "Orange aur kaala, mazboot", "Peela, dukaan ke board jaisa", "Saaf list, details upar"),
-        "electrical" to of("Lights, wires, fans, switches", "Watt, Size, Length, Colour, Warranty", "Neela aur peela, bright", "Kaala, tech look", "Saaf list, details upar"),
-        "plumbing" to of("Pipe, tap aur bathroom ka saman", "Size, Material, Finish, Length, Warranty", "Paani jaisa neela", "Safed, bathroom showroom", "Saaf list, details upar"),
-        "sports_toys" to of("Roz khelo, zyada khelo", "Size, Weight, Age, Material, For", "Laal, josh wala", "Bachchon wala rang birangi", "Kaala, gym jaisa"),
-        "automobile" to of("Aapki gaadi ke parts", "Fits, Size, Brand, Grade, Warranty", "Kaala aur laal, garage look", "Neela, saaf", "Peela, bold"),
-        "agri" to of("Kisan ka bharosemand saathi", "Crop, Season, Covers, Weight, Type", "Khet jaisa hara", "Mitti aur suraj ke rang", "Saaf list, details upar"),
-        "pooja" to of("Pooja ka saara saman", "Size, Material, Weight, Contains", "Kesari aur laal, shubh", "Mandir jaisa sunehra", "Diwali wala look"),
-        "cleaning" to of("Chamakta ghar, aasaani se", "Quantity, For, Pack, Smell", "Neela aur safed, saaf", "Hara, natural", "Simple aur tez")
+        "kirana" to of("The whole month's groceries in one order", "Brand, Weight, Type, Best before", "Green and white, clean", "Yellow, offers at the top", "Simple and fast, small cards"),
+        "vegetables_fruits" to of("Fresh from the morning market to your home", "Weight, From, Type", "Fresh green, large photos", "Like a farmer's field", "Light colours, round photos"),
+        "bakery_sweets" to of("A cake for every celebration", "Weight, Flavour, Egg or eggless, Serves", "Pink and cream, sweet look", "Royal, chocolate and gold", "Like a children's party"),
+        "dairy" to of("Morning milk, right on time", "Fat, Weight, Type, Best before", "Blue and white, cool look", "Fresh village milk", "Simple and clean"),
+        "dry_fruits" to of("Dry fruits for home and gifts", "Weight, Grade, From, Pack", "Royal, brown and gold", "Premium, like a gift box", "Light cream, simple"),
+        "meat_fish" to of("Today's cut, just as you like it", "Weight, Cut, Cleaned, Pieces", "Red and white, clean", "Black, bold", "Blue like the sea"),
+        "ice_cream" to of("The sweet answer to summer", "Flavour, Quantity, Egg or eggless", "Pink, cool and fun", "Bright colours for children", "Blue and white, like ice"),
+        "electronics" to of("New gadgets from your own shop", "Model, Display, RAM, Storage, Battery, Colour, Warranty", "Black and blue, tech look", "White, very clean", "Big, bold offers"),
+        "stationery" to of("Everything for school and office", "Pages, Size, Class, Subject, Pack", "Blue and yellow, like school", "Colourful, for children", "Simple and clean"),
+        "baby_kids" to of("Lovely things for little ones", "Age, Size, Material, Colour, Pack", "Light pink and blue, lovely", "Colourful, like toys", "Soft colours, simple"),
+        "pets" to of("Care for your best friend", "For, Age, Weight, Flavour", "Orange, cheerful", "Green, natural look", "Fun look with paw prints"),
+        "gifts_flowers" to of("Say it with flowers", "Flowers, Colour, Size, Occasion", "Red roses, romantic", "Light pink, soft", "Royal, like a wedding"),
+        "personalised" to of("Your photo, your name", "Size, Material, Frame, Print", "Warm colours, like memories", "Colourful and fun", "White, the photo comes first"),
+        "printing" to of("Cards, banners, prints: just as you want", "Size, Paper, Colour, Quantity, Finish", "Purple, creative studio", "Black and yellow, bold", "Clean, like an office"),
+        "beauty" to of("Your everyday glow", "Shade, Quantity, Skin type, Brand", "Pink, soft and classy", "Black and gold, luxury", "Natural, light green"),
+        "footwear" to of("Your next pair, in your size", "Size, Material, Colour, For", "Black and white, street style", "Sporty, red", "Classy, brown"),
+        "jewellery" to of("Jewellery for special days", "Metal, Purity, Weight, Stone, Size", "Maroon and gold, royal", "White and gold, soft", "Royal, bridal look"),
+        "watches" to of("A companion for every day", "Dial, Strap, Colour, Water proof, Warranty", "Deep blue and copper, luxury", "White, minimal", "Sporty, black"),
+        "bags" to of("Bags for school, office and travel", "Size, Material, Pockets, Colour, Warranty", "Leather brown", "Travel look, sporty", "Colourful, for school"),
+        "home_kitchen" to of("For the heart of your home", "Size, Material, Capacity, Pieces, Induction", "Warm earthy colours", "White and green, clean", "Modern, large photo"),
+        "furniture" to of("A home just as you want it", "Size, Material, Wood, Colour, Seats, Warranty", "Wood look, open and airy", "Green and cream, showroom look", "Modern, white"),
+        "hardware" to of("A tool for every job", "Size, Brand, Power, Material, Warranty", "Orange and black, strong", "Yellow, like a shop board", "Clean list, details at the top"),
+        "electrical" to of("Lights, wires, fans, switches", "Watt, Size, Length, Colour, Warranty", "Blue and yellow, bright", "Black, tech look", "Clean list, details at the top"),
+        "plumbing" to of("Everything for pipes, taps and bathrooms", "Size, Material, Finish, Length, Warranty", "Blue like water", "White, bathroom showroom", "Clean list, details at the top"),
+        "sports_toys" to of("Play daily, play more", "Size, Weight, Age, Material, For", "Red, full of energy", "Bright colours for children", "Black, gym look"),
+        "automobile" to of("Parts for your vehicle", "Fits, Size, Brand, Grade, Warranty", "Black and red, garage look", "Blue, clean", "Yellow, bold"),
+        "agri" to of("The farmer's trusted partner", "Crop, Season, Covers, Weight, Type", "Green like the fields", "Earth and sun colours", "Clean list, details at the top"),
+        "pooja" to of("Everything for your pooja", "Size, Material, Weight, Contains", "Saffron and red, auspicious", "Golden, like a temple", "Diwali look"),
+        "cleaning" to of("A shining home, made easy", "Quantity, For, Pack, Smell", "Blue and white, clean", "Green, natural", "Simple and fast")
     )
 
     /** Shops where "Veg only" means something to a customer. */

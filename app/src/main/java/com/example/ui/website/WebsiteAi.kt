@@ -33,13 +33,16 @@ private val AiSoft = Color(0xFFEEF2FF)
 private fun colorOf(hex: String?): Color = if (hex != null && hex.isNotBlank() && WebsiteMath.isValidColor(hex)) Color(("FF" + hex.removePrefix("#")).toLong(16)) else Color.LightGray
 
 @Composable
-private fun LeftLine(left: WebsiteAiLeft?, onOpenPlan: () -> Unit) {
+internal fun WebsiteAiLeftLine(left: WebsiteAiLeft?, need: Int, onOpenPlan: () -> Unit) {
     if (left == null) return
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (left.credits > 0) "Is mahine ${left.monthLeft} baaki + ${left.credits} credits" else "Is mahine ${left.monthLeft} baaki", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
-        if (left.left == 0) TextButton(onClick = onOpenPlan) { Text("Credits lein") }
+        Text("${left.left} AI ${if (left.left == 1) "credit" else "credits"} left", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+        if (left.left < need) TextButton(onClick = onOpenPlan) { Text("Recharge") }
     }
 }
+
+/** " (5 credits)" behind a button's words; nothing while the prices are not loaded */
+internal fun WebsiteAiLeft?.costNote(kind: String): String = if (this == null || costs.isEmpty()) "" else " (${costLabel(kind)})"
 
 /**
  * The vendor says in any language how the website should look; the AI makes three complete designs, or changes the current one.
@@ -63,25 +66,25 @@ fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Bo
     Surface(shape = RoundedCornerShape(16.dp), color = AiSoft, border = BorderStroke(1.dp, Color(0xFFC7D2FE)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("✨ AI designer", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = AiInk)
-            Text("Apni bhasha mein likhein ki website kaisi chahiye: Hindi, Kannada, English ya Hinglish.", fontSize = 13.sp, color = Muted)
+            Text("Describe the website you want in your own words, in English or ಕನ್ನಡ.", fontSize = 13.sp, color = Muted)
             OutlinedTextField(value = words, onValueChange = { words = it.take(400) }, minLines = 2, modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Jaise: ${looks.first()}", fontSize = 14.sp) })
+                placeholder = { Text("For example: ${looks.first()}", fontSize = 14.sp) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 looks.forEach { t ->
                     AssistChip(onClick = { words = t }, label = { Text(t, fontSize = 12.sp) })
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = enabled && !busy && words.trim().length >= 3, onClick = { ask("new") }) { Text("3 design banayein") }
-                if (hasDesign) OutlinedButton(enabled = enabled && !busy && words.trim().length >= 3, onClick = { busy = true; beforeEdit { err -> if (err == null) ask("edit") else { busy = false; error = err } } }) { Text("Abhi wale mein badlein") }
+                Button(enabled = enabled && !busy && words.trim().length >= 3, onClick = { ask("new") }) { Text("Create 3 designs" + actions.left.costNote("design")) }
+                if (hasDesign) OutlinedButton(enabled = enabled && !busy && words.trim().length >= 3, onClick = { busy = true; beforeEdit { err -> if (err == null) ask("edit") else { busy = false; error = err } } }) { Text("Change the current one" + actions.left.costNote("edit")) }
             }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("AI design bana raha hai, 10 se 40 second lagte hain…", fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                Text("AI is making the designs. It takes 10 to 40 seconds…", fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             if (designs.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(designs) { d -> DesignCard(d, enabled && !busy) { onTry(d) } } }
-            LeftLine(actions.left, actions.onOpenPlan)
+            WebsiteAiLeftLine(actions.left, actions.left?.cost("design") ?: 0, actions.onOpenPlan)
         }
     }
 }
@@ -104,8 +107,8 @@ private fun DesignCard(d: WebsiteAiDesign, enabled: Boolean, onTry: () -> Unit) 
                 Box(Modifier.width(56.dp).height(12.dp).background(colorOf(x.accent), if (x.buttonStyle == "pill") CircleShape else RoundedCornerShape(if (x.buttonStyle == "square") 0.dp else 4.dp)))
             }
             Text(d.name, fontWeight = FontWeight.Bold)
-            d.how?.let { Text("AI ne kaise banaya: $it", fontSize = 12.sp, color = Muted) }
-            Button(enabled = enabled, onClick = onTry, modifier = Modifier.fillMaxWidth()) { Text("Lagakar dekhein") }
+            d.how?.let { Text("How AI made it: $it", fontSize = 12.sp, color = Muted) }
+            Button(enabled = enabled, onClick = onTry, modifier = Modifier.fillMaxWidth()) { Text("Try it") }
         }
     }
 }
@@ -114,7 +117,7 @@ private fun DesignCard(d: WebsiteAiDesign, enabled: Boolean, onTry: () -> Unit) 
 @Composable
 fun WebsiteAiWriteButton(kind: String, actions: WebsiteAiActions, onPick: (WebsiteAiText) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("✨ AI se likhwayein", color = AiInk) }
+    TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("✨ Write with AI", color = AiInk) }
     if (!open) return
     var words by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -122,16 +125,16 @@ fun WebsiteAiWriteButton(kind: String, actions: WebsiteAiActions, onPick: (Websi
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) open = false },
-        title = { Text(when (kind) { "about" -> "About us likhwayein"; "announcement" -> "Offer line likhwayein"; "banner" -> "Banner likhwayein"; "seo" -> "Google search ke liye likhwayein"; else -> "Ek line likhwayein" }) },
+        title = { Text(when (kind) { "about" -> "Write About us"; "announcement" -> "Write an offer line"; "banner" -> "Write the banner"; "seo" -> "Write the Google search text"; else -> "Write one line" }) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = words, onValueChange = { words = it.take(300) }, minLines = 2, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Kya batana hai? (apni bhasha mein)") })
+                    label = { Text("What should it say? (English or ಕನ್ನಡ)") })
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("AI likh raha hai…", modifier = Modifier.padding(start = 8.dp))
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("AI is writing…", modifier = Modifier.padding(start = 8.dp))
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                if (texts.isNotEmpty()) Text("Jo pasand aaye us par tap karein:", fontSize = 13.sp, color = Muted)
+                if (texts.isNotEmpty()) Text("Tap the one you like:", fontSize = 13.sp, color = Muted)
                 texts.forEach { t ->
                     Surface(shape = RoundedCornerShape(10.dp), color = AiSoft, modifier = Modifier.fillMaxWidth().clickable { onPick(t); open = false }) {
                         Column(Modifier.padding(10.dp)) {
@@ -141,49 +144,15 @@ fun WebsiteAiWriteButton(kind: String, actions: WebsiteAiActions, onPick: (Websi
                         }
                     }
                 }
-                LeftLine(actions.left) { open = false; actions.onOpenPlan() }
+                WebsiteAiLeftLine(actions.left, actions.left?.cost("write") ?: 0) { open = false; actions.onOpenPlan() }
             }
         },
         confirmButton = {
             Button(enabled = !busy, onClick = {
                 busy = true; error = null
                 actions.onAsk(mapOf("action" to "write", "kind" to kind, "words" to words.trim())) { a, err -> busy = false; error = err; if (a != null) texts = a.texts }
-            }) { Text(if (texts.isEmpty()) "Likhwayein" else "Naye likhwayein") }
+            }) { Text((if (texts.isEmpty()) "Write" else "Write new ones") + actions.left.costNote("write")) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = { open = false }) { Text("Band karein") } }
+        dismissButton = { TextButton(enabled = !busy, onClick = { open = false }) { Text("Close") } }
     )
-}
-
-/** Plan tab: this month's AI uses, bought credits, and buying more. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun WebsiteAiCredits(left: WebsiteAiLeft, walletAvailable: Double, actions: WebsitePlanActions) {
-    var pack by rememberSaveable { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var askWallet by remember { mutableStateOf(false) }
-    val n = if (pack in left.packs) pack else left.packs.firstOrNull() ?: 0
-    val total = left.creditPrice * n
-    if (askWallet) AlertDialog(
-        onDismissRequest = { askWallet = false },
-        title = { Text("Wallet se ${WebsiteMath.rupees(total)} payment?") },
-        text = { Text("$n AI credits milenge.") },
-        confirmButton = { TextButton(onClick = { askWallet = false; busy = true; message = null; actions.onPayFromWallet("ai_credits", n) { err -> busy = false; message = err ?: "$n credits mil gaye." } }) { Text("Haan, payment karein") } },
-        dismissButton = { TextButton(onClick = { askWallet = false }) { Text("Nahi") } }
-    )
-    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE2E8F0)), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("✨ AI designer aur writer", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Is mahine: ${left.monthLeft} / ${left.monthLimit} baaki. Kharide hue credits: ${left.credits}.", fontSize = 14.sp)
-            Text("Pehle mahine wale use hote hain. Credits agle mahine bhi chalte hain.", fontSize = 12.sp, color = Muted)
-            if (left.packs.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { left.packs.forEach { p -> FilterChip(selected = p == n, onClick = { pack = p }, label = { Text("$p credits") }) } }
-                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = { busy = true; message = null; actions.onPayOnline("ai_credits", n) { err -> busy = false; message = err } }) {
-                    Text(if (busy) "Ruko…" else "UPI se ${WebsiteMath.rupees(total)} payment karein")
-                }
-                OutlinedButton(enabled = !busy && walletAvailable >= total, modifier = Modifier.fillMaxWidth(), onClick = { askWallet = true }) { Text("Wallet se (${WebsiteMath.rupees(walletAvailable.coerceAtLeast(0.0))} hai)") }
-            }
-            message?.let { Text(it, fontSize = 13.sp) }
-        }
-    }
 }

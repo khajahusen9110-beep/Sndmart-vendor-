@@ -38,8 +38,11 @@ class WebsiteAiTest {
     }
 
     @Test fun readsWhatIsLeft() {
-        val l = WebsiteAiLeft.from(JSONObject("""{"month_limit":100,"month_left":3,"credits":25,"left":28,"credit_price":1.5,"packs":[25,50]}"""))!!
-        assertEquals(28, l.left); assertEquals(1.5, l.creditPrice, 0.0); assertEquals(listOf(25, 50), l.packs)
+        val l = WebsiteAiLeft.from(JSONObject("""{"month_limit":100,"month_left":3,"credits":25,"left":28,"costs":{"design":5,"write":1},"packs":[{"n":50,"price":99},{"n":100,"price":179}]}"""))!!
+        assertEquals(28, l.left); assertEquals(listOf(CreditPack(50, 99), CreditPack(100, 179)), l.packs)
+        assertEquals("5 credits", l.costLabel("design")); assertEquals("1 credit", l.costLabel("write")); assertEquals(1, l.cost("photo"))
+        // an older server sends plain numbers: no packs to buy instead of a crash
+        assertEquals(emptyList<CreditPack>(), WebsiteAiLeft.from(JSONObject("""{"month_left":3,"credits":0,"credit_price":2,"packs":[25,50]}"""))!!.packs)
         assertNull(WebsiteAiLeft.from(null))
     }
 }

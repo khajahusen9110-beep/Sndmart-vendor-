@@ -40,9 +40,9 @@ data class StaffList(val allowed: Boolean, val planName: String, val staff: List
 
         fun roleName(role: String): String = when (role) { "orders" -> "Orders"; "stock" -> "Stock"; "manager" -> "Manager"; else -> role }
         fun roleLine(role: String): String = when (role) {
-            "orders" -> "Aaj ke orders dekhe, banana shuru aur ready kare"
-            "stock" -> "Products ka stock aur in-stock / out-of-stock"
-            "manager" -> "Orders, stock aur aaj ki sale"
+            "orders" -> "Sees today's orders, starts preparing them and marks them ready"
+            "stock" -> "Product stock and in-stock / out-of-stock"
+            "manager" -> "Orders, stock and today's sales"
             else -> ""
         }
     }

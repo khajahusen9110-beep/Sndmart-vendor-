@@ -32,19 +32,19 @@ data class BulkPrices(val allowed: Boolean, val planName: String, val products: 
             val tiers = mutableListOf<BulkTier>()
             for ((q, p) in rows) {
                 if (q.isBlank() && p.isBlank()) continue
-                val qty = q.trim().toIntOrNull() ?: return null to "Quantity poori ginti mein likhein."
-                val price = p.trim().toDoubleOrNull() ?: return null to "Rate number mein likhein."
-                if (qty < 2) return null to "Quantity 2 ya zyada honi chahiye."
+                val qty = q.trim().toIntOrNull() ?: return null to "Enter the quantity as a whole number."
+                val price = p.trim().toDoubleOrNull() ?: return null to "Enter the rate as a number."
+                if (qty < 2) return null to "The quantity must be 2 or more."
                 tiers += BulkTier(qty, price)
             }
             val sorted = tiers.sortedBy { it.minQty }
-            if (sorted.map { it.minQty }.toSet().size != sorted.size) return null to "Har quantity alag honi chahiye."
+            if (sorted.map { it.minQty }.toSet().size != sorted.size) return null to "Every quantity must be different."
             var last = normalPrice
             for (t in sorted) {
-                if (t.price <= 0 || t.price >= last) return null to "Zyada quantity par rate kam hona chahiye."
+                if (t.price <= 0 || t.price >= last) return null to "A larger quantity needs a lower rate."
                 last = t.price
             }
-            if (sorted.size > 4) return null to "Ek product par 4 rate tak."
+            if (sorted.size > 4) return null to "Up to 4 rates for one product."
             return sorted to null
         }
     }

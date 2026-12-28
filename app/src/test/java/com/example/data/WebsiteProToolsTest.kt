@@ -12,11 +12,11 @@ class WebsiteProToolsTest {
         val (ok, none) = BulkPrices.parse(listOf("25" to "50", "10" to "55", "" to ""), 60.0)
         assertNull(none)
         assertEquals(listOf(10, 25), ok!!.map { it.minQty })
-        assertEquals("Zyada quantity par rate kam hona chahiye.", BulkPrices.parse(listOf("10" to "60"), 60.0).second)
-        assertEquals("Zyada quantity par rate kam hona chahiye.", BulkPrices.parse(listOf("10" to "50", "25" to "55"), 60.0).second)
-        assertEquals("Quantity 2 ya zyada honi chahiye.", BulkPrices.parse(listOf("1" to "50"), 60.0).second)
-        assertEquals("Har quantity alag honi chahiye.", BulkPrices.parse(listOf("10" to "55", "10" to "50"), 60.0).second)
-        assertEquals("Rate number mein likhein.", BulkPrices.parse(listOf("10" to "abc"), 60.0).second)
+        assertEquals("A larger quantity needs a lower rate.", BulkPrices.parse(listOf("10" to "60"), 60.0).second)
+        assertEquals("A larger quantity needs a lower rate.", BulkPrices.parse(listOf("10" to "50", "25" to "55"), 60.0).second)
+        assertEquals("The quantity must be 2 or more.", BulkPrices.parse(listOf("1" to "50"), 60.0).second)
+        assertEquals("Every quantity must be different.", BulkPrices.parse(listOf("10" to "55", "10" to "50"), 60.0).second)
+        assertEquals("Enter the rate as a number.", BulkPrices.parse(listOf("10" to "abc"), 60.0).second)
         assertTrue(BulkPrices.parse(emptyList(), 60.0).first!!.isEmpty())
     }
 

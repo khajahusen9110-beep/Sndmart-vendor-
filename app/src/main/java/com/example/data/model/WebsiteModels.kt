@@ -22,7 +22,10 @@ data class WebsiteRules(
     val commissionPercent: Double,
     val appCommissionPercent: Double,
     val subscriptionPlanEnabled: Boolean,
-    val subscriptionPrice: Double
+    val subscriptionPrice: Double,
+    /** Sndmart's share of website orders on the Growth plan, and the payment gateway's fee on orders paid online (every plan) */
+    val growthCommissionPercent: Double = 0.0,
+    val paymentFeePercent: Double = 0.0
 ) {
     companion object {
         val DEFAULT = WebsiteRules(5.0, 50.0, 10.0, -300.0, -200.0, 5.0, 15.0, false, 999.0)
@@ -35,7 +38,9 @@ data class WebsiteRules(
             commissionPercent = o.num("commission_percent", 5.0),
             appCommissionPercent = o.num("app_commission_percent", 15.0),
             subscriptionPlanEnabled = o.optBoolean("subscription_plan_enabled", false),
-            subscriptionPrice = o.num("subscription_price", 999.0)
+            subscriptionPrice = o.num("subscription_price", 999.0),
+            growthCommissionPercent = o.num("growth_commission_percent", 0.0),
+            paymentFeePercent = o.num("payment_fee_percent", 0.0)
         )
     }
 }

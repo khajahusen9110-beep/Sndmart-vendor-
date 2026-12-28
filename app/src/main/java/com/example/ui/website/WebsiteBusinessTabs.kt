@@ -82,17 +82,17 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
         rpc("vendor_export", mapOf("p_kind" to kind, "p_from" to WebsiteMath.dayFromToday(-(days - 1)), "p_to" to WebsiteMath.dayFromToday(0))) { raw, err ->
             busy = false
             if (err != null) message = err
-            else raw?.let { r -> val csv = Csv.fromRows(r, Csv.COLUMNS[kind].orEmpty()); if (csv.isBlank()) message = "Is samay mein kuch nahi mila." else share(context, title, csv, csv = true) }
+            else raw?.let { r -> val csv = Csv.fromRows(r, Csv.COLUMNS[kind].orEmpty()); if (csv.isBlank()) message = "Nothing found for this period." else share(context, title, csv, csv = true) }
         }
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1 to "Aaj", 7 to "7 din", 30 to "30 din", 90 to "90 din").forEach { (d, l) -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(l) }) }
+                listOf(1 to "Today", 7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (d, l) -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(l) }) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("all" to "Sab orders", "website" to "Website", "app" to "Sndmart app").forEach { (c, l) -> FilterChip(selected = channel == c, onClick = { channel = c }, label = { Text(l, fontSize = 12.sp) }) }
+                listOf("all" to "All orders", "website" to "Website", "app" to "Sndmart app").forEach { (c, l) -> FilterChip(selected = channel == c, onClick = { channel = c }, label = { Text(l, fontSize = 12.sp) }) }
             }
         }
         message?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -100,33 +100,33 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
         if (r == null && message == null) item { Box(Modifier.fillMaxWidth().padding(24.dp)) { CircularProgressIndicator(Modifier.align(Alignment.Center)) } }
         if (r != null) {
             item {
-                Card16("Bikri") {
+                Card16("Sales") {
                     Row2("Delivered orders", "${r.orders}")
-                    Row2("Items ki bikri", WebsiteMath.rupees(r.itemsSales))
-                    if (r.discounts > 0) Row2("Chhoot", "− ${WebsiteMath.rupees(r.discounts)}")
+                    Row2("Item sales", WebsiteMath.rupees(r.itemsSales))
+                    if (r.discounts > 0) Row2("Discount", "− ${WebsiteMath.rupees(r.discounts)}")
                     if (r.commission > 0) Row2("Sndmart commission", "− ${WebsiteMath.rupees(r.commission)}")
-                    if (r.deliveryFees > 0) Row2("Customer ki delivery fee", WebsiteMath.rupees(r.deliveryFees))
-                    Row2("Aapki kamai", WebsiteMath.rupees(r.earning), bold = true)
-                    Text("Ek order ka average ${WebsiteMath.rupees(r.averageOrder)} • UPI ${r.upi}, cash ${r.cash}" + (if (r.cancelled > 0) " • ${r.cancelled} cancel" else "") + (if (r.open > 0) " • ${r.open} abhi chal rahe" else ""), fontSize = 12.sp, color = Muted)
+                    if (r.deliveryFees > 0) Row2("Delivery fee from customers", WebsiteMath.rupees(r.deliveryFees))
+                    Row2("Your earnings", WebsiteMath.rupees(r.earning), bold = true)
+                    Text("Average order ${WebsiteMath.rupees(r.averageOrder)} • UPI ${r.upi}, cash ${r.cash}" + (if (r.cancelled > 0) " • ${r.cancelled} cancel" else "") + (if (r.open > 0) " • ${r.open} in progress" else ""), fontSize = 12.sp, color = Muted)
                 }
             }
             item {
-                Card16("Profit aur loss") {
+                Card16("Profit and loss") {
                     val p = r.profit
                     if (p == null) {
-                        Text("Har item ki apni keemat (cost) daal kar profit dekhein. Ye Pro plan mein hai.", fontSize = 13.sp)
-                        OutlinedButton(onClick = onOpenPlan) { Text("Plan dekhein") }
+                        Text("Enter what each item costs you to see your profit. This is in the Pro plan.", fontSize = 13.sp)
+                        OutlinedButton(onClick = onOpenPlan) { Text("See plans") }
                     } else {
-                        Row2("Kamai", WebsiteMath.rupees(r.earning))
-                        Row2("Saamaan ki keemat", "− ${WebsiteMath.rupees(p.cost)}")
-                        if (p.ownDeliveryCharges > 0) Text("Website orders ki delivery par Sndmart ka charge: ${WebsiteMath.rupees(p.ownDeliveryCharges)} (wallet se kata).", fontSize = 12.sp, color = Muted)
+                        Row2("Earnings", WebsiteMath.rupees(r.earning))
+                        Row2("Cost of goods", "− ${WebsiteMath.rupees(p.cost)}")
+                        if (p.ownDeliveryCharges > 0) Text("Sndmart's delivery charge for website orders: ${WebsiteMath.rupees(p.ownDeliveryCharges)} (taken from the wallet).", fontSize = 12.sp, color = Muted)
                         Row2("Profit", WebsiteMath.rupees(p.grossProfit), bold = true)
-                        if (p.itemsWithoutCost > 0) Text("${p.itemsWithoutCost} bike hue item ki keemat nahi daali hai; unka profit poora gina gaya. Bills tab mein keemat daalein.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        if (p.itemsWithoutCost > 0) Text("${p.itemsWithoutCost} sold items have no cost price, so all of their sales count as profit. Enter the cost in the Bills tab.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
             if (r.byDay.size > 1) item {
-                Card16("Din ke hisaab se") {
+                Card16("Day by day") {
                     val max = r.byDay.maxOf { it.sales }.coerceAtLeast(1.0)
                     r.byDay.takeLast(31).forEach { d ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,20 +140,20 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                 }
             }
             if (r.topItems.isNotEmpty()) item {
-                Card16("Sabse zyada bike") { r.topItems.forEach { t -> Row2("${t.name} × ${WebsiteMath.plain(t.qty)}", WebsiteMath.rupees(t.revenue)) } }
+                Card16("Best sellers") { r.topItems.forEach { t -> Row2("${t.name} × ${WebsiteMath.plain(t.qty)}", WebsiteMath.rupees(t.revenue)) } }
             }
         }
         low?.let { list ->
             item {
-                Card16("Stock kam (shop)") {
-                    if (list.isEmpty()) Text("Koi item kam nahi. Stock gine jaane wale item par alert aata hai jab stock alert ki ginti tak aa jaye.", fontSize = 13.sp, color = Muted)
-                    else list.forEach { i -> Row2(i.name, "${WebsiteMath.plain(i.stock)} bache (alert ${WebsiteMath.plain(i.alertAt)})") }
+                Card16("Low stock (shop)") {
+                    if (list.isEmpty()) Text("No item is low. You get an alert when the stock of a counted item falls to its alert number.", fontSize = 13.sp, color = Muted)
+                    else list.forEach { i -> Row2(i.name, "${WebsiteMath.plain(i.stock)} left (alert at ${WebsiteMath.plain(i.alertAt)})") }
                 }
             }
         }
         item {
             Card16("Data download (Excel/CSV)") {
-                Text("Chune hue din ke orders, aapke customers aur products ki file. Ye Pro plan mein hai.", fontSize = 13.sp, color = Muted)
+                Text("A file of the orders, customers and products for the days you chose. This is in the Pro plan.", fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy, onClick = { export("orders", "Orders") }) { Text("Orders") }
                     OutlinedButton(enabled = !busy, onClick = { export("customers", "Customers") }) { Text("Customers") }
@@ -188,20 +188,20 @@ fun WebsiteBillsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Card16("Bill ki details") {
-                Text("Har delivered website order ka bill apne aap banta hai, number ke saath. Customer use website par dekh sakta hai.", fontSize = 13.sp, color = Muted)
-                OutlinedTextField(value = legal, onValueChange = { legal = it.take(120) }, label = { Text("Bill par naam (registered naam)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = address, onValueChange = { address = it.take(300) }, label = { Text("Bill ka pata") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = prefix, onValueChange = { prefix = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) }, label = { Text("Bill number ka shuru, jaise INV") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Card16("Bill details") {
+                Text("Every delivered website order gets a numbered bill by itself. The customer can see it on the website.", fontSize = 13.sp, color = Muted)
+                OutlinedTextField(value = legal, onValueChange = { legal = it.take(120) }, label = { Text("Name on the bill (registered name)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = address, onValueChange = { address = it.take(300) }, label = { Text("Address on the bill") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = prefix, onValueChange = { prefix = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) }, label = { Text("Bill number prefix, for example INV") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 HorizontalDivider(color = Line)
                 if (!d.gstAllowed) {
-                    Text("GST tax invoice (GSTIN, HSN, CGST/SGST) ${d.needsPlan} plan mein hai. Abhi bill bina GST ke banta hai.", fontSize = 13.sp)
-                    OutlinedButton(onClick = onOpenPlan) { Text("Plan dekhein") }
+                    Text("A GST tax invoice (GSTIN, HSN, CGST/SGST) is in the ${d.needsPlan} plan. Bills are made without GST for now.", fontSize = 13.sp)
+                    OutlinedButton(onClick = onOpenPlan) { Text("See plans") }
                 } else {
-                    OutlinedTextField(value = gstin, onValueChange = { gstin = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(15) }, label = { Text("GSTIN (khali = bina GST ka bill)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = gstin, onValueChange = { gstin = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(15) }, label = { Text("GSTIN (empty = bill without GST)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     TaxProfile.gstinProblem(gstin)?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                    SwitchRow("Website ke daam mein GST shamil hai", inclusive) { inclusive = it }
-                    Text("Baaki items aur delivery par GST", fontSize = 13.sp, color = Muted)
+                    SwitchRow("Website prices include GST", inclusive) { inclusive = it }
+                    Text("GST on other items and delivery", fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { d.rates.forEach { x -> FilterChip(selected = rate == x, onClick = { rate = x }, label = { Text("${WebsiteMath.plain(x)}%") }) } }
                 }
                 Button(enabled = !busy && TaxProfile.gstinProblem(gstin) == null, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -209,13 +209,13 @@ fun WebsiteBillsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                         put("legal_name", legal); put("bill_address", address); put("invoice_prefix", prefix)
                         if (d.gstAllowed) { put("gstin", gstin); put("prices_include_tax", inclusive); put("default_gst_rate", rate) }
                     }))
-                }) { Text(if (busy) "Ruko…" else "Save karein") }
+                }) { Text(if (busy) "Please wait…" else "Save") }
             }
         }
         message?.let { m -> item { Text(m, color = if (m == "Saved") OkGreen else MaterialTheme.colorScheme.error, fontSize = 14.sp) } }
         item {
-            Card16("Item ki keemat${if (d.gstAllowed) ", HSN aur GST" else ""}") {
-                Text("Cost price se Reports tab mein profit dikhta hai.", fontSize = 13.sp, color = Muted)
+            Card16("Item cost${if (d.gstAllowed) ", HSN and GST" else ""}") {
+                Text("With a cost price, the Reports tab shows your profit.", fontSize = 13.sp, color = Muted)
                 d.products.take(200).forEach { p ->
                     val e = edits[p.id] ?: Triple(p.hsn ?: "", p.gstRate, p.costPrice?.let { WebsiteMath.plain(it) } ?: "")
                     HorizontalDivider(color = Line)
@@ -240,7 +240,7 @@ fun WebsiteBillsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                 }
                 Button(enabled = !busy && edits.isNotEmpty() && edits.values.all { TaxProfile.hsnProblem(it.first) == null }, modifier = Modifier.fillMaxWidth(), onClick = {
                     call("vendor_save_tax_profile", mapOf("p" to mapOf("products" to edits.map { (id, e) -> mapOf("id" to id, "hsn" to e.first, "gst_rate" to e.second?.toString().orEmpty(), "cost_price" to e.third) })))
-                }) { Text("Items save karein (${edits.size})") }
+                }) { Text("Save items (${edits.size})") }
             }
         }
         if (d.bills.isNotEmpty()) {
@@ -280,50 +280,50 @@ fun WebsiteReturnsTab(rpc: WebsiteRpc) {
         var amount by remember { mutableStateOf(WebsiteMath.plain(r.orderTotal)) }
         var method by remember { mutableStateOf("upi") }
         AlertDialog(onDismissRequest = { acting = null },
-            title = { Text(when (action) { "approve" -> "Request maanein"; "reject" -> "Request mana karein"; else -> "Refund ho gaya" }) },
+            title = { Text(when (action) { "approve" -> "Accept the request"; "reject" -> "Decline the request"; else -> "Refund given" }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (action == "refunded") {
-                        Text("Paisa aapko khud wapas dena hai (UPI ya cash). Yahan sirf likhte hain kaise diya.", fontSize = 13.sp, color = Muted)
-                        OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' }.take(8) }, label = { Text("Kitna wapas diya (₹)") }, singleLine = true,
+                        Text("You return the money yourself (UPI or cash). Here you only note how you gave it.", fontSize = 13.sp, color = Muted)
+                        OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' }.take(8) }, label = { Text("Amount returned (₹)") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("upi" to "UPI", "cash" to "Cash", "replaced" to "Naya saamaan", "points" to "Points").forEach { (k, l) -> FilterChip(selected = method == k, onClick = { method = k }, label = { Text(l) }) }
+                            listOf("upi" to "UPI", "cash" to "Cash", "replaced" to "New item", "points" to "Points").forEach { (k, l) -> FilterChip(selected = method == k, onClick = { method = k }, label = { Text(l) }) }
                         }
                     }
-                    OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text(if (action == "reject") "Customer ko wajah" else "Customer ko sandesh (optional)") })
+                    OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text(if (action == "reject") "Reason for the customer" else "Message to the customer (optional)") })
                 }
             },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = {
                     call("vendor_decide_return", mapOf("p_id" to r.id, "p_action" to action, "p_note" to note) + if (action == "refunded") mapOf("p_amount" to (amount.toDoubleOrNull() ?: 0.0), "p_method" to method) else emptyMap())
-                }) { Text("Haan") }
+                }) { Text("Yes") }
             },
-            dismissButton = { TextButton(onClick = { acting = null }) { Text("Nahi") } })
+            dismissButton = { TextButton(onClick = { acting = null }) { Text("No") } })
     }
 
     val l = list ?: run { Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }; return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Website ke customer delivery ke 48 ghante tak return, refund ya badalne ko keh sakte hain.", fontSize = 13.sp, color = Muted) }
+        item { Text("Website customers can ask for a return, refund or exchange up to 48 hours after delivery.", fontSize = 13.sp, color = Muted) }
         message?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        if (l.isEmpty()) item { Text("Koi request nahi.", color = Muted) }
+        if (l.isEmpty()) item { Text("No requests.", color = Muted) }
         items(l, key = { it.id }) { r ->
             Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, if (r.status == "requested") Color(0xFFF59E0B) else Line), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("#${r.orderNumber ?: ""} • ${when (r.kind) { "return" -> "Return"; "refund" -> "Refund"; else -> "Badalna" }} • ${r.customer ?: ""}", fontWeight = FontWeight.Bold)
+                    Text("#${r.orderNumber ?: ""} • ${when (r.kind) { "return" -> "Return"; "refund" -> "Refund"; else -> "Exchange" }} • ${r.customer ?: ""}", fontWeight = FontWeight.Bold)
                     Text(r.reason, fontSize = 14.sp)
-                    Text(listOfNotNull(r.on, "Order ${WebsiteMath.rupees(r.orderTotal)}", r.payment?.uppercase(), if (r.hasPhoto) "photo hai" else null).joinToString(" • "), fontSize = 12.sp, color = Muted)
+                    Text(listOfNotNull(r.on, "Order ${WebsiteMath.rupees(r.orderTotal)}", r.payment?.uppercase(), if (r.hasPhoto) "has a photo" else null).joinToString(" • "), fontSize = 12.sp, color = Muted)
                     Text(when (r.status) {
-                        "requested" -> "Naya"; "approved" -> "Maan liya, refund baaki"; "rejected" -> "Mana kiya"
+                        "requested" -> "New"; "approved" -> "Accepted, refund pending"; "rejected" -> "Declined"
                         else -> "Refund: ${WebsiteMath.rupees(r.refundAmount ?: 0.0)} (${r.refundMethod})"
                     }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (r.status == "refunded") OkGreen else Color.Unspecified)
-                    r.vendorNote?.let { Text("Aapne likha: $it", fontSize = 12.sp, color = Muted) }
+                    r.vendorNote?.let { Text("You wrote: $it", fontSize = 12.sp, color = Muted) }
                     if (r.open) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (r.status == "requested") {
-                            OutlinedButton(enabled = !busy, onClick = { acting = r to "approve" }) { Text("Maanein") }
-                            OutlinedButton(enabled = !busy, onClick = { acting = r to "reject" }) { Text("Mana karein") }
+                            OutlinedButton(enabled = !busy, onClick = { acting = r to "approve" }) { Text("Accept") }
+                            OutlinedButton(enabled = !busy, onClick = { acting = r to "reject" }) { Text("Decline") }
                         }
-                        Button(enabled = !busy, onClick = { acting = r to "refunded" }) { Text("Refund ho gaya") }
+                        Button(enabled = !busy, onClick = { acting = r to "refunded" }) { Text("Refund given") }
                     }
                 }
             }

@@ -105,7 +105,7 @@ select t.eq('1 follower', (public.vendor_get_offer_notifications()->>'followers'
 select t.fails('no links in the text', $$select public.vendor_send_offer_notification('Sale', 'Dekho www.x.com')$$, 'link');
 select t.fails('heading too long', format($$select public.vendor_send_offer_notification('%s', 'x')$$, repeat('a', 51)), 'Heading');
 select t.eq('sent to 1', (public.vendor_send_offer_notification('Biryani 10% off', 'Aaj shaam 8 baje tak <b>sabhi</b> biryani par')->>'sent_to')::int, 1);
-select t.fails('once a day', $$select public.vendor_send_offer_notification('Again', 'Again')$$, 'Kal');
+select t.fails('once a day', $$select public.vendor_send_offer_notification('Again', 'Again')$$, 'You already sent a notification today. You can send again tomorrow');
 reset role;
 select t.eq('Asha got it', (select title from public.notifications where user_id = t.id('cust') and data->>'type' = 'website_offer'), 'Biryani House: Biryani 10% off');
 select t.eq('tags taken out', (select body from public.notifications where user_id = t.id('cust') and data->>'type' = 'website_offer'), 'Aaj shaam 8 baje tak bsabhi/b biryani par');

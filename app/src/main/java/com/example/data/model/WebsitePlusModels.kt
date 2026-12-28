@@ -11,8 +11,14 @@ private fun JSONObject.text(key: String): String? = if (isNull(key)) null else o
 private fun JSONArray?.objs(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
 
 data class WebsitePayment(val id: String, val kind: String, val quantity: Int, val amount: Double, val method: String, val status: String, val paidOn: String?, val tier: String? = null) {
-    /** "Pro" for a Pro plan payment; null for Growth (the old plan) and for AI credits */
-    val tierName: String? get() = tier?.takeIf { kind == "plan" && it != "growth" }?.replaceFirstChar { it.uppercase() }
+    /** "Growth" or "Pro" for a plan payment; null for credits and messages */
+    val tierName: String? get() = tier?.takeIf { kind == "plan" }?.replaceFirstChar { it.uppercase() }
+    /** "Growth plan, 3 months", "100 AI credits", "250 WhatsApp messages" */
+    val label: String get() = when (kind) {
+        "plan" -> "${tierName ?: "Website"} plan, $quantity ${if (quantity == 1) "month" else "months"}"
+        "wa_credits" -> "$quantity WhatsApp messages"
+        else -> "$quantity AI credits"
+    }
 }
 
 data class WebsitePlan(
@@ -40,8 +46,19 @@ data class WebsitePlan(
     val tier: String = "free",
     val tierName: String? = null,
     /** feature key -> words for the app, e.g. flash_sale -> "Flash sale" */
-    val featureLabels: Map<String, String> = emptyMap()
+    val featureLabels: Map<String, String> = emptyMap(),
+    val wa: WebsiteWaLeft? = null,
+    /** the smallest and biggest recharge of any amount, in rupees (0 = an older server without it) */
+    val rechargeMin: Int = 0,
+    val rechargeMax: Int = 0,
+    /** the payment gateway's fee on website orders paid online; the shop pays it on every plan */
+    val paymentFeePercent: Double = 0.0
 ) {
+    /** What a plan costs in a month with the sales of the last 30 days: its price and its commission. */
+    fun monthCost(t: WebsiteTier): Double = (t.price ?: 0.0) + sales30d * t.commissionPercent / 100.0
+    /** The plan that costs the least with the sales of the last 30 days (the cheaper price wins a tie). */
+    val cheapest: WebsiteTier? get() = tiers.filter { it.onSale && it.price != null }.minByOrNull { Math.round(monthCost(it) * 100) }
+
     companion object {
         fun parse(raw: String): WebsitePlan {
             val o = JSONObject(raw)
@@ -63,7 +80,10 @@ data class WebsitePlan(
                 tiers = WebsiteTier.listFrom(o.optJSONArray("tiers")),
                 tier = f.optString("tier", if (f.optBoolean("plan_active")) "growth" else "free"),
                 tierName = f.text("tier_name"),
-                featureLabels = o.optJSONObject("feature_labels")?.let { l -> l.keys().asSequence().associateWith { l.optString(it) } } ?: emptyMap()
+                featureLabels = o.optJSONObject("feature_labels")?.let { l -> l.keys().asSequence().associateWith { l.optString(it) } } ?: emptyMap(),
+                wa = WebsiteWaLeft.from(o.optJSONObject("wa")),
+                rechargeMin = o.optJSONObject("recharge")?.optInt("min") ?: 0, rechargeMax = o.optJSONObject("recharge")?.optInt("max") ?: 0,
+                paymentFeePercent = o.dbl("payment_fee_percent")
             )
         }
     }
@@ -98,10 +118,10 @@ data class WebsiteCoupon(
         /** Same rule as the server: A-Z and 0-9, at most 15. */
         fun cleanCode(v: String): String = v.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(15)
         fun problem(code: String, percent: Boolean, value: Double?): String? = when {
-            code.length < 3 -> "Code mein kam se kam 3 akshar rakhein."
-            value == null || value <= 0 -> "Chhoot kitni hai, likhein."
-            percent && value > 90 -> "90% se zyada chhoot nahi de sakte."
-            !percent && value > 5000 -> "₹5000 se zyada chhoot nahi de sakte."
+            code.length < 3 -> "The code needs at least 3 characters."
+            value == null || value <= 0 -> "Enter the discount."
+            percent && value > 90 -> "The discount cannot be more than 90%."
+            !percent && value > 5000 -> "The discount cannot be more than ₹5000."
             else -> null
         }
     }
@@ -109,5 +129,5 @@ data class WebsiteCoupon(
 
 /** How many people came to the website from one place (poster QR, WhatsApp...). */
 data class WebsiteSource(val source: String, val visitors: Int) {
-    val label: String get() = when (source) { "qr" -> "QR poster"; "whatsapp" -> "WhatsApp"; "instagram" -> "Instagram"; "facebook" -> "Facebook"; "google" -> "Google"; "direct" -> "Seedha link"; else -> "Aur kahin se" }
+    val label: String get() = when (source) { "qr" -> "QR poster"; "whatsapp" -> "WhatsApp"; "instagram" -> "Instagram"; "facebook" -> "Facebook"; "google" -> "Google"; "direct" -> "Direct link"; else -> "Somewhere else" }
 }

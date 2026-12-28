@@ -23,11 +23,11 @@ object WebsiteLinks {
 data class DomainCompany(val name: String, val steps: List<String>) {
     companion object {
         val ALL = listOf(
-            DomainCompany("Hostinger", listOf("hpanel.hostinger.com kholein aur login karein", "Domains, phir apne domain par Manage", "DNS / Nameservers kholein", "Pehle se \"www\" naam ka record ho to use Delete karein", "Type CNAME chunein, Name aur Target neeche se copy karein, Add Record")),
-            DomainCompany("GoDaddy", listOf("dcc.godaddy.com kholein aur login karein", "Apna domain chunein, phir DNS", "Pehle se \"www\" ka CNAME ho to uske pencil par, warna Add New Record", "Type CNAME, Name aur Value neeche se copy karein", "Save")),
-            DomainCompany("BigRock", listOf("myaccount.bigrock.in par login karein", "Domains, apna domain, phir DNS Management", "CNAME Records, phir Add CNAME Record", "Host Name aur Value neeche se copy karein, Add Record")),
-            DomainCompany("Namecheap", listOf("namecheap.com par login karein", "Domain List, Manage, phir Advanced DNS", "Purana \"www\" record hatayein", "Add New Record: CNAME, Host aur Value neeche se copy karein", "Hare tick se save karein")),
-            DomainCompany("Doosra", listOf("Jahan se domain khareeda wahan login karein", "DNS, DNS Zone ya Name Server settings dhoondhein", "\"www\" naam ka purana record hatayein", "Naya CNAME record: Name aur Value neeche se copy karein", "Save karein"))
+            DomainCompany("Hostinger", listOf("Open hpanel.hostinger.com and log in", "Domains, then Manage next to your domain", "Open DNS / Nameservers", "If there is already a record named \"www\", delete it", "Choose type CNAME, copy the Name and Target from below, then Add Record")),
+            DomainCompany("GoDaddy", listOf("Open dcc.godaddy.com and log in", "Choose your domain, then DNS", "If there is already a \"www\" CNAME, tap its pencil; if not, Add New Record", "Type CNAME, copy the Name and Value from below", "Save")),
+            DomainCompany("BigRock", listOf("Log in at myaccount.bigrock.in", "Domains, your domain, then DNS Management", "CNAME Records, then Add CNAME Record", "Copy the Host Name and Value from below, then Add Record")),
+            DomainCompany("Namecheap", listOf("Log in at namecheap.com", "Domain List, Manage, then Advanced DNS", "Delete the old \"www\" record", "Add New Record: CNAME, copy the Host and Value from below", "Save with the green tick")),
+            DomainCompany("Other", listOf("Log in where you bought the domain", "Find the DNS, DNS Zone or Name Server settings", "Delete the old record named \"www\"", "New CNAME record: copy the Name and Value from below", "Save"))
         )
     }
 }

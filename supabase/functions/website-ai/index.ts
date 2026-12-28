@@ -13,8 +13,9 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 //   chat   {storefront_id, question, history}  (no login: a customer)   -> one answer from what the website shows (ai_chatbot)
 // The AI only picks from fixed building blocks (template, colours, font, layout choices, section order, short texts).
 // It never writes code, prices or offers, and nothing is saved here: the vendor sees it first and saves or publishes itself.
-// One answer = one use: the month's uses first, then bought credits (website_ai_take). If the AI fails, the use goes back.
-// Secrets: GEMINI_API_KEY. Optional: WEBSITE_AI_MODEL (default gemini-3.8-flash), WEBSITE_AI_IMAGE_MODEL (default gemini-2.5-flash-image).
+// Every use costs credits (website_channel_settings.ai_costs): the month's credits first, then the bought ones (website_ai_take), also for
+// an answer to a customer. If the AI fails, they go back. The real tokens are written down, so the admin sees cost next to income.
+// Secrets: GEMINI_API_KEY. Optional: WEBSITE_AI_MODEL (default gemini-3.8-flash), WEBSITE_AI_IMAGE_MODEL (default gemini-3.1-flash-lite-image).
 
 const headers = {
   "Access-Control-Allow-Origin": "*",
@@ -76,9 +77,14 @@ function designSchema(f: Facts) {
   });
 }
 
+/** the database says that the feature needs a higher plan (the first wording is the one before 31 Dec 2026) */
+const PLAN_NEEDED = /plan mein|(is|are) in the .+ plan/;
+
 const LANGUAGE = `The owner may write in any language: English, Kannada, Hindi, Hinglish (Hindi in Latin letters), Tamil, Telugu, Malayalam,
 Marathi, Urdu or a mix. Understand it fully and write every text in the same language and script the owner used: Kannada in
-Kannada script, Hindi in Devanagari, Hinglish in Latin letters, English in English. Short, warm and simple.
+Kannada script, Hindi in Devanagari, English in English. Never write Hinglish or any other Indian language in Latin
+letters: when the owner writes that way, answer in simple English (Kannada typed in Latin letters: in Kannada script).
+Short, warm and simple.
 No emojis, no hashtags, no quotation marks around a text.`;
 const HONEST = `Use only the facts given. Never invent prices, discounts, offers, awards, years in business, ratings, delivery times,
 certificates (FSSAI, halal, organic) or "pure veg" unless the facts or the owner say so. Do not say "No. 1" or "best in the city".
@@ -120,8 +126,11 @@ ${HONEST}`;
 
 // ---------------------------------------------------------------- the AI
 type Answer = { ok: Any } | { error: "busy" | "setup" | "failed" };
+/** What Google will bill for one request: tokens in, tokens out (with the thinking), pictures made. */
+type Usage = { in: number; out: number; images: number };
+const noUsage = (): Usage => ({ in: 0, out: 0, images: 0 });
 
-async function ask(system: string, prompt: string, schema: unknown): Promise<Answer> {
+async function ask(system: string, prompt: string, schema: unknown, used: Usage): Promise<Answer> {
   const model = secret("WEBSITE_AI_MODEL") || "gemini-3.8-flash";
   let inPrompt = false; // the schema goes into the prompt when the AI does not accept it as a setting
   for (let attempt = 1; ; attempt++) {
@@ -139,7 +148,10 @@ async function ask(system: string, prompt: string, schema: unknown): Promise<Ans
       });
       status = res.status;
       if (res.ok) {
-        const parts: { text?: string; thought?: boolean }[] = (await res.json())?.candidates?.[0]?.content?.parts ?? [];
+        const data = await res.json();
+        used.in += Number(data?.usageMetadata?.promptTokenCount) || 0;
+        used.out += (Number(data?.usageMetadata?.candidatesTokenCount) || 0) + (Number(data?.usageMetadata?.thoughtsTokenCount) || 0);
+        const parts: { text?: string; thought?: boolean }[] = data?.candidates?.[0]?.content?.parts ?? [];
         const raw = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("").trim();
         return { ok: JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")) };
       }
@@ -269,8 +281,8 @@ async function loadPhoto(url: unknown): Promise<{ mime: string; data: string } |
   }
 }
 
-async function editPhoto(photo: { mime: string; data: string }, style: string, name: string): Promise<{ image: { mime: string; data: string } } | { error: "busy" | "setup" | "failed" }> {
-  const model = secret("WEBSITE_AI_IMAGE_MODEL") || "gemini-2.5-flash-image";
+async function editPhoto(photo: { mime: string; data: string }, style: string, name: string, used: Usage): Promise<{ image: { mime: string; data: string } } | { error: "busy" | "setup" | "failed" }> {
+  const model = secret("WEBSITE_AI_IMAGE_MODEL") || "gemini-3.1-flash-lite-image";
   const prompt = `This is a product photo of "${name.slice(0, 80)}" for an Indian shop's website. ${style}
 Do not change the product itself: same shape, colours, label, text and size. Do not add any text, logo, price or other items. Square picture.`;
   try {
@@ -287,8 +299,11 @@ Do not change the product itself: same shape, colours, label, text and size. Do 
       console.error("website-ai photo: the AI answered", res.status);
       return { error: res.status === 401 || res.status === 403 || res.status === 404 ? "setup" : res.status === 429 || res.status === 503 ? "busy" : "failed" };
     }
-    const parts: { inlineData?: { mimeType?: string; data?: string } }[] = (await res.json())?.candidates?.[0]?.content?.parts ?? [];
+    const data = await res.json();
+    const parts: { inlineData?: { mimeType?: string; data?: string } }[] = data?.candidates?.[0]?.content?.parts ?? [];
     const img = parts.find((p) => p.inlineData?.data && /^image\/(png|jpeg|webp)$/.test(p.inlineData.mimeType ?? ""))?.inlineData;
+    used.in += Number(data?.usageMetadata?.promptTokenCount) || 0;
+    if (img) used.images += 1; // a picture has one price, its tokens are not counted again
     return img ? { image: { mime: img.mimeType!, data: img.data! } } : { error: "failed" };
   } catch (e) {
     console.error("website-ai photo:", (e as Error).name);
@@ -322,8 +337,8 @@ function factLines(f: Facts): string {
 }
 
 const ERR: Record<string, [string, number]> = {
-  NO_WEBSITE: ["Pehle website ka naam chun kar website banayein.", 409],
-  WEBSITE_SUSPENDED: ["Aapki website abhi band hai. Support se baat karein.", 409],
+  NO_WEBSITE: ["Create your website first: choose its name.", 409],
+  WEBSITE_SUSPENDED: ["Your website is stopped now. Please contact support.", 409],
 };
 
 // ---------------------------------------------------------------- a customer's question on the website (no login)
@@ -332,28 +347,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function chat(admin: any, req: Request, body: Any): Promise<Response> {
   const storefrontId = typeof body?.storefront_id === "string" && UUID.test(body.storefront_id) ? body.storefront_id : null;
   const question = typeof body?.question === "string" ? body.question.replace(/\s+/g, " ").trim().slice(0, 300) : "";
-  if (!storefrontId || question.length < 2) return reply({ error: "Apna sawal likhein." }, 400);
-  if (!secret("GEMINI_API_KEY")) { console.error("website-ai: GEMINI_API_KEY is not set"); return reply({ error: "Ye suvidha abhi chalu nahi hai." }, 503); }
+  if (!storefrontId || question.length < 2) return reply({ error: "Write your question." }, 400);
+  if (!secret("GEMINI_API_KEY")) { console.error("website-ai: GEMINI_API_KEY is not set"); return reply({ error: "This is not available yet." }, 503); }
   const history = (Array.isArray(body?.history) ? body.history : []).slice(-4)
     .map((h: Any) => ({ q: clean(h?.q, 300), a: clean(h?.a, 500) })).filter((h: Any) => h.q && h.a);
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || "unknown";
   const guard = await admin.rpc("api_guard_check", { p_endpoint: "website_ai_chat", p_subject: `${storefrontId}:${ip}` });
   if (guard.error) console.error("website-ai chat: guard check failed:", guard.error.code ?? "unknown");
-  else if (!guard.data?.allowed) return reply({ error: guard.data?.message ?? "Thodi der baad poochhein." }, 429);
+  else if (!guard.data?.allowed) return reply({ error: guard.data?.message ?? "Please ask again in a few minutes." }, 429);
   const start = await admin.rpc("website_ai_chat_start", { p_storefront_id: storefrontId });
-  if (start.error) { console.error("website-ai chat: start failed:", start.error.code ?? "unknown"); return reply({ error: "Abhi jawab nahi de pa rahe. Dukaan ko call karein." }, 500); }
+  if (start.error) { console.error("website-ai chat: start failed:", start.error.code ?? "unknown"); return reply({ error: "We cannot answer now. Please call the shop." }, 500); }
   if (!start.data?.ok) {
     return reply(start.data?.why === "limit"
-      ? { error: "Aaj ke sawal poore ho gaye. Dukaan ko call ya WhatsApp karein.", code: "limit" }
-      : { error: "Ye suvidha is website par chalu nahi hai.", code: "off" }, start.data?.why === "limit" ? 429 : 409);
+      ? { error: "Today's questions are used up. Please call or WhatsApp the shop.", code: "limit" }
+      : { error: "This is not turned on for this website.", code: "off" }, start.data?.why === "limit" ? 429 : 409);
   }
   const before = history.map((h: Any) => `Customer: ${h.q}\nYou: ${h.a}`).join("\n");
+  const used = noUsage();
   const r = await ask(HELPER, `Facts about the shop (JSON):\n${JSON.stringify(start.data.facts)}\n\n${before ? `The chat so far:\n${before}\n\n` : ""}The customer asks now (their own words):\n${question}`,
-    obj({ answer: text("The answer, 1 to 3 sentences") }));
+    obj({ answer: text("The answer, 1 to 3 sentences") }), used);
   const answer = "ok" in r ? clean(r.ok?.answer, 600) : "";
-  await admin.rpc("website_ai_chat_finish", { p_chat_id: start.data.chat_id, p_ok: !!answer }).then(() => undefined, () => undefined);
+  await admin.rpc("website_ai_chat_finish", { p_chat_id: start.data.chat_id, p_ok: !!answer, p_usage: used }).then(() => undefined, () => undefined);
   if (answer) return reply({ answer });
-  return reply({ error: "Abhi jawab nahi de pa rahe. Thodi der baad poochhein ya dukaan ko call karein." }, "error" in r && r.error === "busy" ? 429 : 502);
+  return reply({ error: "We cannot answer now. Please ask again in a few minutes or call the shop." }, "error" in r && r.error === "busy" ? 429 : 502);
 }
 
 Deno.serve(async (req) => {
@@ -362,6 +378,7 @@ Deno.serve(async (req) => {
   // deno-lint-ignore no-explicit-any
   let admin: any = null;
   let useId: string | null = null;
+  const used = noUsage();
   try {
     const url = secret("SUPABASE_URL");
     admin = createClient(url, secret("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
@@ -382,23 +399,23 @@ Deno.serve(async (req) => {
     if (action === "write" && !Object.hasOwn(WRITE, kind)) return reply({ error: "Invalid request." }, 400);
     if (action === "insights" && !Object.hasOwn(INSIGHTS, kind)) return reply({ error: "Invalid request." }, 400);
     const productId = typeof body?.product_id === "string" && /^[0-9a-f-]{36}$/i.test(body.product_id) ? body.product_id : null;
-    if (action === "write" && kind === "product" && !productId) return reply({ error: "Pehle product chunein." }, 400);
-    if (action === "photo" && (!productId || !Object.hasOwn(PHOTO_STYLES, String(body?.style ?? "")))) return reply({ error: "Product aur background chunein." }, 400);
-    if (action === "design" && words.length < 3) return reply({ error: "Likhein ki website kaisi chahiye, jaise: laal aur sunehra, shaadi jaisa look." }, 400);
-    if (!secret("GEMINI_API_KEY")) { console.error("website-ai: GEMINI_API_KEY is not set"); return reply({ error: "AI abhi chalu nahi hai. Support se baat karein." }, 503); }
+    if (action === "write" && kind === "product" && !productId) return reply({ error: "Choose a product first." }, 400);
+    if (action === "photo" && (!productId || !Object.hasOwn(PHOTO_STYLES, String(body?.style ?? "")))) return reply({ error: "Choose a product and a background." }, 400);
+    if (action === "design" && words.length < 3) return reply({ error: "Describe the website you want, for example: red and gold, like a wedding." }, 400);
+    if (!secret("GEMINI_API_KEY")) { console.error("website-ai: GEMINI_API_KEY is not set"); return reply({ error: "AI is not available now. Please contact support." }, 503); }
 
     const guard = await admin.rpc("api_guard_check", { p_endpoint: "website_ai", p_subject: userId, p_user_id: userId });
     if (guard.error) console.error("website-ai: guard check failed:", guard.error.code ?? "unknown");
-    else if (!guard.data?.allowed) return reply({ error: guard.data?.message ?? "Thodi der baad dobara koshish karein." }, 429);
+    else if (!guard.data?.allowed) return reply({ error: guard.data?.message ?? "Please try again in a few minutes." }, 429);
 
-    const plain = (e: { message?: string }) => { const [m, s] = ERR[e?.message ?? ""] ?? ["Kaam nahi ho paya. Dobara koshish karein.", 500]; return reply({ error: m }, s); };
+    const plain = (e: { message?: string }) => { const [m, s] = ERR[e?.message ?? ""] ?? ["That did not work. Please try again.", 500]; return reply({ error: m }, s); };
     if (action === "photo") {
       const need = await admin.rpc("website_ai_need", { p_user_id: userId, p_key: "ai_photos" });
-      if (need.error) return need.error.message?.includes("plan mein") ? reply({ error: need.error.message, code: "plan" }, 402) : plain(need.error);
+      if (need.error) return PLAN_NEEDED.test(need.error.message ?? "") ? reply({ error: need.error.message, code: "plan" }, 402) : plain(need.error);
     }
     if (action === "insights" || (action === "write" && ADVANCED.has(kind))) {
       const need = await admin.rpc("website_ai_need", { p_user_id: userId, p_key: "ai_advanced" });
-      if (need.error) return need.error.message?.includes("plan mein") ? reply({ error: need.error.message, code: "plan" }, 402) : plain(need.error);
+      if (need.error) return PLAN_NEEDED.test(need.error.message ?? "") ? reply({ error: need.error.message, code: "plan" }, 402) : plain(need.error);
     }
     const facts = await admin.rpc("website_ai_facts", { p_user_id: userId });
     if (facts.error) return plain(facts.error);
@@ -406,20 +423,20 @@ Deno.serve(async (req) => {
     let product: Any = null;
     if (productId && (action === "photo" || kind === "product" || kind === "social" || kind === "whatsapp")) {
       const pf = await admin.rpc("website_ai_product_facts", { p_user_id: userId, p_product_id: productId });
-      if (pf.error) return pf.error.message === "NO_PRODUCT" ? reply({ error: "Product nahi mila." }, 404) : plain(pf.error);
+      if (pf.error) return pf.error.message === "NO_PRODUCT" ? reply({ error: "Product not found." }, 404) : plain(pf.error);
       product = pf.data;
     }
     let photo: { mime: string; data: string } | null = null;
     if (action === "photo") {
       photo = await loadPhoto(product?.image_url);
-      if (!photo) return reply({ error: "Is product ki photo nahi mili. Pehle product mein photo daalein." }, 409);
+      if (!photo) return reply({ error: "This product has no photo. Add a photo to the product first." }, 409);
     }
     let names: { kind: string; id: string; name: string }[] = [];
     if (action === "translate") {
       const un = await admin.rpc("website_ai_untranslated", { p_user_id: userId });
       if (un.error) return plain(un.error);
       names = Array.isArray(un.data) ? un.data : [];
-      if (!names.length) return reply({ error: "Sab naam pehle se Kannada mein hain." }, 409);
+      if (!names.length) return reply({ error: "All names are already in Kannada." }, 409);
     }
     let numbers: Any = null;
     if (action === "insights") {
@@ -427,20 +444,20 @@ Deno.serve(async (req) => {
       if (bf.error) return plain(bf.error);
       numbers = bf.data;
     }
-    const take = await admin.rpc("website_ai_take", { p_user_id: userId, p_kind: action === "translate" ? "write" : action });
+    const take = await admin.rpc("website_ai_take", { p_user_id: userId, p_kind: action === "design" && edit ? "edit" : action });
     if (take.error) return plain(take.error);
-    if (!take.data.ok) return reply({ error: "Is mahine ke AI uses khatam ho gaye. Plan tab se AI credits lein, ya agle mahine phir milenge.", code: "no_uses", left: 0 }, 402);
+    if (!take.data.ok) return reply({ error: `This needs ${take.data.cost} AI ${take.data.cost === 1 ? "credit" : "credits"}, you have ${take.data.left}. Recharge in the Plan tab.`, code: "no_uses", left: take.data.left, cost: take.data.cost }, 402);
     useId = take.data.use_id;
 
     let r: Answer;
     let out: Record<string, unknown> | null = null;
     if (action === "photo") {
-      const made = await editPhoto(photo!, PHOTO_STYLES[String(body.style)], String(product?.name ?? ""));
+      const made = await editPhoto(photo!, PHOTO_STYLES[String(body.style)], String(product?.name ?? ""), used);
       r = "error" in made ? made : { ok: true };
       if ("image" in made) out = { image: made.image };
     } else if (action === "translate") {
       r = await ask(TRANSLATOR, `Business: ${f.name} (${f.kind === "hotel" ? "restaurant" : "shop"})\nNames (JSON, each with its number):\n${JSON.stringify(names.map((n, i) => ({ n: i + 1, name: n.name })))}`,
-        obj({ names: { type: "array", items: obj({ n: { type: "integer" }, kn: text("The name in Kannada script") }) } }));
+        obj({ names: { type: "array", items: obj({ n: { type: "integer" }, kn: text("The name in Kannada script") }) } }), used);
       const got = "ok" in r && Array.isArray(r.ok?.names) ? r.ok.names : [];
       const list = got.map((x: Any) => {
         const src = names[Number(x?.n) - 1];
@@ -450,7 +467,7 @@ Deno.serve(async (req) => {
       }).filter(Boolean);
       if (list.length) out = { names: list };
     } else if (action === "insights") {
-      r = await ask(ADVISOR, `The owner's numbers (JSON):\n${JSON.stringify(numbers)}\n\n${words ? `What the owner asks (their own words):\n${words}\n\n` : "The owner gave no extra words: write in simple Hinglish.\n\n"}${INSIGHTS[kind]}`, tipsSchema);
+      r = await ask(ADVISOR, `The owner's numbers (JSON):\n${JSON.stringify(numbers)}\n\n${words ? `What the owner asks (their own words):\n${words}\n\n` : "The owner gave no extra words: write in simple English.\n\n"}${INSIGHTS[kind]}`, tipsSchema, used);
       const list = "ok" in r && Array.isArray(r.ok?.tips) ? r.ok.tips.slice(0, 5) : [];
       const tips = list.map((t: Any) => ({ title: clean(t?.title, 80), why: clean(t?.why, 220), step: clean(t?.step, 300) })).filter((t: Any) => t.title);
       if (tips.length) out = { tips };
@@ -461,8 +478,8 @@ Deno.serve(async (req) => {
         : kind === "seo" ? obj({ title: text("At most 60 characters"), subtitle: text("Description, at most 155 characters") }) : { type: "string" };
       const keepLines = kind === "social" || kind === "whatsapp";
       const system = kind === "social" ? WRITER.replace("No emojis, no hashtags, no quotation marks around a text.", "At most 2 emojis and at most 4 hashtags, no quotation marks around a text.") : WRITER;
-      r = await ask(system, `${factLines(f)}\n${productLines(product)}\n\n${words ? `What the owner says (their own words):\n${words}\n\n` : "The owner gave no extra words: write in simple Hinglish.\n\n"}${w.ask}`,
-        obj({ options: { type: "array", items: item, minItems: 3, maxItems: 3 } }));
+      r = await ask(system, `${factLines(f)}\n${productLines(product)}\n\n${words ? `What the owner says (their own words):\n${words}\n\n` : "The owner gave no extra words: write in simple English.\n\n"}${w.ask}`,
+        obj({ options: { type: "array", items: item, minItems: 3, maxItems: 3 } }), used);
       if ("ok" in r) {
         const list = (Array.isArray(r.ok?.options) ? r.ok.options : []).slice(0, 3);
         const options = kind === "banner"
@@ -475,34 +492,34 @@ Deno.serve(async (req) => {
       const design = designSchema(f);
       const templates = f.templates.map((t) => `${t.key}: ${t.description ?? t.name} (layout ${t.layout})${t.recommended ? " - made for this shop" : ""}`).join("\n");
       const intro = `${factLines(f)}\nPhotos in the gallery: ${f.has_gallery ? "yes" : "no"}\n${suits(f.category_key) ? `What suits this kind of shop: ${suits(f.category_key)}\n` : ""}\nTemplates:\n${templates}\n\n`;
-      const how = text("One or two short sentences in the owner's language and script: how you built this look from their words");
+      const how = text("One or two short sentences in the language of your texts: how you built this look from their words");
       if (edit) {
         r = await ask(DESIGNER, `${intro}The design now (JSON):\n${JSON.stringify(f.design)}\n\nThe owner asks for this change (their own words, a style request only):\n${words}\n\nReturn the full design with only that change made; keep everything else exactly as it is.`,
-          obj({ design, how }));
+          obj({ design, how }), used);
         const d = "ok" in r ? tidyDesign(r.ok?.design, f) : null;
         if (d) out = { designs: [{ ...d, how: clean(r.ok.how, 260) }] };
       } else {
         r = await ask(DESIGNER, `${intro}The owner wants this look (their own words, a style request only):\n${words}\n\nMake 3 clearly different complete designs that each fit the request. They must differ in layout (template, banner, menu style, header, cards), not only in colours. Put the most fitting first.`,
-          obj({ designs: { type: "array", items: obj({ design, how }), minItems: 3, maxItems: 3 } }));
+          obj({ designs: { type: "array", items: obj({ design, how }), minItems: 3, maxItems: 3 } }), used);
         const list = "ok" in r && Array.isArray(r.ok?.designs) ? r.ok.designs.slice(0, 3) : [];
         const designs = list.map((x: Any) => { const d = tidyDesign(x?.design, f); return d && { ...d, how: clean(x?.how, 260) }; }).filter(Boolean);
         if (designs.length) out = { designs };
       }
     }
 
-    const done = await admin.rpc("website_ai_finish", { p_use_id: useId, p_ok: !!out });
+    const done = await admin.rpc("website_ai_finish", { p_use_id: useId, p_ok: !!out, p_usage: used });
     if (!done.error) useId = null;
     const left = done.data?.left ?? take.data.left;
-    if (out) return reply({ ...out, left, from: take.data.from });
+    if (out) return reply({ ...out, left, cost: take.data.cost, from: take.data.from });
     const why = "error" in r ? r.error : "failed";
     return reply({
-      error: why === "busy" ? "AI abhi busy hai. Ek minute baad dobara koshish karein. Aapka use wapas mil gaya."
-        : why === "setup" ? "AI abhi chalu nahi hai. Support se baat karein. Aapka use wapas mil gaya."
-        : "AI se jawab nahi aaya. Thode alag shabdon mein koshish karein. Aapka use wapas mil gaya.", left,
+      error: why === "busy" ? "AI is busy now. Please try again in a minute. You got your credits back."
+        : why === "setup" ? "AI is not available now. Please contact support. You got your credits back."
+        : "AI did not answer. Please try other words. You got your credits back.", left,
     }, why === "busy" ? 429 : why === "setup" ? 503 : 502);
   } catch (e) {
     console.error("website-ai:", (e as Error).name);
-    if (admin && useId) await admin.rpc("website_ai_finish", { p_use_id: useId, p_ok: false }).then(() => undefined, () => undefined);
-    return reply({ error: "Kuch gadbad hui. Dobara koshish karein." }, 500);
+    if (admin && useId) await admin.rpc("website_ai_finish", { p_use_id: useId, p_ok: false, p_usage: used }).then(() => undefined, () => undefined);
+    return reply({ error: "Something went wrong. Please try again." }, 500);
   }
 });

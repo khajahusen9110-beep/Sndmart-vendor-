@@ -47,6 +47,9 @@ insert into t.ids values ('city', gen_random_uuid()), ('vendor_user', gen_random
   ('p1', gen_random_uuid()), ('p2', gen_random_uuid()), ('p3', gen_random_uuid()), ('p4', gen_random_uuid()), ('p5', gen_random_uuid()), ('cat2', gen_random_uuid()), ('half', gen_random_uuid()), ('full', gen_random_uuid()),
   ('cat', gen_random_uuid()), ('addr_near', gen_random_uuid()), ('addr_far', gen_random_uuid()), ('addr2', gen_random_uuid());
 insert into public.cities(id, name) values (t.id('city'), 'Test City');
+-- this file checks the parts without the online payment fee and with a 0% plan; the fees have their own test (website_plans_credits_test.sql)
+insert into public.website_channel_settings(city_id, subscription_price, online_fee_percent, ai_welcome_credits, subscription_plan_enabled) values (t.id('city'), 999, 0, 0, false);
+update public.website_plan_tiers set commission_percent = 0 where tier <> 'free';
 insert into public.profiles(id, full_name, phone, role, is_active, city_id) values
   (t.id('vendor_user'), 'Hotel Owner', '+919000000001', 'vendor', true, t.id('city')),
   (t.id('cust'), 'Asha', '+919000000002', 'customer', true, t.id('city')),
@@ -87,7 +90,7 @@ select t.eq('slug: brand name blocked', (public.vendor_check_website_slug('swigg
 select t.eq('slug: reserved word', (public.vendor_check_website_slug('www')->>'available')::boolean, false);
 select t.eq('slug: too short', (public.vendor_check_website_slug('ab')->>'available')::boolean, false);
 select t.eq('slug: free', (public.vendor_check_website_slug('Biryani-House')->>'available')::boolean, true);
-select t.fails('Rs 999 plan is not open yet', $$select public.vendor_save_website('{"plan":"subscription_999"}')$$, 'jaldi aa raha');
+select t.fails('Rs 999 plan is not open yet', $$select public.vendor_save_website('{"plan":"subscription_999"}')$$, 'The Rs');
 select t.fails('bad colour', $$select public.vendor_save_website('{"theme_color":"red"}')$$, 'RRGGBB');
 select t.eq('go live', public.vendor_save_website('{"slug":"biryani-house","status":"live","customer_delivery_fee_mode":"free_above","customer_delivery_fee":30,"free_delivery_above":300,"website_discount_percent":10,"theme_color":"#E23744"}')#>>'{storefront,status}', 'live');
 insert into t.ids select 'sf', id from public.vendor_storefronts where slug = 'biryani-house';
@@ -140,7 +143,7 @@ select t.eq('Sndmart delivery charge (3 km)', (select vendor_delivery_charge fro
 select t.eq('item stored at website price', (select unit_price from public.order_items where order_id = (select id from o1) and product_id = t.id('p1')), 180::numeric);
 select t.eq('a Sndmart rider delivers it, so the City Admin accepts first and the shop is told after that', (select count(*) from public.notifications where user_id = t.id('vendor_user') and data->>'order_id' = (select id from o1)::text), 0::bigint);
 select t.fails('duplicate order blocked', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":2},{"product_id":"%s","variant_id":"%s","quantity":1}]')$$,
-  t.id('sf'), t.id('addr_near'), t.id('p1'), t.id('p2'), t.id('half')), 'abhi-abhi');
+  t.id('sf'), t.id('addr_near'), t.id('p1'), t.id('p2'), t.id('half')), 'This order was placed just now. Check "My Orders" before you order again');
 create temp table o2 as select * from public.checkout_website_order(t.id('sf'), t.id('addr_far'), 'upi', jsonb_build_array(jsonb_build_object('product_id', t.id('p2'), 'variant_id', t.id('half'), 'quantity', 1)));
 select t.eq('small order pays hotel fee', (select delivery_fee from o2), 30::numeric);
 select t.eq('small order total', (select total_amount from o2), 138::numeric);
@@ -170,7 +173,7 @@ select t.eq('balance -240', public.vendor_wallet_balance(t.id('vendor')), -240::
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select t.eq('-240 - 50 = -290 still allowed', (select channel from public.checkout_website_order(t.id('sf'), t.id('addr_near'), 'cash', jsonb_build_array(jsonb_build_object('product_id', t.id('p1'), 'quantity', 1)))), 'website');
-select t.fails('-240 - 80 = -320 is refused', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":3}]')$$, t.id('sf'), t.id('addr_far'), t.id('p4')), 'order nahi liye ja rahe');
+select t.fails('-240 - 80 = -320 is refused', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":3}]')$$, t.id('sf'), t.id('addr_far'), t.id('p4')), 'This website is not taking orders now. Please try again later');
 reset role; select t.as_server();
 update public.orders set payment_status = 'paid' where id = (select id from o2);
 update public.orders set status = 'delivered' where id = (select id from o2);  -- +108-5.40+30 = 132.60, -80
@@ -207,8 +210,8 @@ insert into public.vendor_wallet_transactions(vendor_id, type, amount, descripti
 set local role authenticated;
 select t.as_user(t.id('vendor_user'));
 select t.fails('bad instagram link', $$select public.vendor_save_website('{"instagram_url":"http://insta.example/x"}')$$, 'instagram.com');
-select t.fails('cash and UPI both off', $$select public.vendor_save_website('{"accept_cash":false,"accept_upi":false}')$$, 'kam se kam ek');
-select t.fails('only an opening time', $$select public.vendor_save_website('{"website_open_time":"10:00"}')$$, 'dono');
+select t.fails('cash and UPI both off', $$select public.vendor_save_website('{"accept_cash":false,"accept_upi":false}')$$, 'Keep at least one on: cash or UPI');
+select t.fails('only an opening time', $$select public.vendor_save_website('{"website_open_time":"10:00"}')$$, 'Enter both the opening and the closing time, or leave both empty');
 select t.fails('bad phone', $$select public.vendor_save_website('{"contact_phone":"12345"}')$$, '10 digit');
 select t.eq('save settings', public.vendor_save_website(jsonb_build_object(
   'min_order_amount', 150, 'delivery_radius_km', 6, 'accept_cash', false,
@@ -229,10 +232,10 @@ reset role; select t.as_server();
 set local role authenticated;
 select t.as_user(t.id('cust'));
 select set_config('sndmart.internal_checkout', 'false', true);
-select t.fails('cash refused when hotel takes UPI only', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":5}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'cash on delivery nahi hai');
+select t.fails('cash refused when hotel takes UPI only', format($$select public.checkout_website_order('%s', '%s', 'cash', '[{"product_id":"%s","quantity":5}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'This website has no cash on delivery. Please pay by UPI');
 select t.fails('below minimum order', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":2}]')$$, t.id('sf'), t.id('addr_near'), t.id('p5')), 'minimum order');
 select t.fails('beyond hotel''s km limit', format($$select public.checkout_website_order('%s', '%s', 'upi', '[{"product_id":"%s","quantity":6}]')$$, t.id('sf'), t.id('addr_far'), t.id('p5')), '6 km');
-select t.eq('quote says minimum order', public.get_website_quote(t.id('sf'), t.id('addr_near'), jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 2)))->>'problem', 'Is website par minimum order Rs 150 hai.');
+select t.eq('quote says minimum order', public.get_website_quote(t.id('sf'), t.id('addr_near'), jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 2)))->>'problem', 'The minimum order on this website is Rs 150.');
 select t.eq('UPI order within the limits', (select subtotal from public.checkout_website_order(t.id('sf'), t.id('addr_near'), 'upi', jsonb_build_array(jsonb_build_object('product_id', t.id('p5'), 'quantity', 6)))), 162::numeric);  -- 6 x (30 less 10%)
 -- hide a category
 select t.as_user(t.id('vendor_user'));
@@ -247,7 +250,7 @@ select public.vendor_save_website(jsonb_build_object('hidden_category_ids', '[]'
   'website_open_time', to_char((now() at time zone 'Asia/Kolkata') + interval '2 hours', 'HH24:MI'),
   'website_close_time', to_char((now() at time zone 'Asia/Kolkata') + interval '3 hours', 'HH24:MI')));
 select t.eq('closed outside website hours', (public.vendor_get_my_website()->>'accepting_orders')::boolean, false);
-select t.eq('reason names the hours', public.vendor_get_my_website()->>'closed_reason' like 'Website par orders %', true);
+select t.eq('reason names the hours', public.vendor_get_my_website()->>'closed_reason' like 'This website takes orders from %', true);
 select public.vendor_save_website('{"website_open_time":"","website_close_time":""}');
 select t.eq('open again without hours', (public.vendor_get_my_website()->>'accepting_orders')::boolean, true);
 -- overnight hours (6 PM to 2 AM)
@@ -296,7 +299,7 @@ select t.eq('section order kept, all 12 kinds', (select array_agg(x->>'type') fr
 select t.eq('only own items featured', public.vendor_get_website_design()#>'{draft,featured_product_ids}', jsonb_build_array(t.id('p1')));
 select t.fails('bad colour', $$select public.vendor_save_website_design('{"colors":{"primary":"red"}}')$$, 'RRGGBB');
 select t.fails('outside photo link', $$select public.vendor_save_website_design('{"gallery":["https://evil.example/x.jpg"]}')$$, 'upload');
-select t.fails('long banner heading', format($$select public.vendor_save_website_design('{"hero":{"title":"%s"}}')$$, repeat('x', 61)), '60 akshar');
+select t.fails('long banner heading', format($$select public.vendor_save_website_design('{"hero":{"title":"%s"}}')$$, repeat('x', 61)), 'The banner heading can have up to 60 characters');
 select t.eq('gallery photo saved', jsonb_array_length(public.vendor_save_website_design(jsonb_build_object('gallery', jsonb_build_array('https://zennmoughfhennwgecgo.supabase.co/storage/v1/object/public/restaurant-images/v1/hero.jpg')))#>'{draft,gallery}'), 1);
 create temp table pv as select public.vendor_get_website_design()->>'preview_url' as url;
 grant select on pv to anon, authenticated;
@@ -324,7 +327,7 @@ select t.eq('two versions kept', jsonb_array_length(public.vendor_get_website_de
 select t.eq('restore version 1 brings back its layout', public.vendor_restore_website_version(1)#>>'{draft,layout}', 'classic');
 select t.eq('restored colour in draft', public.vendor_get_website_design()#>>'{draft,colors,primary}', '#123abc');
 select t.eq('discard draft', (public.vendor_discard_website_draft()->>'has_unpublished_changes')::boolean, false);
-select t.fails('unknown version', $$select public.vendor_restore_website_version(99)$$, 'nahi mila');
+select t.fails('unknown version', $$select public.vendor_restore_website_version(99)$$, 'This version was not found');
 select t.eq('new preview link', (select url from pv) <> public.vendor_reset_website_preview_link()->>'preview_url', true);
 select t.fails('domain needs the Rs 999 plan', $$select public.vendor_set_website_domain('biryanihouse.in')$$, 'monthly plan');
 select t.as_user(t.id('cust'));
@@ -338,7 +341,7 @@ select t.eq('admin lists the 6 first, 39 category and 1 own template', jsonb_arr
 select t.eq('admin hides a template', (public.admin_save_website_template('{"key":"festive","is_active":false}')->>'is_active')::boolean, false);
 select t.as_user(t.id('vendor_user'));
 select t.eq('hidden template not offered', jsonb_array_length(public.vendor_list_website_templates()), 4);
-select t.fails('hidden template cannot be applied', $$select public.vendor_apply_website_template('festive')$$, 'ab nahi');
+select t.fails('hidden template cannot be applied', $$select public.vendor_apply_website_template('festive')$$, 'This template is no longer available');
 reset role; select t.as_server();
 set local role authenticated;
 -- ---------- admin: plan, suspend ----------
@@ -354,7 +357,7 @@ select t.as_user(t.id('vendor_user'));
 select t.eq('add domain', public.vendor_set_website_domain('https://www.BiryaniHouse.in/')->>'domain', 'biryanihouse.in');
 select t.eq('domain pending', public.vendor_get_website_domain()->>'status', 'pending');
 select t.eq('one DNS record, for the www address', public.vendor_get_website_domain()->'records', '[{"type": "CNAME", "name": "www", "value": "stores.sndmart.in"}]'::jsonb);
-select t.fails('sndmart domain refused', $$select public.vendor_set_website_domain('shop.sndmart.in')$$, 'nahi jod');
+select t.fails('sndmart domain refused', $$select public.vendor_set_website_domain('shop.sndmart.in')$$, 'This domain cannot be connected. Enter your own shop''s domain');
 select t.fails('bad domain', $$select public.vendor_set_website_domain('not a domain')$$, 'biryanihouse.in');
 reset role; select t.as_server();
 set local role anon;
@@ -384,7 +387,7 @@ set local role authenticated;
 select t.as_user(t.id('admin'));
 select t.eq('suspend', public.admin_set_storefront_status(t.id('sf'), 'suspended', 'Test suspension')->>'status', 'suspended');
 select t.as_user(t.id('vendor_user'));
-select t.fails('vendor cannot reopen a suspended site', $$select public.vendor_save_website('{"status":"live"}')$$, 'band ki hai');
+select t.fails('vendor cannot reopen a suspended site', $$select public.vendor_save_website('{"status":"live"}')$$, 'Sndmart has stopped your website:');
 select t.fails('vendor cannot change plan via admin RPC', format($$select public.admin_set_storefront_plan('%s', 'commission_5')$$, t.id('sf')), 'Not allowed');
 reset role; select t.as_server();
 set local role anon;

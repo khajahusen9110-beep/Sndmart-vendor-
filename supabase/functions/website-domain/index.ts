@@ -51,7 +51,7 @@ function summary(h: CfHost): { status: "verified" | "failed" | "pending"; note: 
   const failed = ["blocked", "moved", "deleted"].includes(h.status ?? "") || ["deactivating", "timed_out_validation", "validation_timed_out"].includes(h.ssl?.status ?? "");
   if (!failed) return { status: "pending", note: null };
   const notes = [...(h.verification_errors ?? []), ...(h.ssl?.validation_errors ?? []).map((e) => e.message ?? "")].filter(Boolean);
-  return { status: "failed", note: notes[0] ?? "Domain ka record nahi mila. Record check karke dobara koshish karein." };
+  return { status: "failed", note: notes[0] ?? "The domain record was not found. Check the record and try again." };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -67,7 +67,7 @@ async function register(admin: Db, id: string, host: string): Promise<{ data?: u
   }
   if (!r.ok || !r.result || Array.isArray(r.result)) {
     console.error("website-domain: register failed", r.code ?? "", r.message ?? "");
-    return { error: "Domain abhi register nahi hua. Thodi der mein dobara koshish karein." };
+    return { error: "The domain is not registered yet. Please try again in a few minutes." };
   }
   return await save(admin, id, host, r.result);
 }
@@ -75,7 +75,7 @@ async function register(admin: Db, id: string, host: string): Promise<{ data?: u
 async function save(admin: Db, id: string, host: string, h: CfHost): Promise<{ data?: unknown; error?: string; status?: string }> {
   const s = summary(h);
   const { data, error } = await admin.rpc("website_domain_cf_set", { p_storefront_id: id, p_host: host, p_cf_id: h.id, p_status: s.status, p_note: s.note });
-  if (error) { console.error("website-domain: save failed", error.code ?? "unknown"); return { error: "Domain save nahi hua. Dobara koshish karein." }; }
+  if (error) { console.error("website-domain: save failed", error.code ?? "unknown"); return { error: "The domain was not saved. Please try again." }; }
   return { data, status: s.status };
 }
 
@@ -84,7 +84,7 @@ async function check(admin: Db, id: string, host: string, cfId: string | null) {
   if (!cfId) return await register(admin, id, host);
   let r = await cf("GET", `/custom_hostnames/${cfId}`);
   if (!r.ok && r.http === 404) return await register(admin, id, host); // no longer known at Cloudflare
-  if (!r.ok || !r.result) { console.error("website-domain: check failed", r.code ?? "", r.message ?? ""); return { error: "Abhi check nahi ho paya. Thodi der mein dobara koshish karein." }; }
+  if (!r.ok || !r.result) { console.error("website-domain: check failed", r.code ?? "", r.message ?? ""); return { error: "The check did not work. Please try again in a few minutes." }; }
   if (summary(r.result as CfHost).status !== "verified") {
     const again = await cf("PATCH", `/custom_hostnames/${cfId}`, { ssl: SSL });
     if (again.ok && again.result) r = again;
@@ -135,7 +135,7 @@ Deno.serve(async (req) => {
     else if (!guard.data?.allowed) return reply({ error: guard.data?.message ?? "Too many requests. Please try again later." }, 429);
 
     const before = (await asVendor.rpc("website_domain_my")).data;
-    if (!before) return reply({ error: "Pehle website banayein." }, 409);
+    if (!before) return reply({ error: "Create your website first." }, 409);
 
     if (action === "remove") {
       const { data, error } = await asVendor.rpc("vendor_remove_website_domain");
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "add") {
-      if (typeof body.domain !== "string" || body.domain.length > 300) return reply({ error: "Domain aise likhein: biryanihouse.in" }, 400);
+      if (typeof body.domain !== "string" || body.domain.length > 300) return reply({ error: "Write the domain like this: biryanihouse.in" }, 400);
       const { data, error } = await asVendor.rpc("vendor_set_website_domain", { p_domain: body.domain });
       if (error) return reply({ error: error.message }, 400);
       if (!ready) return reply(data);
@@ -157,13 +157,13 @@ Deno.serve(async (req) => {
     }
 
     // check
-    if (!before.host) return reply({ error: "Pehle domain jodein." }, 409);
-    if (!before.allowed) return reply({ error: "Apna domain monthly plan ke saath chalta hai. Pehle plan chalu karein." }, 409);
+    if (!before.host) return reply({ error: "Add a domain first." }, 409);
+    if (!before.allowed) return reply({ error: "Your own domain comes with the monthly plan. Start a plan first." }, 409);
     if (!ready) return reply((await asVendor.rpc("vendor_get_website_domain")).data);
     const r = await check(admin, before.id, before.host, before.cf_id);
     return r.error ? reply({ error: r.error }, 502) : reply(r.data);
   } catch (e) {
     console.error("website-domain:", (e as Error).name);
-    return reply({ error: "Kuch gadbad hui. Dobara koshish karein." }, 500);
+    return reply({ error: "Something went wrong. Please try again." }, 500);
   }
 });

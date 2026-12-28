@@ -653,7 +653,7 @@ private fun MainVendorAppContent(
             LaunchedEffect(websitePayRequest) {
                 val request = websitePayRequest ?: return@LaunchedEffect
                 val opened = (remoteContext as? android.app.Activity)?.let { com.example.util.WebsitePaymentCheckout.open(it, request, vendor.phone) }
-                viewModel.websitePayRequestOpened(if (opened?.isSuccess == true) null else "Payment screen nahi khula. Dobara koshish karein.")
+                viewModel.websitePayRequestOpened(if (opened?.isSuccess == true) null else "The payment screen did not open. Please try again.")
             }
 
             if (showingWebsiteScreen) {

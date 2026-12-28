@@ -65,13 +65,13 @@ values (t.id('rider'), t.id('rider_user'), t.id('city'), 'approved', true, true,
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('starts on Sndmart delivery', public.vendor_get_delivery_mode()->>'mode', 'sndmart');
-select t.fails('own delivery needs City Admin approval', $$select public.vendor_set_delivery_mode('own')$$, 'City Admin se chalu');
+select t.fails('own delivery needs City Admin approval', $$select public.vendor_set_delivery_mode('own')$$, 'Own delivery is off now. Ask the City Admin to turn it on');
 reset role; select t.as_server();
 update public.vendors set own_delivery_allowed = true where id = t.id('own');   -- what admin_set_vendor_own_delivery does
 set local role authenticated;
 select t.as_user(t.id('own_user'));
 select t.eq('switch to own delivery', public.vendor_set_delivery_mode('own')->>'mode', 'own');
-select t.fails('unknown mode', $$select public.vendor_set_delivery_mode('drone')$$, 'own chunein');
+select t.fails('unknown mode', $$select public.vendor_set_delivery_mode('drone')$$, 'Delivery: choose sndmart or own');
 select t.fails('vendor cannot use the admin switch', format($$select public.admin_set_vendor_delivery_mode('%s', 'sndmart')$$, t.id('own')), 'Not allowed');
 reset role; select t.as_server();
 select t.eq('website charge is 0 for own delivery', public.website_order_delivery_charge((select v from public.vendors v where id = t.id('own')), 7.2), 0::numeric);
@@ -147,7 +147,7 @@ select t.as_user(t.id('own_user'));
 select t.eq('own delivery shows the phone', public.vendor_order_contact(t.id('o_cash'))->>'phone', '+919000000013');
 select t.eq('own delivery shows the address', public.vendor_order_contact(t.id('o_cash'))->>'address', '12 Gandhi Road');
 select t.as_user(t.id('snd_user'));
-select t.fails('rider order hides the phone', format($$select public.vendor_order_contact('%s')$$, t.id('o_snd')), 'number nahi dikhaya');
+select t.fails('rider order hides the phone', format($$select public.vendor_order_contact('%s')$$, t.id('o_snd')), 'A Sndmart rider delivers this order, so the customer''s number is not shown');
 select t.fails('other vendor''s order', format($$select public.vendor_order_contact('%s')$$, t.id('o_cash')), 'Order not found');
 reset role; select t.as_server();
 insert into public.orders(customer_id, vendor_id, address_id, city_id, status, payment_method, subtotal, total_amount, channel)
@@ -155,7 +155,7 @@ values (t.id('cust'), t.id('snd'), t.id('addr'), t.id('city'), 'confirmed', 'cas
 insert into t.ids select 'o_web_snd', id from public.orders where vendor_id = t.id('snd') and channel = 'website';
 set local role authenticated;
 select t.as_user(t.id('snd_user'));
-select t.fails('website order brought by a rider hides the phone too', format($$select public.vendor_order_contact('%s')$$, t.id('o_web_snd')), 'number nahi dikhaya');
+select t.fails('website order brought by a rider hides the phone too', format($$select public.vendor_order_contact('%s')$$, t.id('o_web_snd')), 'A Sndmart rider delivers this order, so the customer''s number is not shown');
 
 -- ---------- multi-shop trips ----------
 reset role; select t.as_server();

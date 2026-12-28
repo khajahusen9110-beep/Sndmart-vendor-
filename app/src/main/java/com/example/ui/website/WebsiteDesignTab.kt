@@ -55,8 +55,8 @@ private val OkGreen = Color(0xFF16A34A)
 private val Palette = listOf("#E23744", "#F97316", "#EAB308", "#16A34A", "#0D9488", "#2563EB", "#7C3AED", "#DB2777", "#111827", "#334155", "#FFFFFF", "#F8FAFC", "#0F172A")
 private val Fonts = listOf("system" to "Simple", "poppins" to "Poppins", "montserrat" to "Montserrat", "nunito" to "Nunito", "playfair" to "Playfair", "lora" to "Lora")
 private val SectionLabels = mapOf(
-    "announcement" to "Offer line", "hero" to "Banner", "categories" to "Category ke tiles", "highlights" to "Khaas baatein",
-    "featured" to "Specials", "steps" to "Order kaise karein", "menu" to "Menu / products (always on)",
+    "announcement" to "Offer line", "hero" to "Banner", "categories" to "Category tiles", "highlights" to "Highlights",
+    "featured" to "Specials", "steps" to "How to order", "menu" to "Menu / products (always on)",
     "gallery" to "Photo gallery", "about" to "About us", "hours" to "Timings", "contact" to "Contact", "map" to "Map"
 )
 
@@ -171,7 +171,7 @@ private fun TemplateGrid(templates: List<WebsiteTemplate>, current: String?, ena
                     Column(Modifier.padding(8.dp)) {
                         TemplateDrawing(t)
                         Text(t.name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                        Text(if (on) "Chuna hua" else if (t.locked) "Rs 999 plan" else (t.description ?: ""), fontSize = 11.sp, color = if (on) Color(0xFF2563EB) else Muted, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                        Text(if (on) "Selected" else if (t.locked) "Rs 999 plan" else (t.description ?: ""), fontSize = 11.sp, color = if (on) Color(0xFF2563EB) else Muted, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                     }
                 }
             }
@@ -225,10 +225,10 @@ fun WebsiteDesignTab(
         scope.launch {
             busy = true; message = null
             val bytes = ImageShrink.shrink(context, picked, maxSide = 1600, quality = 85)
-            if (bytes == null) { fail("Ye photo khul nahi rahi. Doosri photo chunein."); return@launch }
+            if (bytes == null) { fail("This photo cannot be opened. Please choose another one."); return@launch }
             actions.onUploadPhoto(bytes) { url, err ->
                 busy = false
-                if (url == null) fail(err ?: "Photo upload nahi hui.")
+                if (url == null) fail(err ?: "The photo was not uploaded.")
                 else if (photoTarget == "hero") d = d.copy(heroImageUrl = url)
                 else d = d.copy(gallery = (d.gallery + url).distinct().take(12))
             }
@@ -248,10 +248,10 @@ fun WebsiteDesignTab(
             Card(if (state.designVersion == 0) "Not published yet" else "Published: version ${state.designVersion}") {
                 Text(
                     when {
-                        dirty -> "Aapke badlaav abhi save nahi hue."
-                        state.hasUnpublishedChanges -> "Draft save hai. Customers ko dikhane ke liye Publish karein."
-                        state.designVersion == 0 -> "Customers ko template ka design dikhta hai. Apna design Publish karein."
-                        else -> "Customers wahi dekh rahe hain jo publish hua hai."
+                        dirty -> "Your changes are not saved yet."
+                        state.hasUnpublishedChanges -> "The draft is saved. Publish it to show it to customers."
+                        state.designVersion == 0 -> "Customers see the template's design. Publish your own design."
+                        else -> "Customers see the published design."
                     }, fontSize = 13.sp, color = Muted
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,7 +259,7 @@ fun WebsiteDesignTab(
                     Button(enabled = !busy && (dirty || state.hasUnpublishedChanges || state.designVersion == 0), onClick = { confirmPublish = true }) { Text("Publish") }
                     if (dirty || state.hasUnpublishedChanges) TextButton(enabled = !busy, onClick = {
                         if (dirty && !state.hasUnpublishedChanges) d = state.draft
-                        else { busy = true; actions.onDiscard(done("Badlaav hata diye")) }
+                        else { busy = true; actions.onDiscard(done("Changes removed")) }
                     }) { Text("Undo") }
                 }
                 message?.let { Text(it, color = if (messageOk) OkGreen else MaterialTheme.colorScheme.error, fontSize = 13.sp) }
@@ -272,40 +272,40 @@ fun WebsiteDesignTab(
                 beforeEdit = { next -> if (!dirty) next(null) else actions.onSave(d) { err -> next(err) } },
                 onTry = { x ->
                     busy = true; message = null
-                    actions.onSave(x.on(d)) { err -> if (err != null) fail(err) else { busy = false; messageOk = true; message = "AI design draft mein lag gaya. Pasand aaye to Publish karein, warna Undo."; previewing = true } }
+                    actions.onSave(x.on(d)) { err -> if (err != null) fail(err) else { busy = false; messageOk = true; message = "The AI design is in the draft. Publish it if you like it, or tap Undo."; previewing = true } }
                 })
         }
 
         // ---- templates
         item {
             Card("Template") {
-                Text("Template chunne se layout, rang aur font badalte hain. Aapka text, specials aur photos rahenge.", fontSize = 13.sp, color = Muted)
+                Text("A template changes the layout, colours and font. Your text, specials and photos stay.", fontSize = 13.sp, color = Muted)
                 val mine = state.templates.filter { it.forMyCategory }
                 val rest = state.templates.filter { !it.forMyCategory }
-                if (mine.isNotEmpty()) Text("Aapki category ke liye (${mine.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                if (mine.isNotEmpty()) Text("For your category (${mine.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 TemplateGrid(mine, d.template, !busy) { pendingTemplate = it }
-                if (mine.isNotEmpty() && rest.isNotEmpty()) Text("Aur designs (${rest.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                if (mine.isNotEmpty() && rest.isNotEmpty()) Text("More designs (${rest.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 TemplateGrid(rest, d.template, !busy) { pendingTemplate = it }
             }
         }
 
         // ---- colours and style
         item {
-            Card("Rang") {
-                ColorPicker("Main rang (buttons, offer line)", d.primary) { d = d.copy(primary = it) }
-                ColorPicker("Doosra rang", d.accent) { d = d.copy(accent = it) }
+            Card("Colours") {
+                ColorPicker("Main colour (buttons, offer line)", d.primary) { d = d.copy(primary = it) }
+                ColorPicker("Second colour", d.accent) { d = d.copy(accent = it) }
                 ColorPicker("Background", d.background) { d = d.copy(background = it) }
-                ColorPicker("Text ka rang", d.text) { d = d.copy(text = it) }
+                ColorPicker("Text colour", d.text) { d = d.copy(text = it) }
             }
         }
         item {
-            Card(if (shop) "Font, buttons aur products" else "Font, buttons aur menu") {
+            Card(if (shop) "Font, buttons and products" else "Font, buttons and menu") {
                 Text("Font", fontSize = 13.sp, color = Muted)
                 ChipRow(Fonts, d.font) { d = d.copy(font = it) }
                 Text("Buttons", fontSize = 13.sp, color = Muted)
-                ChipRow(listOf("rounded" to "Gol kone", "pill" to "Pill", "square" to "Seedhe"), d.buttonStyle) { d = d.copy(buttonStyle = it) }
+                ChipRow(listOf("rounded" to "Round corners", "pill" to "Pill", "square" to "Square corners"), d.buttonStyle) { d = d.copy(buttonStyle = it) }
                 Text(if (shop) "Products" else "Menu", fontSize = 13.sp, color = Muted)
-                ChipRow(listOf("list" to "List", "grid" to "Photo cards", "compact" to "Chhota (photo bina)"), d.menuStyle) { d = d.copy(menuStyle = it) }
+                ChipRow(listOf("list" to "List", "grid" to "Photo cards", "compact" to "Small (no photo)"), d.menuStyle) { d = d.copy(menuStyle = it) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Search box", Modifier.weight(1f)); Switch(d.showSearch, { d = d.copy(showSearch = it) }) }
                 if (WebsiteIdeas.showsVegFilter(shop, categoryKey)) Row(verticalAlignment = Alignment.CenterVertically) { Text("\"Veg only\" filter", Modifier.weight(1f)); Switch(d.showVegFilter, { d = d.copy(showVegFilter = it) }) }
             }
@@ -314,22 +314,22 @@ fun WebsiteDesignTab(
         // ---- banner
         item {
             Card("Banner") {
-                ChipRow(listOf("banner" to "Badi photo", "split" to "Photo + text", "compact" to "Chhota", "none" to "Banner nahi"), d.heroStyle) { d = d.copy(heroStyle = it) }
+                ChipRow(listOf("banner" to "Large photo", "split" to "Photo + text", "compact" to "Small", "none" to "No banner"), d.heroStyle) { d = d.copy(heroStyle = it) }
                 if (d.heroStyle != "none") {
                     WebsiteAiWriteButton("banner", ai) { t -> d = d.copy(heroTitle = t.text, heroSubtitle = t.subtitle, heroButtonText = t.button) }
                     OutlinedTextField(value = d.heroTitle ?: "", onValueChange = { d = d.copy(heroTitle = it.take(60)) }, singleLine = true,
-                        label = { Text(if (shop) "Heading (khali = aapki category ka taiyaar text)" else "Heading (khali = hotel ka naam)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (shop) "Heading (empty = the ready text of your category)" else "Heading (empty = hotel name)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroSubtitle ?: "", onValueChange = { d = d.copy(heroSubtitle = it.take(140)) },
-                        label = { Text("Ek line, jaise \"${ideas.line}\"") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("One line, for example \"${ideas.line}\"") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = d.heroButtonText ?: "", onValueChange = { d = d.copy(heroButtonText = it.take(24)) }, singleLine = true,
-                        label = { Text(if (shop) "Button text (khali = taiyaar text)" else "Button text (khali = See the menu)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (shop) "Button text (empty = ready text)" else "Button text (empty = See the menu)") }, modifier = Modifier.fillMaxWidth())
                     if (d.heroImageUrl != null) {
                         coil.compose.AsyncImage(model = d.heroImageUrl, contentDescription = "Banner photo", contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
-                    } else Text(if (shop) "Photo nahi daali to app wala banner, ya aapke products ki photos dikhengi." else "Photo nahi daali to app wala banner dikhega.", fontSize = 12.sp, color = Muted)
+                    } else Text(if (shop) "Without a photo, the app banner or your product photos are shown." else "Without a photo, the app banner is shown.", fontSize = 12.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = !busy, onClick = { pickPhoto("hero") }) { Text(if (d.heroImageUrl == null) "Photo daalein" else "Photo badlein") }
-                        if (d.heroImageUrl != null) TextButton(onClick = { d = d.copy(heroImageUrl = null) }) { Text("Photo hatayein") }
+                        OutlinedButton(enabled = !busy, onClick = { pickPhoto("hero") }) { Text(if (d.heroImageUrl == null) "Add a photo" else "Change the photo") }
+                        if (d.heroImageUrl != null) TextButton(onClick = { d = d.copy(heroImageUrl = null) }) { Text("Remove the photo") }
                     }
                 }
             }
@@ -337,8 +337,8 @@ fun WebsiteDesignTab(
 
         // ---- sections
         item {
-            Card("Website ke hisse") {
-                Text("Arrow se order badlein, switch se chhupayein.", fontSize = 13.sp, color = Muted)
+            Card("Website sections") {
+                Text("Use the arrows to change the order and the switch to hide a section.", fontSize = 13.sp, color = Muted)
                 sections.forEachIndexed { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}. ${SectionLabels[s.type] ?: s.type}", Modifier.weight(1f))
@@ -353,8 +353,8 @@ fun WebsiteDesignTab(
 
         // ---- what the shop promises
         if (state.highlightOptions.isNotEmpty()) item {
-            Card("Khaas baatein (${d.highlights.size}/${WebsiteDesign.MAX_HIGHLIGHTS})") {
-                Text("Wahi chunein jo aap sach mein dete hain: customer isi par bharosa karta hai. Kuch nahi chuna to ye hissa nahi dikhega.", fontSize = 13.sp, color = Muted)
+            Card("Highlights (${d.highlights.size}/${WebsiteDesign.MAX_HIGHLIGHTS})") {
+                Text("Choose only what you really offer: customers trust this. If you choose nothing, this section is hidden.", fontSize = 13.sp, color = Muted)
                 var all by remember { mutableStateOf(false) }
                 val shown = state.highlightOptions.filter { all || it.suggested || it.key in d.highlights }.ifEmpty { state.highlightOptions }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,16 +367,16 @@ fun WebsiteDesignTab(
                         })
                     }
                 }
-                if (shown.size < state.highlightOptions.size) TextButton(onClick = { all = true }) { Text("Sab dekhein (${state.highlightOptions.size})") }
+                if (shown.size < state.highlightOptions.size) TextButton(onClick = { all = true }) { Text("See all (${state.highlightOptions.size})") }
             }
         }
 
         // ---- specials
         item {
-            Card(if (shop) "Khaas products (specials)" else "Khaas dishes (specials)") {
+            Card(if (shop) "Special products" else "Special dishes") {
                 val names = d.featuredProductIds.mapNotNull { id -> items.firstOrNull { it.productId == id }?.name }
-                Text(if (names.isEmpty()) (if (shop) "Koi product nahi chuna." else "Koi dish nahi chuni.") else names.joinToString(", "), fontSize = 13.sp)
-                OutlinedButton(enabled = items.isNotEmpty(), onClick = { pickingSpecials = true }) { Text(if (shop) "Products chunein (8 tak)" else "Dishes chunein (8 tak)") }
+                Text(if (names.isEmpty()) (if (shop) "No products chosen." else "No dishes chosen.") else names.joinToString(", "), fontSize = 13.sp)
+                OutlinedButton(enabled = items.isNotEmpty(), onClick = { pickingSpecials = true }) { Text(if (shop) "Choose products (up to 8)" else "Choose dishes (up to 8)") }
             }
         }
 
@@ -395,36 +395,36 @@ fun WebsiteDesignTab(
                         }
                     }
                 }
-                OutlinedButton(enabled = !busy && d.gallery.size < 12, onClick = { pickPhoto("gallery") }) { Text("Photo jodein") }
+                OutlinedButton(enabled = !busy && d.gallery.size < 12, onClick = { pickPhoto("gallery") }) { Text("Add a photo") }
             }
         }
 
         // ---- save
         item {
             Button(enabled = !busy && dirty, modifier = Modifier.fillMaxWidth(), onClick = { busy = true; message = null; actions.onSave(d, done("Saved")) }) {
-                Text(if (busy) "Ruko…" else "Save draft")
+                Text(if (busy) "Please wait…" else "Save draft")
             }
         }
 
         // ---- versions and preview link
         if (state.versions.isNotEmpty()) item {
-            Card("Purane versions") {
-                Text("Kisi version ko wapas draft mein laakar Preview aur Publish kar sakte hain.", fontSize = 13.sp, color = Muted)
+            Card("Older versions") {
+                Text("You can bring an older version back into the draft, preview it and publish it.", fontSize = 13.sp, color = Muted)
                 state.versions.forEach { v ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Version ${v.version}" + (v.publishedAt?.take(10)?.let { " • $it" } ?: ""), Modifier.weight(1f))
-                        if (v.version != state.designVersion) TextButton(enabled = !busy, onClick = { busy = true; actions.onRestore(v.version, done("Version ${v.version} draft mein aa gaya")) }) { Text("Wapas laayein") }
-                        else Text("Abhi live", fontSize = 12.sp, color = OkGreen)
+                        if (v.version != state.designVersion) TextButton(enabled = !busy, onClick = { busy = true; actions.onRestore(v.version, done("Version ${v.version} is now in the draft")) }) { Text("Bring back") }
+                        else Text("Live now", fontSize = 12.sp, color = OkGreen)
                     }
                 }
             }
         }
         item {
             Card("Preview link") {
-                Text("Is link se draft website dikhti hai. Sirf unhe bhejein jinhe aap dikhana chahte hain.", fontSize = 13.sp, color = Muted)
+                Text("This link shows the draft website. Send it only to people who should see it.", fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(state.previewUrl)); messageOk = true; message = "Preview link copy ho gaya" }) { Text("Link copy karein") }
-                    TextButton(enabled = !busy, onClick = { busy = true; actions.onResetPreviewLink(done("Naya preview link bana")) }) { Text("Naya link") }
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(state.previewUrl)); messageOk = true; message = "Preview link copied" }) { Text("Copy the link") }
+                    TextButton(enabled = !busy, onClick = { busy = true; actions.onResetPreviewLink(done("New preview link created")) }) { Text("New link") }
                 }
             }
         }
@@ -432,19 +432,19 @@ fun WebsiteDesignTab(
 
     if (confirmPublish) AlertDialog(
         onDismissRequest = { confirmPublish = false },
-        title = { Text("Design publish karein?") },
-        text = { Text("Customers ko turant naya design dikhega. Pichhla design \"Purane versions\" mein rahega.") },
-        confirmButton = { Button(onClick = { confirmPublish = false; saveThen { actions.onPublish(done("Publish ho gaya: customers ko naya design dikh raha hai")) } }) { Text("Publish") } },
-        dismissButton = { TextButton(onClick = { confirmPublish = false }) { Text("Abhi nahi") } }
+        title = { Text("Publish the design?") },
+        text = { Text("Customers see the new design right away. The last design stays in \"Older versions\".") },
+        confirmButton = { Button(onClick = { confirmPublish = false; saveThen { actions.onPublish(done("Published: customers now see the new design")) } }) { Text("Publish") } },
+        dismissButton = { TextButton(onClick = { confirmPublish = false }) { Text("Not now") } }
     )
 
     pendingTemplate?.let { t ->
         AlertDialog(
             onDismissRequest = { pendingTemplate = null },
-            title = { Text("${t.name} template lagayein?") },
-            text = { Text("Layout, rang aur font ${t.name} ke ho jayenge. Banner ka text, photo, specials aur gallery rahenge. Ye sirf draft mein badlega.") },
-            confirmButton = { Button(onClick = { pendingTemplate = null; saveThen { actions.onApplyTemplate(t.key, true, done("${t.name} lag gaya")) } }) { Text("Lagayein") } },
-            dismissButton = { TextButton(onClick = { pendingTemplate = null }) { Text("Rehne dein") } }
+            title = { Text("Use the ${t.name} template?") },
+            text = { Text("The layout, colours and font change to ${t.name}. The banner text, photo, specials and gallery stay. Only the draft changes.") },
+            confirmButton = { Button(onClick = { pendingTemplate = null; saveThen { actions.onApplyTemplate(t.key, true, done("${t.name} applied")) } }) { Text("Apply") } },
+            dismissButton = { TextButton(onClick = { pendingTemplate = null }) { Text("Leave it") } }
         )
     }
 
@@ -452,7 +452,7 @@ fun WebsiteDesignTab(
         var chosen by remember { mutableStateOf(d.featuredProductIds) }
         AlertDialog(
             onDismissRequest = { pickingSpecials = false },
-            title = { Text(if (LocalVendorLabels.current.isShop) "Khaas products (${chosen.size}/8)" else "Khaas dishes (${chosen.size}/8)") },
+            title = { Text(if (LocalVendorLabels.current.isShop) "Special products (${chosen.size}/8)" else "Special dishes (${chosen.size}/8)") },
             text = {
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(items) { it2 ->
@@ -466,8 +466,8 @@ fun WebsiteDesignTab(
                     }
                 }
             },
-            confirmButton = { Button(onClick = { d = d.copy(featuredProductIds = chosen); pickingSpecials = false }) { Text("Theek hai") } },
-            dismissButton = { TextButton(onClick = { pickingSpecials = false }) { Text("Rehne dein") } }
+            confirmButton = { Button(onClick = { d = d.copy(featuredProductIds = chosen); pickingSpecials = false }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { pickingSpecials = false }) { Text("Leave it") } }
         )
     }
 }
@@ -488,34 +488,34 @@ fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions, onO
     var askRemove by remember { mutableStateOf(false) }
     var company by remember { mutableStateOf(DomainCompany.ALL.first()) }
 
-    if (askRemove) AlertDialog(onDismissRequest = { askRemove = false }, title = { Text("Domain hatayein?") },
-        text = { Text("${domain?.host ?: ""} par website band ho jayegi. Aapki sndmart.in wali website chalti rahegi.") },
-        confirmButton = { TextButton(onClick = { askRemove = false; busy = true; message = null; actions.onRemoveDomain { err -> busy = false; message = err ?: "Domain hata diya" } }) { Text("Hatayein") } },
-        dismissButton = { TextButton(onClick = { askRemove = false }) { Text("Nahi") } })
+    if (askRemove) AlertDialog(onDismissRequest = { askRemove = false }, title = { Text("Remove the domain?") },
+        text = { Text("The website stops opening on ${domain?.host ?: ""}. Your sndmart.in website keeps working.") },
+        confirmButton = { TextButton(onClick = { askRemove = false; busy = true; message = null; actions.onRemoveDomain { err -> busy = false; message = err ?: "Domain removed" } }) { Text("Remove") } },
+        dismissButton = { TextButton(onClick = { askRemove = false }) { Text("No") } })
 
-    Card("Apna domain") {
+    Card("Your own domain") {
         when {
             domain == null -> CircularProgressIndicator(Modifier.size(20.dp))
             !domain.allowed -> {
-                Text(if (domain.domain == null) "Apna domain (jaise biryanihouse.in) monthly plan ke saath milta hai. Abhi aapki website sndmart.in ke naam se chalti hai."
-                     else "${domain.host} saved hai, par plan khatam hone se abhi band hai. Plan lete hi phir chalu ho jayega.", fontSize = 13.sp, color = Muted)
-                TextButton(onClick = onOpenPlan, contentPadding = PaddingValues(0.dp)) { Text("Plan dekhein") }
+                Text(if (domain.domain == null) "Your own domain (for example biryanihouse.in) comes with a monthly plan. Your website now runs on a sndmart.in name."
+                     else "${domain.host} is saved, but it is off because the plan has ended. It works again as soon as you take a plan.", fontSize = 13.sp, color = Muted)
+                TextButton(onClick = onOpenPlan, contentPadding = PaddingValues(0.dp)) { Text("See plans") }
             }
             else -> {
                 if (domain.domain != null) {
                     Text(domain.host ?: domain.domain, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                     Text(
                         when (domain.status) {
-                            "verified" -> "✓ Chalu hai. Aapki website is naam par khulti hai."
-                            "failed" -> "Abhi nahi juda." + (domain.note?.let { " Wajah: $it" } ?: "")
-                            else -> if (domain.automatic) "Record ka intezaar hai. Lagate hi hum khud jod denge, aksar 5 se 30 minute mein." else "Sndmart team isse jodegi. Tab tak neeche ka record laga dein."
+                            "verified" -> "✓ Connected. Your website opens on this name."
+                            "failed" -> "Not connected yet." + (domain.note?.let { " Reason: $it" } ?: "")
+                            else -> if (domain.automatic) "Waiting for the record. Once you add it, we connect the domain by ourselves, usually in 5 to 30 minutes." else "The Sndmart team will connect it. Until then, add the record below."
                         },
                         color = if (domain.status == "verified") OkGreen else if (domain.status == "failed") MaterialTheme.colorScheme.error else Muted, fontSize = 13.sp
                     )
                 }
                 if (waiting) {
                     HorizontalDivider()
-                    Text("Domain kahan se khareeda?", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Where did you buy the domain?", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DomainCompany.ALL.forEach { c -> FilterChip(selected = c == company, onClick = { company = c }, label = { Text(c.name, fontSize = 12.sp) }) }
                     }
@@ -527,7 +527,7 @@ fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions, onO
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(label, fontSize = 12.sp, color = Muted, modifier = Modifier.width(48.dp))
                                         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                        if (label != "Type") TextButton(onClick = { clipboard.setText(AnnotatedString(value)); message = "$label copy ho gaya" }) { Text("Copy") }
+                                        if (label != "Type") TextButton(onClick = { clipboard.setText(AnnotatedString(value)); message = "$label copied" }) { Text("Copy") }
                                     }
                                 }
                             }
@@ -535,23 +535,23 @@ fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions, onO
                     }
                     Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         busy = true; message = null
-                        actions.onCheckDomain { err -> busy = false; message = err ?: "Check ho gaya" }
-                    }) { Text(if (busy) "Ruko…" else "Record laga diya, check karein") }
+                        actions.onCheckDomain { err -> busy = false; message = err ?: "Checked" }
+                    }) { Text(if (busy) "Please wait…" else "I added the record, check now") }
                 }
                 domain?.forwardFrom?.takeIf { domain.domain != null }?.let {
-                    Text("Tip: domain company mein \"Forwarding\" se $it ko https://${domain.host} par bhej dein, taaki bina www ke bhi khule.", fontSize = 12.sp, color = Muted)
+                    Text("Tip: in your domain company's \"Forwarding\", send $it to https://${domain.host}, so that it also opens without www.", fontSize = 12.sp, color = Muted)
                 }
                 if (changing) {
                     OutlinedTextField(value = typed, onValueChange = { typed = it.trim().lowercase().take(253) }, singleLine = true,
-                        label = { Text("Aapka domain, jaise biryanihouse.in") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Your domain, for example biryanihouse.in") }, modifier = Modifier.fillMaxWidth())
                     Button(enabled = !busy && typed.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
                         busy = true; message = null
                         actions.onSetDomain(typed) { err -> busy = false; message = err; if (err == null) { typed = ""; changing = false } }
-                    }) { Text(if (busy) "Ruko…" else "Domain jodein") }
-                    if (domain?.domain == null) Text("Domain nahi hai? Hostinger ya GoDaddy se khareed lein, phir yahan likhein.", fontSize = 12.sp, color = Muted)
+                    }) { Text(if (busy) "Please wait…" else "Connect the domain") }
+                    if (domain?.domain == null) Text("No domain yet? Buy one from Hostinger or GoDaddy, then enter it here.", fontSize = 12.sp, color = Muted)
                 } else Row {
-                    TextButton(enabled = !busy, onClick = { changing = true; message = null }) { Text("Domain badlein") }
-                    TextButton(enabled = !busy, onClick = { askRemove = true }) { Text("Hatayein", color = MaterialTheme.colorScheme.error) }
+                    TextButton(enabled = !busy, onClick = { changing = true; message = null }) { Text("Change the domain") }
+                    TextButton(enabled = !busy, onClick = { askRemove = true }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
                 message?.let { Text(it, fontSize = 13.sp) }
             }

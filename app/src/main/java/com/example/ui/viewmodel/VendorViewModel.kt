@@ -969,12 +969,18 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** kind "plan" (Growth), "plan:pro" / "plan:enterprise" (another plan), or "ai_credits" */
+    /** kind "plan" (Growth), "plan:pro" / "plan:enterprise" (another plan), "ai_credits" / "wa_credits" (a pack) or "ai_amount" / "wa_amount" (any rupees) */
     fun startWebsitePayment(kind: String, quantity: Int, onDone: (String?) -> Unit) {
         viewModelScope.launch {
             _websitePayMessage.value = null
             val (what0, tier) = com.example.util.WebsiteMath.planKind(kind)
-            val what = if (what0 == "plan") "Website ${tier.replaceFirstChar { it.uppercase() }} plan, $quantity month(s)" else "$quantity AI credits"
+            val what = when (what0) {
+                "plan" -> "Website ${tier.replaceFirstChar { it.uppercase() }} plan, $quantity month(s)"
+                "wa_credits" -> "$quantity WhatsApp messages"
+                "wa_amount" -> "WhatsApp messages recharge"
+                "ai_amount" -> "AI credits recharge"
+                else -> "$quantity AI credits"
+            }
             val body = mapOf("action" to "create", "kind" to what0, "quantity" to quantity) + (if (what0 == "plan" && tier != "growth") mapOf("tier" to tier) else emptyMap())
             val r = repository.websiteFunction("website-payment", body) { WebsitePayOrder.parse(it, what) }
             r.onSuccess { openWebsitePayment = it; _websitePayRequest.value = it }
@@ -1000,10 +1006,10 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun syncWebsitePayment(id: String, quiet: Boolean, fallback: String? = null) {
         val result = repository.websiteFunction("website-payment", mapOf("action" to "sync", "payment_id" to id)) { org.json.JSONObject(it).optString("result") }.getOrNull()
         if (result == "paid" || result == "already_paid") websitePaid()
-        else if (!quiet) _websitePayMessage.value = fallback ?: "Payment nahi hua. Paisa kata ho to thodi der mein apne aap chalu ho jayega."
+        else if (!quiet) _websitePayMessage.value = fallback ?: "Payment not completed. If money was deducted, the plan or recharge starts by itself in a few minutes."
     }
     private suspend fun websitePaid() {
-        _websitePayMessage.value = "Payment ho gaya. Shukriya!"
+        _websitePayMessage.value = "Payment done. Thank you!"
         repository.websiteRpc("vendor_get_website_plan") { WebsitePlan.parse(it) }.onSuccess { _websitePlan.value = it }
         repository.getMyWebsite().onSuccess { _myWebsite.value = it }
     }
@@ -1723,13 +1729,13 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     fun loadProductDetails(productId: String, onDone: (ProductDetails?, String?) -> Unit) {
         viewModelScope.launch {
             repository.websiteRpc("vendor_get_product_details", mapOf("p_product_id" to productId)) { ProductDetails.parse(it) }
-                .onSuccess { onDone(it, null) }.onFailure { onDone(null, it.message ?: "Details nahi khul paayi.") }
+                .onSuccess { onDone(it, null) }.onFailure { onDone(null, it.message ?: "The details could not be opened.") }
         }
     }
     fun saveProductDetails(productId: String, details: ProductDetails, onDone: (String?) -> Unit) {
         viewModelScope.launch {
             repository.websiteRpc("vendor_save_product_details", details.toBody(productId)) { ProductDetails.parse(it) }
-                .onSuccess { onDone(null) }.onFailure { onDone(it.message ?: "Save nahi hua.") }
+                .onSuccess { onDone(null) }.onFailure { onDone(it.message ?: "Not saved.") }
         }
     }
 

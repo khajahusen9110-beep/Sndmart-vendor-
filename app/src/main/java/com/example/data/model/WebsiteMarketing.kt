@@ -42,7 +42,7 @@ data class WebsiteMarketing(
 ) {
     fun can(key: String) = key in allowed
     fun productNames(ids: List<String>): String =
-        if (ids.isEmpty()) "Saare items" else ids.mapNotNull { id -> products.firstOrNull { it.id == id }?.name }.let { n -> if (n.size <= 2) n.joinToString(", ") else "${n.take(2).joinToString(", ")} +${n.size - 2}" }
+        if (ids.isEmpty()) "All items" else ids.mapNotNull { id -> products.firstOrNull { it.id == id }?.name }.let { n -> if (n.size <= 2) n.joinToString(", ") else "${n.take(2).joinToString(", ")} +${n.size - 2}" }
 
     companion object {
         fun parse(raw: String): WebsiteMarketing {
@@ -77,21 +77,21 @@ data class WebsiteMarketing(
 
         /** The same limits as the server, so the form says what is wrong before it is sent. */
         fun flashProblem(title: String, percent: Double?, hours: Int?): String? = when {
-            title.trim().length !in 2..40 -> "Naam 2 se 40 akshar ka ho."
-            percent == null || percent < 1 || percent > 90 -> "Chhoot 1 se 90% tak."
-            hours == null || hours < 1 || hours > 31 * 24 -> "Sale 1 ghante se 31 din tak."
+            title.trim().length !in 2..40 -> "The name must have 2 to 40 characters."
+            percent == null || percent < 1 || percent > 90 -> "Discount from 1 to 90%."
+            hours == null || hours < 1 || hours > 31 * 24 -> "Sale from 1 hour to 31 days."
             else -> null
         }
         fun bundleProblem(buy: Int?, get: Int?): String? = when {
-            buy == null || buy !in 1..10 -> "Kharidein: 1 se 10."
-            get == null || get !in 1..10 -> "Free: 1 se 10."
+            buy == null || buy !in 1..10 -> "Buy: 1 to 10."
+            get == null || get !in 1..10 -> "Free: 1 to 10."
             else -> null
         }
         fun pointsProblem(earnPer100: Double?, pointValue: Double?, maxPercent: Int?, minPoints: Int?): String? = when {
-            earnPer100 == null || earnPer100 < 0.5 || earnPer100 > 50 -> "Rs 100 par 0.5 se 50 points."
-            pointValue == null || pointValue < 0.1 || pointValue > 10 -> "1 point ki keemat Rs 0.1 se Rs 10."
-            maxPercent == null || maxPercent !in 5..50 -> "Order ka 5 se 50% tak points se."
-            minPoints == null || minPoints !in 1..5000 -> "Kam se kam points: 1 se 5000."
+            earnPer100 == null || earnPer100 < 0.5 || earnPer100 > 50 -> "0.5 to 50 points for every Rs 100."
+            pointValue == null || pointValue < 0.1 || pointValue > 10 -> "1 point is worth Rs 0.1 to Rs 10."
+            maxPercent == null || maxPercent !in 5..50 -> "Points can pay 5 to 50% of an order."
+            minPoints == null || minPoints !in 1..5000 -> "Minimum points: 1 to 5000."
             else -> null
         }
         /** What a customer gets back for Rs 100 spent, e.g. 2 points of Rs 1 = 2%. */
@@ -127,11 +127,14 @@ data class SavedCarts(val count: Int, val value: Double, val topItems: List<Pair
 }
 
 /** One of the four plans (Free, Growth, Pro, Enterprise), as the Plan page shows it. */
-data class WebsiteTier(val tier: String, val name: String, val blurb: String?, val features: List<String>, val price: Double?, val onSale: Boolean, val current: Boolean) {
+data class WebsiteTier(val tier: String, val name: String, val blurb: String?, val features: List<String>, val price: Double?, val onSale: Boolean, val current: Boolean,
+                       /** Sndmart's share of website orders on this plan; AI credits every month, and once for a new website */
+                       val commissionPercent: Double = 0.0, val aiCredits: Int = 0, val welcomeCredits: Int = 0) {
     companion object {
         fun listFrom(a: JSONArray?): List<WebsiteTier> = a.objs().map { t ->
             WebsiteTier(t.optString("tier"), t.optString("name"), t.text("blurb"), t.optJSONArray("features").strings(),
-                if (t.isNull("price")) null else t.optDouble("price"), t.optBoolean("on_sale"), t.optBoolean("current"))
+                if (t.isNull("price")) null else t.optDouble("price"), t.optBoolean("on_sale"), t.optBoolean("current"),
+                if (t.isNull("commission_percent")) 0.0 else t.optDouble("commission_percent", 0.0), t.optInt("ai_credits"), t.optInt("welcome_credits"))
         }
         /** What a plan adds over the plan below it (the Plan page lists only these). */
         fun added(tiers: List<WebsiteTier>, index: Int): List<String> =

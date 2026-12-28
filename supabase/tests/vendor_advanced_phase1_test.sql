@@ -77,6 +77,9 @@ grant execute on all functions in schema t to anon, authenticated, service_role;
 -- ======================= plans =======================
 insert into public.website_channel_settings(city_id, subscription_plan_enabled, subscription_price) values (t.id('city'), true, 999)
   on conflict (city_id) do update set subscription_plan_enabled = true, subscription_price = 999;
+-- the fees have their own test (website_plans_credits_test.sql)
+update public.website_channel_settings set online_fee_percent = 0 where city_id = t.id('city');
+update public.website_plan_tiers set commission_percent = 0 where tier <> 'free';
 select t.eq('a new website is on Free', public.website_tier((select s from public.vendor_storefronts s where id = t.id('sf_h'))), 'free');
 select t.eq('Free keeps coupons', public.website_has_feature((select s from public.vendor_storefronts s where id = t.id('sf_h')), 'coupons'), true);
 select t.eq('Free has no flash sale', public.website_has_feature((select s from public.vendor_storefronts s where id = t.id('sf_h')), 'flash_sale'), false);
@@ -84,21 +87,22 @@ set local role authenticated;
 select t.as_user('h_user');
 select t.eq('app sees four plans', jsonb_array_length(public.vendor_get_website_plan()->'tiers'), 4);
 select t.eq('Growth costs the city price', (public.vendor_get_website_plan()->'tiers'->1->>'price')::numeric, 999.00);
-select t.eq('Pro is not on sale yet', (public.vendor_get_website_plan()->'tiers'->2->>'on_sale')::boolean, false);
+select t.eq('Pro is on sale for Rs 999', (public.vendor_get_website_plan()->'tiers'->2->>'price')::numeric, 999.00);
+select t.eq('Enterprise is not on sale', (public.vendor_get_website_plan()->'tiers'->3->>'on_sale')::boolean, false);
 select t.eq('current plan is Free', public.vendor_get_website_plan()#>>'{features,tier}', 'free');
 select t.fails('flash sale needs Growth', $$select public.vendor_save_flash_sale('{"title":"Diwali","percent":10,"hours":24}')$$, 'Growth plan');
 select t.fails('points need Growth', $$select public.vendor_save_marketing_settings('{"loyalty_enabled":true}')$$, 'Growth plan');
 select t.fails('a vendor cannot set plan prices', $$select public.admin_save_plan_tier('{"tier":"pro","monthly_price":1999,"on_sale":true}')$$, 'Not allowed');
 select t.fails('a vendor cannot pick its tier', format($$select public.admin_set_storefront_tier('%s', 'enterprise')$$, t.id('sf_h')), 'Not allowed');
 reset role; select t.as_server();
-select t.fails('Pro cannot be bought before it has a price', format($$select public.website_payment_prepare('%s', 'plan', 1, 'pro')$$, t.id('h_user')), 'PLAN_NOT_AVAILABLE');
+select t.fails('Enterprise cannot be bought before it has a price', format($$select public.website_payment_prepare('%s', 'plan', 1, 'enterprise')$$, t.id('h_user')), 'PLAN_NOT_AVAILABLE');
 insert into t.ids select 'pay0', (public.website_payment_prepare(t.id('h_user'), 'plan', 1)->>'id')::uuid;
 select t.eq('old callers still buy Growth', (select amount_paise from public.website_payments where id = t.id('pay0')), 99900);
 set local role authenticated;
 select t.as_user('admin');
-select t.fails('Pro needs a price to go on sale', $$select public.admin_save_plan_tier('{"tier":"pro","on_sale":true}')$$, 'price');
-select t.fails('Free cannot give 0% commission', $$select public.admin_save_plan_tier('{"tier":"free","features":["website","products","orders","zero_commission"]}')$$, 'paid plan');
-select t.fails('every plan keeps orders', $$select public.admin_save_plan_tier('{"tier":"growth","features":["website","products"]}')$$, 'har plan');
+select t.fails('Enterprise needs a price to go on sale', $$select public.admin_save_plan_tier('{"tier":"enterprise","on_sale":true}')$$, 'price');
+select t.fails('Free cannot give an own domain', $$select public.admin_save_plan_tier('{"tier":"free","features":["website","products","orders","custom_domain"]}')$$, 'paid plan');
+select t.fails('every plan keeps orders', $$select public.admin_save_plan_tier('{"tier":"growth","features":["website","products"]}')$$, 'Website, products and orders stay in every plan');
 select t.fails('unknown feature', $$select public.admin_save_plan_tier('{"tier":"growth","features":["website","products","orders","rocket"]}')$$, 'Unknown');
 select t.eq('Pro on sale at Rs 1998', (select x->>'monthly_price' from jsonb_array_elements(public.admin_save_plan_tier('{"tier":"pro","monthly_price":1998,"on_sale":true}')->'tiers') x where x->>'tier' = 'pro'), '1998.00');
 reset role; select t.as_server();
@@ -133,9 +137,9 @@ select t.eq('kirana without a plan is Free', public.website_tier((select s from 
 -- ======================= flash sale and buy X get Y =======================
 set local role authenticated;
 select t.as_user('h_user');
-select t.fails('only own items', format($$select public.vendor_save_flash_sale('{"title":"x sale","percent":10,"product_ids":["%s"]}')$$, t.id('rice')), 'aapke nahi');
+select t.fails('only own items', format($$select public.vendor_save_flash_sale('{"title":"x sale","percent":10,"product_ids":["%s"]}')$$, t.id('rice')), 'Some items are not yours');
 select t.fails('at most 90%', $$select public.vendor_save_flash_sale('{"title":"Mega","percent":95}')$$, '90');
-select t.fails('at most 31 days', $$select public.vendor_save_flash_sale('{"title":"Long","percent":10,"hours":800}')$$, '31 din');
+select t.fails('at most 31 days', $$select public.vendor_save_flash_sale('{"title":"Long","percent":10,"hours":800}')$$, 'Please check: name 2 to 40 characters, discount 1 to 90');
 select t.eq('flash sale on jamun', jsonb_array_length(public.vendor_save_flash_sale(jsonb_build_object('title', 'Jamun sale', 'percent', 10, 'hours', 5, 'product_ids', jsonb_build_array(t.id('jam'))))->'flash_sales'), 1);
 select t.eq('buy 2 get 1 on naan', jsonb_array_length(public.vendor_save_bundle_offer(jsonb_build_object('buy', 2, 'get', 1, 'product_ids', jsonb_build_array(t.id('naan'))))->'bundles'), 1);
 select t.eq('offer name is made', public.vendor_get_marketing()->'bundles'->0->>'title', 'Buy 2 get 1 free');
@@ -167,7 +171,7 @@ update public.vendor_storefronts set plan_expires_at = now() + interval '20 days
 -- ======================= loyalty points =======================
 set local role authenticated;
 select t.as_user('h_user');
-select t.fails('point value at most Rs 10', $$select public.vendor_save_marketing_settings('{"loyalty_enabled":true,"point_value":50}')$$, 'Check karein');
+select t.fails('point value at most Rs 10', $$select public.vendor_save_marketing_settings('{"loyalty_enabled":true,"point_value":50}')$$, 'Please check: 0.5 to 50 points per Rs 100, 1 point Rs 0.1 to Rs 10, 5 to 50');
 select t.eq('points on: 2 per Rs 100, 1 point = Rs 1, 20% of an order, from 50 points',
             (public.vendor_save_marketing_settings('{"loyalty_enabled":true,"earn_per_100":2,"point_value":1,"max_redeem_percent":20,"min_redeem_points":50}')#>>'{settings,loyalty_enabled}')::boolean, true);
 select t.eq('referral on', (public.vendor_save_marketing_settings('{"referral_enabled":true,"referral_discount":40,"referral_reward_points":30}')#>>'{settings,referral_enabled}')::boolean, true);
@@ -195,7 +199,7 @@ select t.eq('given back once', t.bal('sf_h', 'cust'), 200);
 update public.website_loyalty_ledger set points = 10 where kind = 'adjust' and customer_id = t.id('cust');
 set local role authenticated;
 select t.as_user('cust');
-select t.fails('too few points', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', jsonb_build_array(t.item('naan', 1)), null, 'delivery', null, null, true)$$, 'kam se kam 50');
+select t.fails('too few points', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr'), 'cash', jsonb_build_array(t.item('naan', 1)), null, 'delivery', null, null, true)$$, 'at least 50 points');
 
 -- ======================= referral =======================
 select t.eq('a customer with a delivered order gets a code', public.customer_website_account(t.id('sf_h'))#>>'{referral,code}' ~ '^[A-Z0-9]{6,10}$', true);
@@ -204,11 +208,11 @@ create temp table t_code as select code from public.website_referral_codes where
 grant select on t_code to authenticated;
 set local role authenticated;
 select t.as_user('cust');
-select t.eq('own code is refused', public.get_website_quote(t.id('sf_h'), t.id('addr'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, (select code from t_code))#>>'{referral,problem}', 'Apna khud ka referral code nahi chalta.');
+select t.eq('own code is refused', public.get_website_quote(t.id('sf_h'), t.id('addr'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, (select code from t_code))#>>'{referral,problem}', 'You cannot use your own referral code.');
 select t.as_user('cust2');
 select t.eq('a new customer gets Rs 40 off', (public.get_website_quote(t.id('sf_h'), t.id('addr2'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, lower((select code from t_code)))#>>'{referral,discount}')::numeric, 40.00);
-select t.eq('wrong code', public.get_website_quote(t.id('sf_h'), t.id('addr2'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, 'ZZZZ9999')#>>'{referral,problem}', 'Ye referral code sahi nahi hai.');
-select t.fails('not with a coupon too', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr2'), 'cash', jsonb_build_array(t.item('naan', 2)), null, 'delivery', 'SAVE10', null, false, (select code from t_code))$$, 'dono mein se ek');
+select t.eq('wrong code', public.get_website_quote(t.id('sf_h'), t.id('addr2'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, 'ZZZZ9999')#>>'{referral,problem}', 'This referral code is not correct.');
+select t.fails('not with a coupon too', $$select public.checkout_website_order(t.id('sf_h'), t.id('addr2'), 'cash', jsonb_build_array(t.item('naan', 2)), null, 'delivery', 'SAVE10', null, false, (select code from t_code))$$, 'One order can use a coupon or a referral code, not both');
 insert into t.ids select 'r1', id from public.checkout_website_order(t.id('sf_h'), t.id('addr2'), 'cash', jsonb_build_array(t.item('naan', 2)), null, 'delivery', null, null, false, (select code from t_code));
 reset role; select t.as_server();
 select t.eq('referral order: Rs 40 off', (select discount_amount from public.orders where id = t.id('r1')), 40.00);
@@ -217,7 +221,7 @@ select t.deliver('r1');
 select t.eq('sharer gets 30 points on delivery', t.bal('sf_h', 'cust'), 43);
 set local role authenticated;
 select t.as_user('cust2');
-select t.eq('second order: referral no more', public.get_website_quote(t.id('sf_h'), t.id('addr2'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, (select code from t_code))#>>'{referral,problem}', 'Referral code sirf pehle order par chalta hai.');
+select t.eq('second order: referral no more', public.get_website_quote(t.id('sf_h'), t.id('addr2'), jsonb_build_array(t.item('naan', 2)), 'delivery', null, false, (select code from t_code))#>>'{referral,problem}', 'A referral code works only on the first order.');
 
 -- ======================= wishlist and reviews =======================
 select t.eq('wishlist add', public.customer_toggle_wishlist(t.id('sf_h'), t.id('bir')), true);
@@ -227,7 +231,7 @@ select t.fails('only items of this shop', format($$select public.customer_toggle
 select t.as_user('cust');
 select t.fails('no review before delivery', format($$select public.customer_save_review('%s', null, 5)$$, t.id('a2')), 'deliver');
 select t.fails('only own orders', format($$select public.customer_save_review('%s', null, 5)$$, t.id('r1')), 'not found');
-select t.fails('only items of the order', format($$select public.customer_save_review('%s', '%s', 5)$$, t.id('a1'), t.id('bir')), 'nahi tha');
+select t.fails('only items of the order', format($$select public.customer_save_review('%s', '%s', 5)$$, t.id('a1'), t.id('bir')), 'This item was not in this order');
 select t.eq('review the naan', (public.customer_save_review(t.id('a1'), t.id('naan'), 4, 'Garam aur soft')->>'rating')::int, 4);
 select t.eq('change it', (public.customer_save_review(t.id('a1'), t.id('naan'), 5, 'Bahut badhiya')->>'rating')::int, 5);
 select t.eq('review the shop', (public.customer_save_review(t.id('a1'), null, 4)->>'rating')::int, 4);

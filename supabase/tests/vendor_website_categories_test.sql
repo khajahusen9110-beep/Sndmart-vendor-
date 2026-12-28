@@ -47,6 +47,9 @@ insert into t.ids select 'c_' || key, id from public.store_categories where key 
 insert into t.ids select k, gen_random_uuid() from unnest(array['city','cust','cust2','admin','addr','cake','photo','wed','sofa','phone','plain','v128']) k;
 insert into t.ids select 'u_' || key, gen_random_uuid() from cats union all select 'v_' || key, gen_random_uuid() from cats;
 insert into public.cities(id, name) values (t.id('city'), 'Test City');
+-- this file checks the parts without the online payment fee and with a 0% plan; the fees have their own test (website_plans_credits_test.sql)
+insert into public.website_channel_settings(city_id, subscription_price, online_fee_percent, ai_welcome_credits) values (t.id('city'), 999, 0, 0);
+update public.website_plan_tiers set commission_percent = 0 where tier <> 'free';
 -- only kirana is open in this city's Sndmart app, like most cities today
 insert into public.city_store_categories(city_id, category_id, is_enabled, commission_percent, cod_limit) values (t.id('city'), t.id('c_kirana'), true, 5, 599), (t.id('city'), t.id('c_furniture'), false, 10, 2000);
 insert into public.profiles(id, full_name, phone, role, is_active, city_id) select t.id('u_' || key), 'Owner ' || key, '+9190001' || lpad(row_number() over ()::text, 5, '0'), 'vendor', true, t.id('city') from cats;
@@ -95,18 +98,18 @@ select t.as_user('u_jewellery');
 select t.eq('own designs come first', (public.vendor_list_website_templates()->0->>'key') || ' ' || (public.vendor_list_website_templates()->0->>'recommended'), 'jewellery true');
 select t.eq('the design in use is marked, also before a choice', (select x->>'key' from jsonb_array_elements(public.vendor_list_website_templates()) x where (x->>'selected')::boolean), 'jewellery');
 select t.eq('no kirana design in the list', (select count(*) from jsonb_array_elements(public.vendor_list_website_templates()) x where x->>'key' in ('kirana', 'quick-shop', 'bold')), 0::bigint);
-select t.fails('another category''s design is refused', $$select public.vendor_apply_website_template('kirana')$$, 'category ke liye nahi');
-select t.fails('also when it comes with a saved design', $$select public.vendor_save_website_design('{"template":"kirana"}')$$, 'template ab nahi');
+select t.fails('another category''s design is refused', $$select public.vendor_apply_website_template('kirana')$$, 'This template is not for your category');
+select t.fails('also when it comes with a saved design', $$select public.vendor_save_website_design('{"template":"kirana"}')$$, 'This template is no longer available');
 select t.eq('a design for several categories applies', public.vendor_apply_website_template('royal-gold')#>>'{draft,layout}', 'boutique');
 select t.eq('own words and promises stay when the design changes', (select (d#>>'{draft,labels,featured}') || '|' || (d#>>'{draft,hero,title}') || '|' || (d#>>'{draft,highlights,0}')
   from (select public.vendor_save_website_design('{"labels":{"featured":"Naye haar"},"hero":{"title":"Shaadi ka sona"},"highlights":["hallmark"]}') a, public.vendor_apply_website_template('jewellery') d) q), 'Naye haar|Shaadi ka sona|hallmark');
 select t.eq('new parts can be moved and hidden', (select string_agg(x->>'type', ',') from jsonb_array_elements(public.vendor_save_website_design('{"sections":[{"type":"steps","visible":true},{"type":"categories","visible":true},{"type":"menu"}]}')#>'{draft,sections}') x where (x->>'visible')::boolean), 'steps,categories,menu');
-select t.fails('unknown look refused', $$select public.vendor_save_website_design('{"look":{"tiles":"video"}}')$$, 'Look mein');
+select t.fails('unknown look refused', $$select public.vendor_save_website_design('{"look":{"tiles":"video"}}')$$, 'This choice is not available in the look:');
 -- promises
 select t.eq('suggested promises for jewellery come first', public.vendor_get_website_design()#>>'{highlight_options,0,suggested}', 'true');
 select t.eq('hallmark is one of them', (select (x->>'suggested')::boolean from jsonb_array_elements(public.vendor_get_website_design()->'highlight_options') x where x->>'key' = 'hallmark'), true);
 select t.eq('unknown promises are dropped, doubles too', public.vendor_save_website_design('{"highlights":["hallmark","cures_all","hallmark","certificate"]}')#>>'{draft,highlights}', '["hallmark", "certificate"]');
-select t.fails('six at most', $$select public.vendor_save_website_design('{"highlights":["a","b","c","d","e","f","g"]}')$$, '6 tak');
+select t.fails('six at most', $$select public.vendor_save_website_design('{"highlights":["a","b","c","d","e","f","g"]}')$$, 'You can choose up to 6 highlights');
 select public.vendor_publish_website_design() is not null;
 reset role; select t.as_server();
 select t.eq('the website shows the promise in words', public.get_storefront('shop-jewellery')#>>'{highlights,0,text}', 'BIS hallmarked gold');
@@ -135,9 +138,9 @@ set local role authenticated;
 select t.as_user('u_electronics');
 select t.eq('details saved', public.vendor_save_product_details(t.id('phone'), array['https://abc.supabase.co/storage/v1/object/public/product-images/a/1.jpg'], '[{"k":"RAM","v":"8 GB"},{"k":"<b>Battery","v":"5000 mAh"},{"k":"","v":"x"}]')->'specs', '[{"k": "RAM", "v": "8 GB"}, {"k": "bBattery", "v": "5000 mAh"}]'::jsonb);
 select t.eq('photos alone keep the details', jsonb_array_length(public.vendor_save_product_details(t.id('phone'), p_photos => array['https://abc.supabase.co/storage/v1/object/public/product-images/a/2.jpg'])->'specs'), 2);
-select t.fails('photo from elsewhere refused', $$select public.vendor_save_product_details(t.id('phone'), array['https://evil.example/x.jpg'])$$, 'app se upload');
-select t.fails('five photos at most', $$select public.vendor_save_product_details(t.id('phone'), array_fill('https://abc.supabase.co/storage/v1/object/public/product-images/a/1.jpg'::text, array[6]))$$, '5 aur photo');
-select t.fails('another shop''s product: no', $$select public.vendor_save_product_details(t.id('sofa'), null, '[]')$$, 'nahi mila');
+select t.fails('photo from elsewhere refused', $$select public.vendor_save_product_details(t.id('phone'), array['https://evil.example/x.jpg'])$$, 'Upload the photo from the app');
+select t.fails('five photos at most', $$select public.vendor_save_product_details(t.id('phone'), array_fill('https://abc.supabase.co/storage/v1/object/public/product-images/a/1.jpg'::text, array[6]))$$, 'A product can have up to 5 more photos');
+select t.fails('another shop''s product: no', $$select public.vendor_save_product_details(t.id('sofa'), null, '[]')$$, 'This product was not found');
 select t.fails('no direct access to the table', $$select count(*) from public.product_details$$, 'permission denied');
 reset role; select t.as_server();
 create function t.item(slug text, n text) returns jsonb language sql stable security definer as $$ select i from jsonb_array_elements(public.get_storefront_menu(t.id('sf_' || slug))) c, jsonb_array_elements(c->'items') i where i->>'name' = n $$;

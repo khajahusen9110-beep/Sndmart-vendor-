@@ -1,6 +1,8 @@
 package com.example.data
 
+import com.example.data.model.CreditPack
 import com.example.data.model.WebsitePayOrder
+import com.example.data.model.WebsitePayment
 import com.example.data.model.WebsitePlan
 import com.example.util.WebsiteMath
 import org.junit.Assert.*
@@ -21,6 +23,35 @@ class WebsitePlanTest {
     @Test fun readsAVendorWithoutAWebsite() {
         val p = WebsitePlan.parse("""{"has_website":false,"features":null,"on_sale":false,"price":999,"commission_percent":5,"wallet_available":0,"payments":[]}""")
         assertFalse(p.hasWebsite); assertFalse(p.active); assertNull(p.daysLeft); assertEquals(listOf(1), p.months)
+    }
+
+    @Test fun anyAmountBuysAtTheRateOfTheBiggestPackItCouldPayFor() {
+        // the same numbers as website_credits_for_amount in supabase/tests/website_plans_credits_test.sql
+        val ai = listOf(CreditPack(50, 99), CreditPack(100, 179), CreditPack(250, 399), CreditPack(500, 749), CreditPack(1000, 1399))
+        assertEquals(25, CreditPack.creditsFor(ai, 50)); assertEquals(50, CreditPack.creditsFor(ai, 99)); assertEquals(167, CreditPack.creditsFor(ai, 300))
+        assertEquals(7147, CreditPack.creditsFor(ai, 10000)); assertEquals(0, CreditPack.creditsFor(ai, 0)); assertEquals(0, CreditPack.creditsFor(emptyList(), 500))
+    }
+
+    @Test fun plansWithTheirFeeAndTheCheapestOne() {
+        fun plan(sales: Int) = WebsitePlan.parse("""{"has_website":true,"on_sale":true,"price":499,"commission_percent":5,"wallet_available":0,"orders_30d":9,"sales_30d":$sales,"payment_fee_percent":2.36,
+            "features":{"plan_active":false,"commission_percent":5,"tier":"free"},"recharge":{"min":50,"max":10000},
+            "wa":{"allowed":false,"plan_name":"Growth","ready":true,"credits":7,"packs":[{"n":50,"price":79}]},
+            "tiers":[{"tier":"free","name":"Free","features":[],"price":0,"on_sale":true,"current":true,"commission_percent":5,"ai_credits":0,"welcome_credits":5},
+                     {"tier":"growth","name":"Growth","features":[],"price":499,"on_sale":true,"current":false,"commission_percent":2,"ai_credits":20,"welcome_credits":0},
+                     {"tier":"pro","name":"Pro","features":[],"price":999,"on_sale":true,"current":false,"commission_percent":0,"ai_credits":60,"welcome_credits":0},
+                     {"tier":"enterprise","name":"Enterprise","features":[],"price":null,"on_sale":false,"current":false,"commission_percent":0,"ai_credits":60}],"payments":[]}""")
+        assertEquals("free", plan(0).cheapest?.tier); assertEquals("free", plan(16600).cheapest?.tier); assertEquals("growth", plan(16700).cheapest?.tier)
+        assertEquals("growth", plan(24900).cheapest?.tier); assertEquals("pro", plan(25100).cheapest?.tier)
+        val p = plan(20000)
+        assertEquals(899.0, p.monthCost(p.tiers[1]), 0.001); assertEquals(5, p.tiers[0].welcomeCredits); assertEquals(20, p.tiers[1].aiCredits)
+        assertEquals(2.36, p.paymentFeePercent, 0.0); assertEquals(50, p.rechargeMin); assertEquals(10000, p.rechargeMax)
+        assertFalse(p.wa!!.allowed); assertEquals(7, p.wa!!.credits); assertEquals("Growth", p.wa!!.planName)
+    }
+
+    @Test fun paymentNames() {
+        fun name(kind: String, n: Int, tier: String?) = WebsitePayment("x", kind, n, 1.0, "wallet", "paid", null, tier).label
+        assertEquals("Growth plan, 1 month", name("plan", 1, "growth")); assertEquals("Pro plan, 3 months", name("plan", 3, "pro")); assertEquals("Website plan, 6 months", name("plan", 6, null))
+        assertEquals("167 AI credits", name("ai_credits", 167, null)); assertEquals("31 WhatsApp messages", name("wa_credits", 31, null))
     }
 
     @Test fun theAmountIsTheServersAmount() {

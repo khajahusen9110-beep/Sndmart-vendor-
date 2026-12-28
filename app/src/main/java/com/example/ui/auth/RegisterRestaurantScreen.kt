@@ -347,7 +347,7 @@ fun RegisterRestaurantScreen(
                     // 0. What are you registering?
                     Text("I am registering a", fontWeight = FontWeight.SemiBold, color = Slate900)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf(false to "🍽️ Hotel / Restaurant", true to "🏪 Shop (Dukan)").forEach { (shop, label) ->
+                        listOf(false to "🍽️ Hotel / Restaurant", true to "🏪 Shop").forEach { (shop, label) ->
                             val on = isShop == shop
                             OutlinedButton(
                                 onClick = { isShop = shop; formValidationMessage = null },

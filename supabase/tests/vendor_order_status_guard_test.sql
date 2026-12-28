@@ -85,12 +85,12 @@ select t.eq('start preparing', t.set_status(t.id('r1'), 'preparing'), 'preparing
 select t.eq('mark ready', t.set_status(t.id('r1'), 'ready'), 'ready');
 select t.eq('accept a new order', t.set_status(t.id('r4'), 'confirmed'), 'confirmed');
 select t.eq('cancel before preparing', t.set_status(t.id('r6'), 'cancelled'), 'cancelled');
-select t.fails('cannot mark a rider order delivered', format($$select t.set_status('%s', 'delivered')$$, t.id('r3')), 'Sndmart rider deliver karega');
-select t.fails('cannot send a rider order out', format($$select t.set_status('%s', 'out_for_delivery')$$, t.id('r2')), 'Sndmart rider deliver karega');
+select t.fails('cannot mark a rider order delivered', format($$select t.set_status('%s', 'delivered')$$, t.id('r3')), 'A Sndmart rider delivers this order. Only the rider can mark it "out for delivery" and "delivered"');
+select t.fails('cannot send a rider order out', format($$select t.set_status('%s', 'out_for_delivery')$$, t.id('r2')), 'A Sndmart rider delivers this order. Only the rider can mark it "out for delivery" and "delivered"');
 select t.fails('cannot jump ready -> delivered', format($$select t.set_status('%s', 'delivered')$$, t.id('r2')), 'Sndmart rider');
-select t.fails('cannot cancel once ready', format($$select t.set_status('%s', 'cancelled')$$, t.id('r2')), 'nahi kar sakte');
-select t.fails('cannot reopen a delivered order', format($$select t.set_status('%s', 'preparing')$$, t.id('r5')), 'nahi kar sakte');
-select t.fails('cannot step back ready -> preparing', format($$select t.set_status('%s', 'preparing')$$, t.id('r2')), 'nahi kar sakte');
+select t.fails('cannot cancel once ready', format($$select t.set_status('%s', 'cancelled')$$, t.id('r2')), 'An order cannot go from "');
+select t.fails('cannot reopen a delivered order', format($$select t.set_status('%s', 'preparing')$$, t.id('r5')), 'An order cannot go from "');
+select t.fails('cannot step back ready -> preparing', format($$select t.set_status('%s', 'preparing')$$, t.id('r2')), 'An order cannot go from "');
 -- the app's own path still works
 select t.eq('vendor_update_order_status still works', (public.vendor_update_order_status(t.id('r4'), 'preparing')).status::text, 'preparing');
 
@@ -98,11 +98,11 @@ select t.eq('vendor_update_order_status still works', (public.vendor_update_orde
 select t.as_user(t.id('o_user'));
 select t.eq('own: preparing', t.set_status(t.id('w1'), 'preparing'), 'preparing');
 select t.eq('own: straight out from preparing', t.set_status(t.id('w3'), 'out_for_delivery'), 'out_for_delivery');
-select t.fails('own: delivered needs the customer''s OTP', format($$select t.set_status('%s', 'delivered')$$, t.id('w3')), 'nahi kar sakte');
+select t.fails('own: delivered needs the customer''s OTP', format($$select t.set_status('%s', 'delivered')$$, t.id('w3')), 'An order cannot go from "');
 select t.eq('own: delivered with the OTP', (public.vendor_complete_own_delivery(t.id('w3'), t.otp(t.id('w3')))->>'ok')::boolean, true);
 select t.eq('own: out from ready', t.set_status(t.id('w2'), 'out_for_delivery'), 'out_for_delivery');
-select t.fails('own: cannot skip to delivered from preparing', format($$select t.set_status('%s', 'delivered')$$, t.id('w1')), 'nahi kar sakte');
-select t.fails('own: cannot undo delivered', format($$select t.set_status('%s', 'out_for_delivery')$$, t.id('w3')), 'nahi kar sakte');
+select t.fails('own: cannot skip to delivered from preparing', format($$select t.set_status('%s', 'delivered')$$, t.id('w1')), 'An order cannot go from "');
+select t.fails('own: cannot undo delivered', format($$select t.set_status('%s', 'out_for_delivery')$$, t.id('w3')), 'An order cannot go from "');
 
 -- ---------- others are not limited by this check ----------
 select t.as_user(t.id('admin'));

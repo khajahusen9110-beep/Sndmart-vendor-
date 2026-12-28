@@ -636,7 +636,7 @@ fun OrdersScreen(
                                         ) {
                                             Icon(imageVector = if (outNow || order.isPickup) Icons.Default.CheckCircle else Icons.Default.DeliveryDining, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(when { outNow && order.isPickup -> "Customer ne le liya (OTP)"; order.isPickup -> "Ready, customer ko batayein"; outNow -> "Mark delivered"; else -> "Out for delivery (you deliver)" }, fontWeight = FontWeight.Bold)
+                                            Text(when { outNow && order.isPickup -> "Customer collected it (OTP)"; order.isPickup -> "Ready, tell the customer"; outNow -> "Mark delivered"; else -> "Out for delivery (you deliver)" }, fontWeight = FontWeight.Bold)
                                         }
                                     } else if (order.status?.lowercase() == "preparing") {
                                         Surface(
@@ -864,7 +864,7 @@ fun OrdersScreen(
                                 } ?: order.deliveryAddress
                                 val contactAddress = contact?.address?.let { line -> contact?.landmark?.let { "$line (Near $it)" } ?: line }
                                 val shownAddress = if (order.showsCustomerContact) contactAddress ?: displayAddress else null
-                                if (order.isPickup) Text("Pickup: customer aapki dukaan se lega.", fontSize = 12.sp, color = Slate500)
+                                if (order.isPickup) Text("Pickup: the customer collects it from your shop.", fontSize = 12.sp, color = Slate500)
                                 else if (!shownAddress.isNullOrBlank()) {
                                     Text("Delivery Address: $shownAddress", fontSize = 12.sp, color = Slate500)
                                     val lat = contact?.lat; val lng = contact?.lng
@@ -1216,7 +1216,7 @@ fun OrdersScreen(
                 onCompleteOwnDelivery(targetOrder.id, otp) { success, err ->
                     if (success) {
                         orderToDeliver = null
-                        Toast.makeText(context, if (targetOrder.isPickup) "Order de diya" else "Order delivered", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, if (targetOrder.isPickup) "Order handed over" else "Order delivered", Toast.LENGTH_SHORT).show()
                     }
                     onResult(success, err)
                 }

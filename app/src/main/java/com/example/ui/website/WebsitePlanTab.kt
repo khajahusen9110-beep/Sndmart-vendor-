@@ -24,7 +24,7 @@ import com.example.util.WebsiteMath
 /** What the paid parts of the website can ask for. Each callback reports an error message, or null when it worked. */
 data class WebsitePlanActions(
     val onLoad: () -> Unit,
-    /** opens Razorpay: kind "plan" (months) or "ai_credits" (credits) */
+    /** opens Razorpay: kind "plan" (months), "ai_credits" / "wa_credits" (a pack) or "ai_amount" / "wa_amount" (rupees) */
     val onPayOnline: (String, Int, (String?) -> Unit) -> Unit,
     val onPayFromWallet: (String, Int, (String?) -> Unit) -> Unit
 )
@@ -48,15 +48,15 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
 
     if (askWallet) AlertDialog(
         onDismissRequest = { askWallet = false },
-        title = { Text("Wallet se ${WebsiteMath.rupees(walletPrice * months)} payment?") },
-        text = { Text("Aapke wallet se ${WebsiteMath.rupees(walletPrice * months)} katenge aur plan $months mahine ke liye chalu hoga.") },
+        title = { Text("Pay ${WebsiteMath.rupees(walletPrice * months)} from the wallet?") },
+        text = { Text("${WebsiteMath.rupees(walletPrice * months)} will be taken from your wallet and the plan starts for $months ${if (months == 1) "month" else "months"}.") },
         confirmButton = {
             TextButton(onClick = {
                 askWallet = false; busy = true; message = null
-                actions.onPayFromWallet(walletKind, months) { err -> busy = false; message = err ?: "Payment ho gaya. Plan chalu hai." }
-            }) { Text("Haan, payment karein") }
+                actions.onPayFromWallet(walletKind, months) { err -> busy = false; message = err ?: "Payment done. The plan is on." }
+            }) { Text("Yes, pay") }
         },
-        dismissButton = { TextButton(onClick = { askWallet = false }) { Text("Nahi") } }
+        dismissButton = { TextButton(onClick = { askWallet = false }) { Text("No") } }
     )
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -66,18 +66,18 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
                     Text(
                         when {
                             plan.freeAccess -> "Monthly plan: free"
-                            plan.active && plan.tierName != null -> "${plan.tierName} plan chalu hai"
-                            plan.active -> "Monthly plan chalu hai"
-                            plan.ended -> "Plan khatam ho gaya"
-                            else -> "Abhi: har website order par ${WebsiteMath.percent(plan.commissionPercent)}"
+                            plan.active && plan.tierName != null -> "${plan.tierName} plan is on"
+                            plan.active -> "Monthly plan is on"
+                            plan.ended -> "The plan has ended"
+                            else -> "Free plan: ${WebsiteMath.percent(plan.commissionPercent)} per website order"
                         }, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp
                     )
                     Text(
                         when {
-                            plan.freeAccess -> "Sndmart ne aapko ye plan free diya hai."
-                            plan.active -> "${WebsiteMath.niceDate(plan.endsOn)} tak (${plan.daysLeft ?: 0} din baaki). Website orders par 0% commission."
-                            plan.ended -> "Website chalu hai, par ab har order par ${WebsiteMath.percent(plan.commissionPercent)} lagta hai aur apna domain nahi khulta."
-                            else -> "Koi mahine ka kharch nahi."
+                            plan.freeAccess -> "Sndmart gave you this plan for free."
+                            plan.active -> "Until ${WebsiteMath.niceDate(plan.endsOn)} (${plan.daysLeft ?: 0} days left). ${WebsiteMath.percent(plan.commissionPercent)} per website order."
+                            plan.ended -> "The website is still on, but every order now costs ${WebsiteMath.percent(plan.commissionPercent)} and your own domain does not open."
+                            else -> "No monthly cost."
                         }, fontSize = 13.sp
                     )
                 }
@@ -86,7 +86,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
         if (plan.tiers.isNotEmpty() && !plan.freeAccess) {
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text(if (m == 1) "1 mahina" else "$m mahine") }) }
+                    plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text(if (m == 1) "1 month" else "$m months") }) }
                 }
             }
             plan.tiers.forEachIndexed { i, t ->
@@ -96,43 +96,49 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
                         onWallet = { kind, price -> walletKind = kind; walletPrice = price; askWallet = true })
                 }
             }
-            if (!plan.active && plan.onSale) item {
-                PlanCard("Aapke liye kaunsa sasta hai?") {
-                    Text("Pichhle 30 din: ${plan.orders30d} website order, ${WebsiteMath.rupees(plan.sales30d)} ki bikri.", fontSize = 14.sp)
-                    Text("${WebsiteMath.percent(plan.normalCommissionPercent)} commission: ${WebsiteMath.rupees(plan.commissionWouldBe30d)}. Growth plan: ${WebsiteMath.rupees(plan.price)}.", fontSize = 14.sp)
-                    Text(if (plan.commissionWouldBe30d > plan.price) "Growth plan aapko sasta padega." else "Abhi Free plan (commission wala) aapko sasta padega.", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            if (plan.onSale) item {
+                PlanCard("Which plan is cheapest for you?") {
+                    Text("Last 30 days: ${plan.orders30d} website orders, ${WebsiteMath.rupees(plan.sales30d)} sales. At these sales, one month costs you:", fontSize = 14.sp)
+                    plan.tiers.filter { it.onSale && it.price != null }.forEach { t ->
+                        val best = t == plan.cheapest
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(t.name + if (best) "  ✓ cheapest" else "", fontWeight = if (best) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp, color = if (best) OkGreen else Color.Unspecified, modifier = Modifier.weight(1f))
+                            Text(WebsiteMath.rupees(plan.monthCost(t)), fontWeight = if (best) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
+                        }
+                    }
                 }
             }
+            item { FeeNote(plan) }
         } else if (plan.onSale) {
             item {
-                PlanCard(if (plan.active) "Plan aage badhayein" else "Monthly plan lein") {
-                    listOf("Website orders par 0% commission", "Apna domain, jaise biryanihouse.in", "\"Powered by Sndmart\" hata sakte hain").forEach { Text("✓  $it", fontSize = 14.sp) }
+                PlanCard(if (plan.active) "Extend the plan" else "Take a monthly plan") {
+                    listOf("Lower fee on website orders", "Your own domain, for example biryanihouse.in", "You can remove \"Powered by Sndmart\"").forEach { Text("✓  $it", fontSize = 14.sp) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text(if (m == 1) "1 mahina" else "$m mahine") }) }
+                        plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text(if (m == 1) "1 month" else "$m months") }) }
                     }
                     Text(WebsiteMath.rupees(total), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
-                    if (plan.active) Text("Bache hue ${plan.daysLeft ?: 0} din jud jayenge.", fontSize = 13.sp, color = Muted)
+                    if (plan.active) Text("Your remaining ${plan.daysLeft ?: 0} days are added.", fontSize = 13.sp, color = Muted)
                     Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         busy = true; message = null
                         actions.onPayOnline("plan", months) { err -> busy = false; message = err }
-                    }) { Text(if (busy) "Ruko…" else "UPI se ${WebsiteMath.rupees(total)} payment karein") }
+                    }) { Text(if (busy) "Please wait…" else "Pay ${WebsiteMath.rupees(total)} by UPI") }
                     OutlinedButton(enabled = !busy && plan.walletAvailable >= total, modifier = Modifier.fillMaxWidth(), onClick = { walletKind = "plan"; walletPrice = plan.price; askWallet = true }) {
-                        Text("Wallet se (${WebsiteMath.rupees(plan.walletAvailable.coerceAtLeast(0.0))} hai)")
+                        Text("From wallet (${WebsiteMath.rupees(plan.walletAvailable.coerceAtLeast(0.0))})")
                     }
                 }
             }
             if (!plan.active) item {
-                PlanCard("Aapke liye kaunsa sasta hai?") {
-                    Text("Pichhle 30 din: ${plan.orders30d} website order, ${WebsiteMath.rupees(plan.sales30d)} ki bikri.", fontSize = 14.sp)
+                PlanCard("Which plan is cheapest for you?") {
+                    Text("Last 30 days: ${plan.orders30d} website orders, ${WebsiteMath.rupees(plan.sales30d)} sales.", fontSize = 14.sp)
                     Text("${WebsiteMath.percent(plan.normalCommissionPercent)} commission: ${WebsiteMath.rupees(plan.commissionWouldBe30d)}. Monthly plan: ${WebsiteMath.rupees(plan.price)}.", fontSize = 14.sp)
-                    Text(if (plan.commissionWouldBe30d > plan.price) "Monthly plan aapko sasta padega." else "Abhi commission wala plan aapko sasta padega.", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(if (plan.commissionWouldBe30d > plan.price) "The monthly plan is cheaper for you." else "The plan with a fee per order is cheaper for you now.", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
-        } else if (!plan.active) item { Text("Monthly plan aapke sheher mein jaldi aa raha hai.", color = Muted) }
+        } else if (!plan.active) item { Text("The monthly plan is coming soon in your city.", color = Muted) }
         if (plan.active) item {
             PlanCard("\"Powered by Sndmart\"") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Website ke neeche dikhayein", modifier = Modifier.weight(1f))
+                    Text("Show it at the bottom of the website", modifier = Modifier.weight(1f))
                     Switch(checked = store.badgeEnabled, enabled = !busy, onCheckedChange = { on ->
                         busy = true; message = null
                         onSave(mapOf("badge_enabled" to on)) { err -> busy = false; message = err ?: "Saved" }
@@ -140,16 +146,17 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
                 }
             }
         }
-        plan.ai?.let { a -> item { WebsiteAiCredits(a, plan.walletAvailable, actions) } }
-        (message ?: payMessage)?.let { m -> item { Text(m, fontSize = 14.sp, color = if (m == "Saved" || m.startsWith("Payment ho gaya")) OkGreen else MaterialTheme.colorScheme.error) } }
+        if (plan.ai != null) item { WebsiteAiCredits(plan, actions) }
+        if (plan.wa != null) item { WebsiteWaCredits(plan, actions) }
+        (message ?: payMessage)?.let { m -> item { Text(m, fontSize = 14.sp, color = if (m == "Saved" || m.startsWith("Paid")) OkGreen else MaterialTheme.colorScheme.error) } }
         if (plan.payments.isNotEmpty()) {
             item { Text("Payments", fontWeight = FontWeight.Bold) }
             items(plan.payments, key = { it.id }) { p ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (p.kind == "plan") "${p.tierName ?: ""} Plan, ${p.quantity} ${if (p.quantity == 1) "mahina" else "mahine"}".trim() else "${p.quantity} AI credits", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(listOfNotNull(WebsiteMath.niceDate(p.paidOn), when (p.method) { "wallet" -> "Wallet"; "admin" -> "Sndmart ne diya"; else -> "UPI" },
-                            if (p.status == "refunded") "wapas mila" else null).joinToString(" • "), fontSize = 12.sp, color = Muted)
+                        Text(p.label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(listOfNotNull(WebsiteMath.niceDate(p.paidOn), when (p.method) { "wallet" -> "Wallet"; "admin" -> "Given by Sndmart"; else -> "UPI" },
+                            if (p.status == "refunded") "refunded" else null).joinToString(" • "), fontSize = 12.sp, color = Muted)
                     }
                     Text(WebsiteMath.rupees(p.amount), fontWeight = FontWeight.Bold)
                 }
@@ -169,6 +176,13 @@ private fun PlanCard(title: String, content: @Composable ColumnScope.() -> Unit)
     }
 }
 
+/** What Sndmart takes, in plain words, so no order comes as a surprise. */
+@Composable
+private fun FeeNote(plan: WebsitePlan) {
+    Text((if (plan.paymentFeePercent > 0) "Website orders paid online also have a ${WebsiteMath.percent(plan.paymentFeePercent)} payment gateway fee (on every plan). Cash orders do not. " else "") +
+        "No plan changes the commission on Sndmart app orders.", fontSize = 12.sp, color = Muted)
+}
+
 /** One of the four plans: what it adds, its price, and the buttons to take it. */
 @Composable
 private fun TierCard(t: WebsiteTier, adds: List<String>, more: Boolean, months: Int, active: Boolean, daysLeft: Int?, wallet: Double, busy: Boolean,
@@ -179,22 +193,27 @@ private fun TierCard(t: WebsiteTier, adds: List<String>, more: Boolean, months: 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t.name, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                Text(when { t.tier == "free" -> "₹0"; t.price != null -> "${WebsiteMath.rupees(t.price)}/mahina"; else -> "Jaldi aa raha hai" },
+                Text(when { t.tier == "free" -> "₹0"; t.price != null -> "${WebsiteMath.rupees(t.price)}/month"; t.tier == "enterprise" -> "Talk to Sndmart"; else -> "Coming soon" },
                     fontWeight = FontWeight.Bold, color = if (t.price == null && t.tier != "free") Muted else Color.Unspecified)
             }
             t.blurb?.let { Text(it, fontSize = 13.sp, color = Muted) }
-            if (t.current) Text("Aapka plan abhi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OkGreen)
-            if (more) Text("Pichle plan ka sab kuch, aur:", fontSize = 12.sp, color = Muted)
+            if (t.price != null) {
+                Text(if (t.commissionPercent == 0.0) "0% fee on website orders" else "${WebsiteMath.percent(t.commissionPercent)} per website order", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (t.aiCredits > 0) Text("${t.aiCredits} AI credits every month", fontSize = 14.sp)
+                else if (t.welcomeCredits > 0) Text("${t.welcomeCredits} AI credits to start, then recharge", fontSize = 14.sp)
+            }
+            if (t.current) Text("Your plan now", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OkGreen)
+            if (more) Text("Everything in the plan before, and:", fontSize = 12.sp, color = Muted)
             adds.forEach { Text("✓  $it", fontSize = 14.sp) }
             if (t.tier != "free" && t.onSale && t.price != null) {
                 val total = t.price * months
-                if (t.current && active) Text("Bache hue ${daysLeft ?: 0} din jud jayenge.", fontSize = 13.sp, color = Muted)
-                else if (active) Text("Abhi ke plan ke bache din is plan ke din ban jayenge (keemat ke hisaab se).", fontSize = 13.sp, color = Muted)
+                if (t.current && active) Text("Your remaining ${daysLeft ?: 0} days are added.", fontSize = 13.sp, color = Muted)
+                else if (active) Text("The days left on your plan now become days of this plan (by price).", fontSize = 13.sp, color = Muted)
                 Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = { onPay(kind) }) {
-                    Text(if (busy) "Ruko…" else "${if (t.current) "Badhayein" else "Lein"}: UPI se ${WebsiteMath.rupees(total)}")
+                    Text(if (busy) "Please wait…" else "${if (t.current) "Extend" else "Buy"}: ${WebsiteMath.rupees(total)} by UPI")
                 }
                 OutlinedButton(enabled = !busy && wallet >= total, modifier = Modifier.fillMaxWidth(), onClick = { onWallet(kind, t.price) }) {
-                    Text("Wallet se (${WebsiteMath.rupees(wallet.coerceAtLeast(0.0))} hai)")
+                    Text("From wallet (${WebsiteMath.rupees(wallet.coerceAtLeast(0.0))})")
                 }
             }
         }

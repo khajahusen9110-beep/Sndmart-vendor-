@@ -270,7 +270,7 @@ fun LoginScreen(
 
                     // a shop's staff member with the owner's code
                     TextButton(onClick = onStaffJoin, modifier = Modifier.fillMaxWidth()) {
-                        Text("Staff hain? Code se judein", color = SprucePrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Are you staff? Join with a code", color = SprucePrimary, fontWeight = FontWeight.SemiBold)
                     }
 
                     // Self Registration Entry Point

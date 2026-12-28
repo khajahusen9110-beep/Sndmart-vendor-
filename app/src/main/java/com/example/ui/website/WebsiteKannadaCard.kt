@@ -20,6 +20,7 @@ private val Line = Color(0xFFE2E8F0)
 private val OkGreen = Color(0xFF16A34A)
 
 /** Kannada names of products, sizes and the vendor's own groups: the website shows them when a customer picks ಕನ್ನಡ. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WebsiteKannadaCard(ai: WebsiteAiActions, rpc: WebsiteRpc) {
     var items by remember { mutableStateOf<List<KnName>?>(null) }
@@ -30,14 +31,14 @@ fun WebsiteKannadaCard(ai: WebsiteAiActions, rpc: WebsiteRpc) {
     LaunchedEffect(Unit) { load() }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("ಕನ್ನಡ Website Kannada mein", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Customer website par ಕನ್ನಡ chune to products ke naam Kannada mein dikhenge. Har plan mein.", fontSize = 13.sp, color = Muted)
+            Text("ಕನ್ನಡ Website in Kannada", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Text("When a customer chooses ಕನ್ನಡ on the website, product names are shown in Kannada. In every plan.", fontSize = 13.sp, color = Muted)
             val list = items
             if (list == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
             val missing = list.count { it.kn.isBlank() }
-            Text(if (missing == 0) "Sab ${list.size} naam Kannada mein hain." else "$missing / ${list.size} naam abhi Kannada mein nahi hain.", fontSize = 13.sp,
+            Text(if (missing == 0) "All ${list.size} names are in Kannada." else "$missing / ${list.size} names are not in Kannada yet.", fontSize = 13.sp,
                 color = if (missing == 0) OkGreen else Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (missing > 0) Button(enabled = !busy, onClick = {
                     busy = true; message = null
                     ai.onAsk(mapOf("action" to "translate")) { a, err ->
@@ -47,10 +48,10 @@ fun WebsiteKannadaCard(ai: WebsiteAiActions, rpc: WebsiteRpc) {
                             editing = list.map { byId[it.kind + it.id]?.let { n -> it.copy(kn = n.kn) } ?: it }
                         }
                     }
-                }) { Text("AI se likhwayein") }
-                OutlinedButton(enabled = !busy, onClick = { editing = list }) { Text("Khud likhein") }
+                }) { Text("Write with AI" + ai.left.costNote("translate")) }
+                OutlinedButton(enabled = !busy, onClick = { editing = list }) { Text("Write myself") }
             }
-            if (busy) Text("AI Kannada naam likh raha hai…", fontSize = 13.sp)
+            if (busy) Text("AI is writing the Kannada names…", fontSize = 13.sp)
             message?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Save")) OkGreen else MaterialTheme.colorScheme.error) }
         }
     }
@@ -59,10 +60,10 @@ fun WebsiteKannadaCard(ai: WebsiteAiActions, rpc: WebsiteRpc) {
         var saving by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!saving) editing = null },
-            title = { Text("Kannada naam") },
+            title = { Text("Kannada names") },
             text = {
                 LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { Text("AI ke naam ek baar padh lein. Galat ho to badal dein.", fontSize = 12.sp, color = Muted) }
+                    item { Text("Please read the AI's names once. Correct any that are wrong.", fontSize = 12.sp, color = Muted) }
                     itemsIndexed(rows, key = { _, r -> r.kind + r.id }) { i, r ->
                         OutlinedTextField(value = r.kn, onValueChange = { rows[i] = r.copy(kn = it.take(120)) }, singleLine = true,
                             label = { Text(r.name, maxLines = 1) }, modifier = Modifier.fillMaxWidth())
@@ -75,12 +76,12 @@ fun WebsiteKannadaCard(ai: WebsiteAiActions, rpc: WebsiteRpc) {
                     if (changed.isEmpty()) { editing = null; return@Button }
                     saving = true
                     rpc("vendor_save_translations", mapOf("p" to changed.map { mapOf("kind" to it.kind, "id" to it.id, "kn" to it.kn.trim()) })) { j, e ->
-                        saving = false; message = e ?: "Save ho gaya: ${changed.size} naam"
+                        saving = false; message = e ?: "Saved: ${changed.size} names"
                         if (e == null) { editing = null; j?.let { items = KnName.listFrom(JSONObject(it).optJSONArray("items")) } }
                     }
-                }) { Text(if (saving) "Save ho raha hai…" else "Save karein") }
+                }) { Text(if (saving) "Saving…" else "Save") }
             },
-            dismissButton = { TextButton(enabled = !saving, onClick = { editing = null }) { Text("Band karein") } }
+            dismissButton = { TextButton(enabled = !saving, onClick = { editing = null }) { Text("Close") } }
         )
     }
 }

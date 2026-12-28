@@ -1213,7 +1213,7 @@ class VendorRepository(
                 val res = call()
                 val raw = res.body()?.string() ?: res.errorBody()?.string().orEmpty()
                 if (res.isSuccessful) Result.success(parse(raw)) else Result.failure(Exception(quoteError(raw, res.code(), fallback)))
-            } catch (e: java.io.IOException) { Result.failure(Exception("Internet slow hai ya band hai. Dobara koshish karein."))
+            } catch (e: java.io.IOException) { Result.failure(Exception("The internet is slow or off. Please try again."))
             } catch (e: Exception) { Result.failure(e) }
         }
 
@@ -1261,9 +1261,9 @@ class VendorRepository(
 
     // ---- the paid parts of the website: database functions and edge functions that answer with JSON
     suspend fun <T> websiteRpc(name: String, body: Map<String, Any?> = emptyMap(), parse: (String) -> T): Result<T> =
-        websiteCall("Kaam nahi ho paya. Dobara koshish karein.", parse) { api.postWebsite("rest/v1/rpc/$name", body) }
+        websiteCall("That did not work. Please try again.", parse) { api.postWebsite("rest/v1/rpc/$name", body) }
     suspend fun <T> websiteFunction(name: String, body: Map<String, Any?>, parse: (String) -> T): Result<T> =
-        websiteCall("Kaam nahi ho paya. Dobara koshish karein.", parse) { api.postWebsite("functions/v1/$name", body) }
+        websiteCall("That did not work. Please try again.", parse) { api.postWebsite("functions/v1/$name", body) }
 
     suspend fun askWebsiteAi(body: Map<String, Any?>): Result<WebsiteAiAnswer> = websiteFunction("website-ai", body) { WebsiteAiAnswer.parse(it) }
 

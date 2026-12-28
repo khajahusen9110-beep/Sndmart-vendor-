@@ -147,7 +147,7 @@ private fun WebsiteSetup(
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Apni website banayein", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            Text("Create your own website", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
             Text("Step ${step + 1} of ${steps.size}: ${steps[step]}", color = Muted, fontSize = 13.sp)
             LinearProgressIndicator(progress = { (step + 1) / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
@@ -156,15 +156,17 @@ private fun WebsiteSetup(
             InfoCard(steps[step]) {
                 when (step) {
                     0 -> {
-                        PlanOption("5% per website order", "No monthly fee. Address: name.${website.baseDomain}", plan == "commission_5", true) { plan = "commission_5" }
+                        PlanOption("Free: ${WebsiteMath.percent(rules.commissionPercent)} per website order", "No monthly fee. Address: name.${website.baseDomain}", plan == "commission_5", true) { plan = "commission_5" }
                         Spacer(Modifier.height(8.dp))
-                        PlanOption("${rs(rules.subscriptionPrice)} per month, 0% commission",
-                            if (rules.subscriptionPlanEnabled) "Your own domain, no Sndmart badge. You pay after your website is on." else "Coming soon",
+                        PlanOption("Growth: ${rs(rules.subscriptionPrice)} per month, ${WebsiteMath.percent(rules.growthCommissionPercent)} per website order",
+                            if (rules.subscriptionPlanEnabled) "Your own domain, no Sndmart badge, WhatsApp offers. You pay after your website is on. Pro is in the Plan tab." else "Coming soon",
                             plan == "subscription_999", rules.subscriptionPlanEnabled) { plan = "subscription_999" }
                         website.breakEvenOrders?.let {
-                            Text("Your average order is ${rs(website.avgOrderValue)}. The ${rs(rules.subscriptionPrice)} plan costs less once you get more than $it website orders a month.",
+                            Text("Your average order is ${rs(website.avgOrderValue)}. Growth costs less once you get more than $it website orders a month.",
                                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
                         }
+                        if (rules.paymentFeePercent > 0) Text("Website orders paid online: ${WebsiteMath.percent(rules.paymentFeePercent)} payment gateway fee on every plan. Cash orders have none.",
+                            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                         Text("Sndmart app orders stay at ${rules.appCommissionPercent.toInt()}% commission, whatever plan you pick.",
                             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                     }
@@ -243,9 +245,9 @@ private fun WebsiteSetup(
 private fun CategoryNote(website: MyWebsite, name: String) {
     Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("$name ke liye design taiyaar hai", fontWeight = FontWeight.Bold)
-            Text("Aapki website isi design se khulegi. Rang, photos aur hisse baad mein Design tab se badal sakte hain.", fontSize = 13.sp, color = Muted)
-            if (!website.inApp) Text("Sndmart app mein ye category aapke shehar mein abhi band hai. Aapki apni website phir bhi chalegi aur order legi.", fontSize = 13.sp)
+            Text("A design for $name is ready", fontWeight = FontWeight.Bold)
+            Text("Your website opens with this design. You can change colours, photos and sections later in the Design tab.", fontSize = 13.sp, color = Muted)
+            if (!website.inApp) Text("This category is closed in the Sndmart app in your city right now. Your own website still works and takes orders.", fontSize = 13.sp)
         }
     }
 }
@@ -441,10 +443,10 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
             }
             item {
                 InfoCard("Visitors") {
-                    if (d.visitors == 0) Text("Is dauraan website par koi nahi aaya. Link WhatsApp par share karein ya QR poster counter par lagayein.", fontSize = 13.sp, color = Muted)
+                    if (d.visitors == 0) Text("Nobody visited the website in this period. Share the link on WhatsApp or put the QR poster on your counter.", fontSize = 13.sp, color = Muted)
                     else {
-                        Text("${d.visitors} log website par aaye", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        listOf("Cart mein item daala" to d.carts, "Checkout tak pahunche" to d.checkouts, "Order kiya" to d.placed).forEach { (label, n) ->
+                        Text("${d.visitors} people visited the website", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        listOf("Added an item to the cart" to d.carts, "Reached the checkout" to d.checkouts, "Placed an order" to d.placed).forEach { (label, n) ->
                             Row(Modifier.fillMaxWidth()) {
                                 Text(label, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                 Text("$n", fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -556,21 +558,21 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
             }
         }
         item {
-            InfoCard("Delivery ya pickup") {
-                SwitchRow("Ghar tak delivery", delivers) { delivers = it }
-                SwitchRow("Pickup: customer khud aakar lega", pickup) { pickup = it }
+            InfoCard("Delivery or pickup") {
+                SwitchRow("Home delivery", delivers) { delivers = it }
+                SwitchRow("Pickup: the customer collects the order", pickup) { pickup = it }
                 if (pickup) {
-                    OutlinedTextField(value = pickupNote, onValueChange = { pickupNote = it.take(120) }, singleLine = true, label = { Text("Kahan se lena hai (jaise: Counter 2)") }, modifier = Modifier.fillMaxWidth())
-                    Text("Pickup par delivery fee nahi lagti. Order dete waqt customer se 4 digit ka OTP lein.", fontSize = 13.sp, color = Muted)
+                    OutlinedTextField(value = pickupNote, onValueChange = { pickupNote = it.take(120) }, singleLine = true, label = { Text("Where to collect (for example: Counter 2)") }, modifier = Modifier.fillMaxWidth())
+                    Text("Pickup has no delivery fee. Ask the customer for the 4-digit OTP when you hand over the order.", fontSize = 13.sp, color = Muted)
                 }
                 if (!delivers && !pickup) Text("Keep at least one on.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             }
         }
         if (isShop) item {
             InfoCard("Stock") {
-                SwitchRow("Har order par stock apne aap kam karein", trackStock) { trackStock = it }
-                Text(if (trackStock) "App aur website dono ke order stock se kam honge. Order cancel ho to stock wapas aa jata hai. 0 hone par item \"Sold out\" dikhta hai."
-                     else "Stock ka number aap khud badalte hain. 0 stock wala item website par \"Sold out\" dikhta hai.", fontSize = 13.sp, color = Muted)
+                SwitchRow("Reduce stock automatically with every order", trackStock) { trackStock = it }
+                Text(if (trackStock) "Orders from the app and the website both reduce the stock. A cancelled order puts the stock back. At 0 the item shows \"Sold out\"."
+                     else "You change the stock number yourself. An item with 0 stock shows \"Sold out\" on the website.", fontSize = 13.sp, color = Muted)
             }
         }
         item {
@@ -646,7 +648,7 @@ private fun LookTab(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             InfoCard("Logo and banner") {
-                Text("Rang, font, template aur website ka banner ab Design tab mein hain.", fontSize = 13.sp, color = Muted)
+                Text("Colours, font, template and the website banner are now in the Design tab.", fontSize = 13.sp, color = Muted)
                 Text(if (logoUrl.isNullOrBlank()) "Logo: not added yet" else "Logo: added ✓")
                 Text(if (bannerUrl.isNullOrBlank()) "Banner photo: not added yet" else "Banner photo: added ✓")
                 Text("The website uses the same logo and banner as the Sndmart app.", fontSize = 13.sp, color = Muted)
@@ -795,8 +797,8 @@ private fun CustomersTab(customers: List<WebsiteCustomer>, rpc: WebsiteRpc) {
         AlertDialog(onDismissRequest = { editing = null }, title = { Text(c.name ?: "Customer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = tags, onValueChange = { tags = it.take(200) }, label = { Text("Tags, comma se alag (VIP, regular)") }, singleLine = true)
-                    OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Note (sirf aapko dikhta hai)") })
+                    OutlinedTextField(value = tags, onValueChange = { tags = it.take(200) }, label = { Text("Tags, separated by commas (VIP, regular)") }, singleLine = true)
+                    OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Note (only you can see it)") })
                     noteError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
                 }
             },

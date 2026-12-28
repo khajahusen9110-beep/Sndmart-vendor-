@@ -46,6 +46,9 @@ insert into t.ids values ('city', gen_random_uuid()), ('kirana_cat', gen_random_
   ('rice', gen_random_uuid()), ('oil', gen_random_uuid()), ('oil1', gen_random_uuid()), ('oil5', gen_random_uuid()), ('eggs', gen_random_uuid()),
   ('quote', gen_random_uuid()), ('cake', gen_random_uuid()), ('wedding', gen_random_uuid()), ('photo_cake', gen_random_uuid());
 insert into public.cities(id, name) values (t.id('city'), 'Test City');
+-- this file checks the parts without the online payment fee and with a 0% plan; the fees have their own test (website_plans_credits_test.sql)
+insert into public.website_channel_settings(city_id, subscription_price, online_fee_percent, ai_welcome_credits) values (t.id('city'), 999, 0, 0);
+update public.website_plan_tiers set commission_percent = 0 where tier <> 'free';
 insert into public.store_categories(id, key, name, template, is_active) values
   (t.id('kirana_cat'), 'test_kirana', 'Kirana & Grocery', 'standard', true), (t.id('bakery_cat'), 'test_bakery', 'Bakery & Cakes', 'custom', true),
   (t.id('pharma_cat'), 'test_pharma', 'Medical & Pharmacy', 'prescription', false);
@@ -85,7 +88,7 @@ select t.eq('shop app commission is its category rate', (public.vendor_get_my_we
 select t.eq('kirana goes live', public.vendor_save_website('{"slug":"sri-ram-kirana","status":"live","customer_delivery_fee_mode":"fixed","customer_delivery_fee":20}')#>>'{storefront,status}', 'live');
 select t.eq('shop sees shop and shared templates only', (select string_agg(x->>'key', ',' order by x->>'key') from jsonb_array_elements(public.vendor_list_website_templates()) x),
   'classic,daily-needs,minimal,modern,showroom');
-select t.fails('hotel-only template refused for a shop', $$select public.vendor_apply_website_template('bold')$$, 'category ke liye nahi');
+select t.fails('hotel-only template refused for a shop', $$select public.vendor_apply_website_template('bold')$$, 'This template is not for your category');
 select t.eq('shop template applies', public.vendor_apply_website_template('daily-needs', true)#>>'{draft,colors,primary}', '#16a34a');
 select t.as_user(t.id('m_user'));
 select t.eq('parked medical category: no website', (public.vendor_get_my_website()->>'eligible')::boolean, false);

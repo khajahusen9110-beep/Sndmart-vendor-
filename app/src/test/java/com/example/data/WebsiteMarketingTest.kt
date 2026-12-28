@@ -26,7 +26,7 @@ class WebsiteMarketingTest {
         assertEquals(10.0, m.flashSales[0].percent, 0.0)
         assertTrue(m.flashSales[0].live)
         assertEquals("Gulab Jamun", m.productNames(m.flashSales[0].productIds))
-        assertEquals("Saare items", m.productNames(m.bundles[0].productIds))
+        assertEquals("All items", m.productNames(m.bundles[0].productIds))
         assertEquals("Gulab Jamun, Naan +1", m.productNames(listOf("p1", "p2", "p3")))
         assertEquals(30, m.settings.referralRewardPoints)
         assertEquals(2, m.discountOrders30d)

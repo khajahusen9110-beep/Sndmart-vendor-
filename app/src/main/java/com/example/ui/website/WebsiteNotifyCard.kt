@@ -30,40 +30,40 @@ fun WebsiteNotifyCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     LaunchedEffect(Unit) { rpc("vendor_get_offer_notifications", emptyMap(), ::apply) }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("🔔 Customers ko offer ki notification", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Jo customer website par \"Offers ki notification\" chalu karte hain, unhe aapka offer Sndmart notification mein milta hai. Din mein 1, hafte mein 3 tak.", fontSize = 13.sp, color = Muted)
+            Text("🔔 Offer notifications to customers", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Text("Customers who turn on \"Offer notifications\" on your website get your offer as a Sndmart notification. 1 a day, up to 3 a week.", fontSize = 13.sp, color = Muted)
             val i = info ?: run { if (message == null) LinearProgressIndicator(Modifier.fillMaxWidth()); message?.let { Text(it, color = MaterialTheme.colorScheme.error) }; return@Column }
             if (!i.optBoolean("allowed")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔒 Ye ${i.optString("plan_name", "Growth")} plan mein hai.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onOpenPlan) { Text("Plan dekhein") }
+                    Text("🔒 This is in the ${i.optString("plan_name", "Growth")} plan.", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onOpenPlan) { Text("See plans") }
                 }
                 return@Column
             }
             val followers = i.optInt("followers")
-            Text("$followers customer follow karte hain · is hafte ${i.optInt("sent_week")} / 3 bheje", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("$followers customers follow you · ${i.optInt("sent_week")} / 3 sent this week", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(value = title, onValueChange = { title = it.take(50) }, singleLine = true, label = { Text("Heading (${title.length}/50)") },
-                placeholder = { Text("Jaise: Aaj biryani par 10% off") }, modifier = Modifier.fillMaxWidth())
+                placeholder = { Text("For example: 10% off on biryani today") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = body, onValueChange = { body = it.take(150) }, minLines = 2, label = { Text("Message (${body.length}/150)") }, modifier = Modifier.fillMaxWidth())
             val blocked = i.optBoolean("sent_today") || i.optInt("sent_week") >= 3 || followers == 0
-            if (i.optBoolean("sent_today")) Text("Aaj bhej chuke hain. Kal phir bhej sakte hain.", fontSize = 12.sp, color = Muted)
-            Button(enabled = !busy && !blocked && title.isNotBlank() && body.isNotBlank(), onClick = { confirm = true }) { Text("Bhejne se pehle dekhein") }
-            message?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Bhej")) OkGreen else MaterialTheme.colorScheme.error) }
+            if (i.optBoolean("sent_today")) Text("You already sent one today. You can send again tomorrow.", fontSize = 12.sp, color = Muted)
+            Button(enabled = !busy && !blocked && title.isNotBlank() && body.isNotBlank(), onClick = { confirm = true }) { Text("Check before sending") }
+            message?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Sent")) OkGreen else MaterialTheme.colorScheme.error) }
         }
     }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { if (!busy) confirm = false },
-            title = { Text("${info?.optInt("followers") ?: 0} customers ko bhejein?") },
-            text = { Column { Text(title.trim(), fontWeight = FontWeight.Bold); Text(body.trim()); Text("Bhejne ke baad wapas nahi hoga.", fontSize = 12.sp, color = Muted) } },
+            title = { Text("Send to ${info?.optInt("followers") ?: 0} customers?") },
+            text = { Column { Text(title.trim(), fontWeight = FontWeight.Bold); Text(body.trim()); Text("Once sent, it cannot be taken back.", fontSize = 12.sp, color = Muted) } },
             confirmButton = { Button(enabled = !busy, onClick = {
                 busy = true; message = null
                 rpc("vendor_send_offer_notification", mapOf("p_title" to title.trim(), "p_body" to body.trim())) { j, e ->
                     busy = false; confirm = false
-                    if (e != null) message = e else { apply(j, null); message = "Bhej diya: ${j?.let { JSONObject(it).optInt("sent_to") } ?: 0} customers"; title = ""; body = "" }
+                    if (e != null) message = e else { apply(j, null); message = "Sent: ${j?.let { JSONObject(it).optInt("sent_to") } ?: 0} customers"; title = ""; body = "" }
                 }
-            }) { Text("Bhejein") } },
-            dismissButton = { TextButton(enabled = !busy, onClick = { confirm = false }) { Text("Ruko") } }
+            }) { Text("Send") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirm = false }) { Text("Wait") } }
         )
     }
 }

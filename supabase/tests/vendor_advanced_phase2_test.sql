@@ -127,7 +127,7 @@ select t.eq('financial year from April (2)', public.website_fy('2027-04-01 01:00
 -- ======================= sales report and profit =======================
 set local role authenticated;
 select t.as_user('h_user');
-select t.fails('at most 3 months', $$select public.vendor_sales_report(current_date - 200, current_date)$$, '3 mahine');
+select t.fails('at most 3 months', $$select public.vendor_sales_report(current_date - 200, current_date)$$, 'A report can cover up to 3 months at a time');
 select t.eq('2 delivered orders', (public.vendor_sales_report(current_date - 1, current_date)->>'orders')::int, 2);
 select t.eq('items sold', (public.vendor_sales_report(current_date - 1, current_date)->>'items_sales')::numeric, 219.99 + 200);
 select t.eq('top item', public.vendor_sales_report(current_date - 1, current_date)->'top_items'->0->>'name', 'Chicken Biryani');
@@ -165,9 +165,9 @@ select t.eq('refund asked', public.customer_request_return(t.id('g1'), 'refund',
 select t.fails('asked once', format($$select public.customer_request_return('%s', 'refund', 'Again please')$$, t.id('g1')), 'already asked');
 select t.as_user('h_user');
 select t.eq('vendor sees it', public.vendor_list_returns()->0->>'reason', 'Jamun were stale');
-select t.fails('reject needs a reason', format($$select public.vendor_decide_return('%s', 'reject')$$, (public.vendor_list_returns()->0->>'id')), 'wajah');
+select t.fails('reject needs a reason', format($$select public.vendor_decide_return('%s', 'reject')$$, (public.vendor_list_returns()->0->>'id')), 'Write the reason for the customer (at least 5 characters)');
 select t.eq('approve', (public.vendor_decide_return((public.vendor_list_returns()->0->>'id')::uuid, 'approve', null, null, 'Sorry, refund aa raha hai'))->0->>'status', 'approved');
-select t.fails('refund at most the order total', format($$select public.vendor_decide_return('%s', 'refunded', 99999, 'upi')$$, (public.vendor_list_returns()->0->>'id')), 'Rakam');
+select t.fails('refund at most the order total', format($$select public.vendor_decide_return('%s', 'refunded', 99999, 'upi')$$, (public.vendor_list_returns()->0->>'id')), 'The amount can be 0 up to the order amount (Rs');
 select t.eq('refund recorded as UPI', (public.vendor_decide_return((public.vendor_list_returns()->0->>'id')::uuid, 'refunded', 99.99, 'upi'))->0->>'refund_method', 'upi');
 select t.as_user('cust');
 select t.eq('customer sees the refund', public.customer_get_return(t.id('g1'))->>'status', 'refunded');
@@ -181,7 +181,7 @@ select t.fails('after 48 hours: call the shop', format($$select public.customer_
 -- ======================= customer notes =======================
 select t.as_user('h_user');
 select t.eq('tags saved', public.vendor_save_customer_note(t.id('cust'), array['VIP', ' VIP ', 'Pays UPI', ''], 'Likes extra raita')->t.id('cust')::text->'tags', '["Pays UPI", "VIP"]'::jsonb);
-select t.fails('only own customers', format($$select public.vendor_save_customer_note('%s', array['x'], null)$$, t.id('admin')), 'nahi mila');
+select t.fails('only own customers', format($$select public.vendor_save_customer_note('%s', array['x'], null)$$, t.id('admin')), 'Customer not found');
 
 -- ======================= export =======================
 select t.eq('orders export', jsonb_array_length(public.vendor_export('orders')), 2);
