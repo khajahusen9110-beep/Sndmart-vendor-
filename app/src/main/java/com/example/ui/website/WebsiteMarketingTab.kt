@@ -115,6 +115,7 @@ fun WebsiteMarketingTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
             }
         }
         message?.let { item { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp) } }
+        item { WebsiteNotifyCard(rpc, onOpenPlan) }
 
         // ---------------- report
         if (d.can("marketing_analytics") && d.discountOrders30d > 0) item {
