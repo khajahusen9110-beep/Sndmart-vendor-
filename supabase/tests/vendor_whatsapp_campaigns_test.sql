@@ -122,4 +122,13 @@ select t.eq('offer text cleaned', (select params->>1 from public.wa_outbox where
 select t.eq('website link in the message', (select params->>2 from public.wa_outbox where template_key = 'vendor_offer') like 'https://biryani-house.%', true);
 select t.eq('Rs 1 taken from the wallet', (select amount from public.vendor_wallet_transactions where vendor_id = t.id('hotel') and type = 'website_fee' and description like 'WhatsApp%'), 1.00);
 
+set local role authenticated;
+select t.as_user('cadmin');
+select t.eq('city admin reads', (public.admin_get_website_extras(t.id('city'))->>'wa_campaign_price')::numeric, 1::numeric);
+select t.eq('city admin saves', (public.admin_save_website_extras(t.id('city'), 80, 0.9)->>'ai_chat_daily')::int, 80);
+select t.fails('price limit', format($$select public.admin_save_website_extras('%s', 80, 50)$$, t.id('city')), '0 se 10');
+select t.as_user('h_user');
+select t.fails('vendor cannot', format($$select public.admin_save_website_extras('%s', 80, 0)$$, t.id('city')), 'Not allowed');
+reset role;
+
 rollback;

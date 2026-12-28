@@ -157,7 +157,7 @@ on conflict (endpoint) do nothing;
 create or replace function public.website_ai_chat_limit(st public.vendor_storefronts)
 returns integer language sql stable security definer set search_path to '' as $$
   select case when not public.website_has_feature(st, 'ai_chatbot') then 0
-              else (public.website_settings((select v.city_id from public.vendors v where v.id = st.vendor_id))).ai_chat_daily
+              else coalesce((public.website_settings((select v.city_id from public.vendors v where v.id = st.vendor_id))).ai_chat_daily, 50)
                    * case public.website_tier(st) when 'enterprise' then 10 when 'pro' then 3 else 1 end end
 $$;
 revoke all on function public.website_ai_chat_limit(public.vendor_storefronts) from public, anon, authenticated;

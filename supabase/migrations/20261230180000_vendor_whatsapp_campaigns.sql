@@ -106,4 +106,37 @@ end $$;
 revoke all on function public.vendor_send_whatsapp_campaign(text, integer) from public, anon, authenticated;
 grant execute on function public.vendor_send_whatsapp_campaign(text, integer) to authenticated;
 
+-- the City Admin or super admin sets the helper's daily answers and the WhatsApp message price for a city
+create or replace function public.admin_get_website_extras(p_city_id uuid)
+returns jsonb language plpgsql stable security definer set search_path to '' as $$
+declare s public.website_channel_settings;
+begin
+  if p_city_id is null or not (public.is_super_admin() or public.is_city_admin_for(p_city_id)) then raise exception 'Not allowed'; end if;
+  s := public.website_settings(p_city_id);
+  return jsonb_build_object('ai_chat_daily', coalesce(s.ai_chat_daily, 50), 'wa_campaign_price', coalesce(s.wa_campaign_price, 0),
+    'wa_template_ready', exists (select 1 from public.wa_notify_templates t where t.key = 'vendor_offer' and t.enabled));
+end $$;
+revoke all on function public.admin_get_website_extras(uuid) from public, anon, authenticated;
+grant execute on function public.admin_get_website_extras(uuid) to authenticated;
+
+create or replace function public.admin_save_website_extras(p_city_id uuid, p_ai_chat_daily integer, p_wa_campaign_price numeric)
+returns jsonb language plpgsql security definer set search_path to '' as $$
+declare s public.website_channel_settings;
+begin
+  if p_city_id is null or not (public.is_super_admin() or public.is_city_admin_for(p_city_id)) then raise exception 'Not allowed'; end if;
+  if p_ai_chat_daily is null or p_ai_chat_daily not between 0 and 5000 then raise exception 'AI helper: 0 se 5000 jawab roz'; end if;
+  if p_wa_campaign_price is null or p_wa_campaign_price not between 0 and 10 then raise exception 'WhatsApp message ki keemat 0 se 10 rupaye'; end if;
+  -- a city with no row yet gets one with the usual rules first
+  if not exists (select 1 from public.website_channel_settings x where x.city_id = p_city_id) then
+    s := public.website_settings(p_city_id);
+    s.ai_chat_daily := 50; s.wa_campaign_price := 0; s.updated_at := now(); s.updated_by := auth.uid();
+    insert into public.website_channel_settings select (s).* on conflict (city_id) do nothing;
+  end if;
+  update public.website_channel_settings set ai_chat_daily = p_ai_chat_daily, wa_campaign_price = round(p_wa_campaign_price, 2), updated_at = now(), updated_by = auth.uid()
+   where city_id = p_city_id;
+  return public.admin_get_website_extras(p_city_id);
+end $$;
+revoke all on function public.admin_save_website_extras(uuid, integer, numeric) from public, anon, authenticated;
+grant execute on function public.admin_save_website_extras(uuid, integer, numeric) to authenticated;
+
 commit;
