@@ -82,7 +82,7 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
         rpc("vendor_export", mapOf("p_kind" to kind, "p_from" to WebsiteMath.dayFromToday(-(days - 1)), "p_to" to WebsiteMath.dayFromToday(0))) { raw, err ->
             busy = false
             if (err != null) message = err
-            else raw?.let { r -> val csv = Csv.fromRows(r); if (csv.isBlank()) message = "Is samay mein kuch nahi mila." else share(context, title, csv, csv = true) }
+            else raw?.let { r -> val csv = Csv.fromRows(r, Csv.COLUMNS[kind].orEmpty()); if (csv.isBlank()) message = "Is samay mein kuch nahi mila." else share(context, title, csv, csv = true) }
         }
     }
 

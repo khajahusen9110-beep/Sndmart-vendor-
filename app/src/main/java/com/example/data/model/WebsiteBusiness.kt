@@ -123,11 +123,18 @@ object Csv {
         val safe = if (s.isNotEmpty() && s[0] in "=+-@" && s.toDoubleOrNull() == null) "'$s" else s
         return if (safe.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
     }
-    /** An export (a JSON list of rows) as CSV: the first row's keys are the columns, in their order. */
-    fun fromRows(raw: String): String {
+    /** Column order of each export (org.json keeps no key order); other keys follow, sorted. */
+    val COLUMNS = mapOf(
+        "orders" to listOf("order", "date", "channel", "status", "payment", "items", "discount", "delivery_fee", "total", "commission", "your_amount", "bill"),
+        "customers" to listOf("name", "phone", "orders", "spent", "last_order_at", "tags", "note"),
+        "products" to listOf("name", "price", "mrp", "unit", "stock", "active", "hsn", "gst_rate", "cost_price"))
+
+    /** An export (a JSON list of rows) as CSV, with the given columns first. */
+    fun fromRows(raw: String, columns: List<String> = emptyList()): String {
         val rows = JSONArray(raw).objs()
         if (rows.isEmpty()) return ""
-        val cols = mutableListOf<String>().also { c -> rows.forEach { r -> r.keys().forEach { k -> if (k !in c) c.add(k) } } }
+        val all = rows.flatMap { r -> r.keys().asSequence().toList() }.toSet()
+        val cols = columns.filter { it in all } + (all - columns.toSet()).sorted()
         return buildString {
             appendLine(cols.joinToString(",") { cell(it) })
             rows.forEach { r ->

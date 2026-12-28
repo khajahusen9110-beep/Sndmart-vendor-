@@ -70,9 +70,9 @@ class WebsiteBusinessTest {
     }
 
     @Test fun csvIsSafeForExcel() {
-        val csv = Csv.fromRows("""[{"order":"W12","total":249.99,"note":"Hi, \"friend\""},{"order":"=HYPERLINK(1)","total":-5,"tags":["VIP","new"]}]""")
+        val csv = Csv.fromRows("""[{"order":"W12","total":249.99,"note":"Hi, \"friend\""},{"order":"=HYPERLINK(1)","total":-5,"tags":["VIP","new"]}]""", listOf("order", "total"))
         val lines = csv.trim().lines()
-        assertEquals("order,total,note,tags", lines[0])
+        assertEquals("order,total,note,tags", lines[0])  // given columns first, the rest sorted
         assertEquals("W12,249.99,\"Hi, \"\"friend\"\"\",", lines[1])
         // a formula is not run, a negative number stays a number
         assertEquals("'=HYPERLINK(1),-5,,VIP; new", lines[2])
