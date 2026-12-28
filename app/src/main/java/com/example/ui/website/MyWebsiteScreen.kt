@@ -327,7 +327,7 @@ private fun WebsiteHome(
     firstTab: String
 ) {
     var tab by rememberSaveable { mutableStateOf(firstTab) }
-    val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Marketing", "Reviews", "Look", "Settings", "Plan", "Customers", "Wallet")
+    val tabs = listOf("Dashboard", "Design", "Rates", "Offers", "Marketing", "Reviews", "Reports", "Bills", "Returns", "Look", "Settings", "Plan", "Customers", "Wallet")
     val ai = WebsiteAiActions(plan?.ai, onAskAi) { tab = "Plan" }
     LaunchedEffect(tab) {
         if ((tab == "Design" || tab == "Look") && plan == null) planActions.onLoad()
@@ -345,10 +345,13 @@ private fun WebsiteHome(
             "Offers" -> WebsiteOffersTab(coupons, offerActions)
             "Marketing" -> WebsiteMarketingTab(offerActions.rpc) { tab = "Plan" }
             "Reviews" -> WebsiteReviewsTab(offerActions.rpc)
+            "Reports" -> WebsiteReportsTab(offerActions.rpc) { tab = "Plan" }
+            "Bills" -> WebsiteBillsTab(offerActions.rpc) { tab = "Plan" }
+            "Returns" -> WebsiteReturnsTab(offerActions.rpc)
             "Plan" -> WebsitePlanTab(store, plan, payMessage, planActions, onSave)
             "Look" -> LookTab(store, categories, logoUrl, bannerUrl, ai, onSave, onLoadCategories, onOpenProfile)
             "Rates" -> RatesTab(prices, store, onSavePrices)
-            "Customers" -> CustomersTab(customers)
+            "Customers" -> CustomersTab(customers, offerActions.rpc)
             else -> WalletTab(website, charges)
         }
     }
@@ -775,8 +778,34 @@ private fun RatesTab(prices: WebsitePrices?, store: Storefront, onSavePrices: (L
 }
 
 @Composable
-private fun CustomersTab(customers: List<WebsiteCustomer>) {
+private fun CustomersTab(customers: List<WebsiteCustomer>, rpc: WebsiteRpc) {
     val context = LocalContext.current
+    // the vendor's own notes and tags per customer (CRM)
+    var notes by remember { mutableStateOf<Map<String, com.example.data.model.CustomerNote>>(emptyMap()) }
+    var editing by remember { mutableStateOf<WebsiteCustomer?>(null) }
+    var noteError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { rpc("vendor_list_customer_notes", emptyMap()) { raw, _ -> raw?.let { r -> runCatching { com.example.data.model.CustomerNote.mapFrom(r) }.onSuccess { notes = it } } } }
+    editing?.let { c ->
+        val old = notes[c.customerId]
+        var tags by remember { mutableStateOf(old?.tags?.joinToString(", ") ?: "") }
+        var note by remember { mutableStateOf(old?.note ?: "") }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text(c.name ?: "Customer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = tags, onValueChange = { tags = it.take(200) }, label = { Text("Tags, comma se alag (VIP, regular)") }, singleLine = true)
+                    OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Note (sirf aapko dikhta hai)") })
+                    noteError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    rpc("vendor_save_customer_note", mapOf("p_customer_id" to c.customerId, "p_tags" to com.example.data.model.CustomerNote.tagsFrom(tags), "p_note" to note)) { raw, err ->
+                        if (err != null) noteError = err else { raw?.let { r -> runCatching { com.example.data.model.CustomerNote.mapFrom(r) }.onSuccess { notes = it } }; editing = null; noteError = null }
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("People who ordered from your website. Their number is shown when you deliver the order yourself; when a Sndmart rider delivers, it stays with the rider.", fontSize = 13.sp, color = Muted) }
         if (customers.isEmpty()) item { Text("No website customers yet. Share your website link to get your first order.", color = Muted) }
@@ -786,7 +815,12 @@ private fun CustomersTab(customers: List<WebsiteCustomer>) {
                     Column(Modifier.weight(1f)) {
                         Text(c.name ?: "Customer", fontWeight = FontWeight.Bold)
                         Text("${c.phone?.let { "$it • " }.orEmpty()}${c.orders} order(s) • ${rs(c.spent)}", fontSize = 12.sp, color = Muted)
+                        notes[c.customerId]?.let { n ->
+                            if (n.tags.isNotEmpty()) Text(n.tags.joinToString(" • "), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            n.note?.let { Text(it, fontSize = 12.sp, color = Muted) }
+                        }
                     }
+                    TextButton(onClick = { editing = c }) { Text("Note") }
                     c.phone?.let { phone ->
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }) { Text("Call") }
                     }
