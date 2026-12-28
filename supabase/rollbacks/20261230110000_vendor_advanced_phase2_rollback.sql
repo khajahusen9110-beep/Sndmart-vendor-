@@ -1,0 +1,27 @@
+-- Undo of 20261230110000_vendor_advanced_phase2.sql. Bills, return requests, customer notes, tax settings and cost prices are deleted.
+begin;
+drop trigger if exists trg_website_invoice on public.orders;
+drop trigger if exists trg_vendor_low_stock_alert on public.products;
+drop function if exists customer_get_bill(uuid);
+drop function if exists customer_get_return(uuid);
+drop function if exists customer_request_return(uuid,text,text,text);
+drop function if exists trg_vendor_low_stock_alert();
+drop function if exists trg_website_invoice();
+drop function if exists vendor_decide_return(uuid,text,numeric,text,text);
+drop function if exists vendor_export(text,date,date);
+drop function if exists vendor_get_bill(uuid);
+drop function if exists vendor_get_tax_profile();
+drop function if exists vendor_list_customer_notes();
+drop function if exists vendor_list_returns();
+drop function if exists vendor_low_stock();
+drop function if exists vendor_sales_report(date,date,text);
+drop function if exists vendor_save_customer_note(uuid,text[],text);
+drop function if exists vendor_save_tax_profile(jsonb);
+drop function if exists vendor_set_stock_alerts(jsonb);
+drop function if exists website_bill_data(uuid);
+drop function if exists website_fy(timestamp with time zone);
+drop function if exists website_invoice_json(website_invoices);
+drop function if exists website_issue_invoice(uuid);
+drop function if exists website_return_json(website_return_requests);
+drop table if exists public.vendor_customer_notes, public.website_return_requests, public.website_invoices, public.vendor_product_tax, public.vendor_tax_profiles;
+commit;
