@@ -114,13 +114,6 @@ fun ProductDetailsForm(
         if (d.photos.size < ProductDetails.MAX_PHOTOS) OutlinedButton(enabled = !busy, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Photo jodein") }
         HorizontalDivider()
         Text("Details (${d.specs.size}/${ProductDetails.MAX_SPECS})")
-        d.specs.forEachIndexed { i, (k, v) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(value = k, onValueChange = { row(i, it.take(30) to v) }, singleLine = true, label = { Text("Kya") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = v, onValueChange = { row(i, k to it.take(80)) }, singleLine = true, label = { Text("Jawab") }, modifier = Modifier.weight(1.3f))
-                Text("×", fontSize = 20.sp, color = Muted, modifier = Modifier.clickable { onChange(d.copy(specs = d.specs.filterIndexed { n, _ -> n != i })) }.padding(8.dp))
-            }
-        }
         if (d.specs.size < ProductDetails.MAX_SPECS) {
             Text("Tap karke jodein:", fontSize = 12.sp, color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -128,6 +121,13 @@ fun ProductDetailsForm(
                     AssistChip(onClick = { onChange(d.copy(specs = d.specs + (s to ""))) }, label = { Text(s, fontSize = 12.sp) })
                 }
                 AssistChip(onClick = { onChange(d.copy(specs = d.specs + ("" to ""))) }, label = { Text("+ Apna", fontSize = 12.sp) })
+            }
+        }
+        d.specs.forEachIndexed { i, (k, v) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(value = k, onValueChange = { row(i, it.take(30) to v) }, singleLine = true, label = { Text("Kya") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = v, onValueChange = { row(i, k to it.take(80)) }, singleLine = true, label = { Text("Jawab") }, modifier = Modifier.weight(1.3f))
+                Text("×", fontSize = 20.sp, color = Muted, modifier = Modifier.clickable { onChange(d.copy(specs = d.specs.filterIndexed { n, _ -> n != i })) }.padding(8.dp))
             }
         }
         if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("Ruko…", fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp)) }
