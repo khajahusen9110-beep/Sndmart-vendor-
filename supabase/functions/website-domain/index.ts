@@ -7,6 +7,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 //   check  {}        asks Cloudflare now
 //   remove {}        takes the domain off the website and off Cloudflare
 //   sweep  {}        only from pg_cron (x-push-secret): checks waiting domains, removes old registrations
+//   health {}        only with x-push-secret: tells whether the Cloudflare token, the zone and the fallback origin work; changes nothing
 // Secrets: CF_API_TOKEN (Zone > SSL and Certificates > Edit, only for sndmart.in) and CF_ZONE_ID. Spaces around them are ignored.
 // Without these secrets the domain is still saved, and the Super Admin connects it by hand as before.
 
@@ -92,6 +93,21 @@ async function check(admin: Db, id: string, host: string, cfId: string | null) {
   return await save(admin, id, host, r.result as CfHost);
 }
 
+/** Tries the token without changing anything. The POST has no hostname, so Cloudflare can only refuse it: 401/403 = no right to edit. */
+async function health() {
+  const say = (r: Cf) => ({ ok: r.ok, http: r.http, code: r.code, message: r.message });
+  const [list, origin, edit] = await Promise.all([
+    cf("GET", "/custom_hostnames?per_page=5"), cf("GET", "/custom_hostnames/fallback_origin"), cf("POST", "/custom_hostnames", {}),
+  ]);
+  const o = origin.result as { origin?: string; status?: string; errors?: string[] } | undefined;
+  return {
+    secrets: true,
+    read: say(list), domains: Array.isArray(list.result) ? list.result.length : null,
+    fallback_origin: { ...say(origin), origin: o?.origin, status: o?.status, errors: o?.errors },
+    edit: { ...say(edit), ok: edit.http !== undefined && ![401, 403].includes(edit.http) },
+  };
+}
+
 const drop = async (admin: Db, cfId: string) => {
   const r = await cf("DELETE", `/custom_hostnames/${cfId}`);
   if (r.ok || r.http === 404) await admin.rpc("website_domain_cleaned", { p_cf_id: cfId });
@@ -108,10 +124,11 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null);
     const action = String(body?.action ?? "");
 
-    if (action === "sweep") {
+    if (action === "sweep" || action === "health") {
       const { data: ok } = await admin.rpc("verify_internal_push_secret", { p_secret: req.headers.get("x-push-secret") ?? "" });
       if (ok !== true) return reply({ error: "Not allowed" }, 401);
       if (!ready) return reply({ checked: 0, note: "Cloudflare secrets are not set" });
+      if (action === "health") return reply(await health());
       const { data: work, error } = await admin.rpc("website_domain_work");
       if (error) return reply({ error: "Sweep failed" }, 500);
       let connected = 0;
