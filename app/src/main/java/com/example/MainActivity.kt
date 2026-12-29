@@ -492,6 +492,9 @@ private fun MainVendorAppContent(
     var tablesFirst by remember { mutableStateOf(false) }
     LaunchedEffect(openTablesCount) { if (openTablesCount > 0) { tablesFirst = true; showingWebsiteScreen = true } }
     val myWebsite by viewModel.myWebsite.collectAsState()
+    // one of the three order dashboards (tables, website, app) on its own screen
+    var orderDashboard by remember { mutableStateOf<com.example.data.model.DashboardKind?>(null) }
+    var openTablesFromDashboard by remember { mutableIntStateOf(0) }
     val websiteError by viewModel.websiteError.collectAsState()
     val websiteLoading by viewModel.websiteLoading.collectAsState()
     val websitePrices by viewModel.websitePrices.collectAsState()
@@ -674,6 +677,13 @@ private fun MainVendorAppContent(
                 viewModel.websitePayRequestOpened(if (opened?.isSuccess == true) null else "The payment screen did not open. Please try again.")
             }
 
+            val orderDashboards by viewModel.orderDashboards.collectAsStateWithLifecycle()
+            LaunchedEffect(vendor.id, orderDashboard, dashboardState.ordersTodayCount, currentTab) {
+                quotesLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    while (orderDashboard == null && currentTab == VendorNavTab.HOME) { viewModel.loadOrderDashboards(); kotlinx.coroutines.delay(60_000) }
+                }
+            }
+
             if (showingWebsiteScreen) {
                 com.example.ui.website.MyWebsiteScreen(
                     website = myWebsite, loading = websiteLoading, error = websiteError,
@@ -689,7 +699,7 @@ private fun MainVendorAppContent(
                     onSavePrices = { changes, done -> viewModel.saveWebsitePrices(changes, done) },
                     onLoadCustomers = { viewModel.loadWebsiteCustomers() },
                     onLoadCharges = { viewModel.loadWebsiteCharges() },
-                    onOpenProfile = { showingWebsiteScreen = false; showingProfileScreen = true },
+                    onOpenProfile = { showingWebsiteScreen = false; orderDashboard = null; showingProfileScreen = true },
                     design = websiteDesign, domain = websiteDomain,
                     designActions = com.example.ui.website.WebsiteDesignActions(
                         onLoad = { viewModel.loadWebsiteDesign() },
@@ -721,8 +731,16 @@ private fun MainVendorAppContent(
                         onDelete = { id, done -> viewModel.deleteWebsiteCoupon(id, done) },
                         rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) }
                     ),
-                    openTables = if (tablesFirst) openTablesCount else 0,
+                    openTables = if (tablesFirst) openTablesCount + openTablesFromDashboard else 0,
                     onBack = { showingWebsiteScreen = false; tablesFirst = false }
+                )
+            } else if (orderDashboard != null) {
+                com.example.ui.dashboard.OrderDashboardScreen(
+                    kind = orderDashboard ?: com.example.data.model.DashboardKind.APP,
+                    rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) },
+                    onBack = { orderDashboard = null },
+                    onOpenOrder = { id -> orderDashboard = null; currentTab = VendorNavTab.ORDERS; viewModel.openOrder(id) },
+                    onOpenTables = if (myWebsite?.storefront != null) ({ openTablesFromDashboard++; tablesFirst = true; showingWebsiteScreen = true }) else null
                 )
             } else if (showingQuotesScreen) {
                 com.example.ui.menu.QuotesScreen(
@@ -857,7 +875,9 @@ private fun MainVendorAppContent(
                                         websiteUrl = myWebsite?.storefront?.url,
                                         onOpenWebsite = if (myWebsite?.eligible == true) ({ showingWebsiteScreen = true }) else null,
                                         deliveryMode = deliveryMode,
-                                        onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) }
+                                        onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) },
+                                        orderDashboards = orderDashboards,
+                                        onOpenOrderDashboard = { orderDashboard = it }
                                     )
                                 }
 

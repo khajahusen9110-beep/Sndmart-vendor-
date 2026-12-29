@@ -623,7 +623,10 @@ class VendorRepository(
     suspend fun getOrders(vendorId: String, limit: Int = 20, offset: Int = 0): Resource<List<Order>> =
         coalesce("orders:$vendorId:$limit:$offset") { fetchOrders(vendorId, limit, offset) }
 
-    private suspend fun fetchOrders(vendorId: String, limit: Int, offset: Int): Resource<List<Order>> = withContext(Dispatchers.IO) {
+    /** One order by its id, also when it is too old for the loaded list. */
+    suspend fun getOrder(vendorId: String, orderId: String): Order? = (fetchOrders(vendorId, 1, 0, "eq.$orderId") as? Resource.Success)?.data?.firstOrNull()
+
+    private suspend fun fetchOrders(vendorId: String, limit: Int, offset: Int, idFilter: String? = null): Resource<List<Order>> = withContext(Dispatchers.IO) {
         try {
             var errorText: String? = null
             var response = api.getOrders(
@@ -631,7 +634,8 @@ class VendorRepository(
                 statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
                 select = ordersSelect,
                 limit = limit,
-                offset = offset
+                offset = offset,
+                idFilter = idFilter
             )
 
             // a server that has no guest check yet: the same without that column
@@ -639,7 +643,7 @@ class VendorRepository(
                 val text = try { response.errorBody()?.string() } catch (_: Exception) { null }
                 if (text?.contains("table_check") == true) {
                     ordersSelect = com.example.data.network.SupabaseApi.ORDERS_SELECT.replace(",table_check", "")
-                    return@withContext fetchOrders(vendorId, limit, offset)
+                    return@withContext fetchOrders(vendorId, limit, offset, idFilter)
                 }
                 errorText = text
             }
@@ -655,7 +659,8 @@ class VendorRepository(
                         statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
                         select = fallbackSelect,
                         limit = limit,
-                        offset = offset
+                        offset = offset,
+                        idFilter = idFilter
                     )
 
                     if (!response.isSuccessful && response.code() == 400) {
@@ -666,7 +671,8 @@ class VendorRepository(
                             statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
                             select = baseSelect,
                             limit = limit,
-                            offset = offset
+                            offset = offset,
+                            idFilter = idFilter
                         )
                     }
                 }

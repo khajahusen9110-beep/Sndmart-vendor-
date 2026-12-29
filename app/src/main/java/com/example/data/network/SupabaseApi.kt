@@ -176,7 +176,8 @@ interface SupabaseApi {
         @Query("select") select: String = ORDERS_SELECT,
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
-        @Query("offset") offset: Int? = 0
+        @Query("offset") offset: Int? = 0,
+        @Query("id") idFilter: String? = null
     ): Response<List<Order>>
 
     @GET("rest/v1/orders")

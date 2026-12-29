@@ -551,6 +551,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         _ordersState.value = OrdersUiState()
         _earningsState.value = EarningsUiState()
         _reviewsState.value = ReviewsUiState()
+        _orderDashboards.value = null
         _profileState.value = ProfileUiState(isSoundAlertEnabled = sessionManager.isSoundAlertEnabled)
     }
 
@@ -905,6 +906,24 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     // Own delivery or Sndmart delivery (all orders of this shop)
     private val _deliveryMode = MutableStateFlow<DeliveryMode?>(null)
     val deliveryMode: StateFlow<DeliveryMode?> = _deliveryMode.asStateFlow()
+    // ---- the three order dashboards (tables, website, app): the cards on Home; the last numbers stay when the internet is off
+    private val _orderDashboards = MutableStateFlow<com.example.data.model.OrderDashboards?>(null)
+    val orderDashboards: StateFlow<com.example.data.model.OrderDashboards?> = _orderDashboards.asStateFlow()
+    fun loadOrderDashboards() {
+        viewModelScope.launch {
+            repository.websiteRpc("vendor_order_dashboards", emptyMap()) { com.example.data.model.OrderDashboards.parse(it) }.onSuccess { _orderDashboards.value = it }
+        }
+    }
+    /** From a dashboard to the Orders tab: opens this order, also when it is too old for the loaded list. */
+    fun openOrder(orderId: String) {
+        val vId = currentVendorId() ?: return
+        _ordersState.update { it.copy(activeFilter = "ALL", searchQuery = "") }
+        viewModelScope.launch {
+            val order = _ordersState.value.orders.firstOrNull { it.id == orderId } ?: repository.getOrder(vId, orderId)
+            if (order != null) selectOrder(order)
+        }
+    }
+
     fun loadDeliveryMode() {
         viewModelScope.launch { repository.getDeliveryMode().onSuccess { _deliveryMode.value = it } }
     }

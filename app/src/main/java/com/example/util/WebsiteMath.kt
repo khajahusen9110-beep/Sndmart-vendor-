@@ -78,6 +78,12 @@ object WebsiteMath {
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }
             .format(java.util.Date(nowMillis + days * 86_400_000L))
 
+    /** "2026-12-31" -> "2027-01-01"; null when it is no date */
+    fun nextDay(day: String): String? = runCatching {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        f.format(java.util.Date(f.parse(day)!!.time + 86_400_000L))
+    }.getOrNull()
+
     /** Moves one item up or down in the website's category order; out-of-range moves leave the list as it is. */
     fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
         if (from !in list.indices || to !in list.indices || from == to) return list

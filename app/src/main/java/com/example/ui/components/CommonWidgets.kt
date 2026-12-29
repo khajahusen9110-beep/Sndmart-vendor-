@@ -30,9 +30,10 @@ import com.example.ui.theme.*
 @Composable
 fun StatusBadge(
     status: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String? = null
 ) {
-    val (bgColor, textColor, label) = when (status.lowercase()) {
+    val (bgColor, textColor, statusLabel) = when (status.lowercase()) {
         "pending" -> Triple(PolishRoseLight, PolishRose, "PENDING")
         "confirmed" -> Triple(Slate100, Slate700, "CONFIRMED")
         "preparing" -> Triple(SpruceContainerLight, SprucePrimary, "PREPARING")
@@ -62,7 +63,7 @@ fun StatusBadge(
                     .background(textColor)
             )
             Text(
-                text = label,
+                text = label ?: statusLabel,
                 color = textColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,

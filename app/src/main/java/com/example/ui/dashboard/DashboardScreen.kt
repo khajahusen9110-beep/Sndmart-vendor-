@@ -52,6 +52,8 @@ fun DashboardScreen(
     onOpenWebsite: (() -> Unit)? = null,
     deliveryMode: com.example.data.model.DeliveryMode? = null,
     onSetDeliveryMode: ((String, (String?) -> Unit) -> Unit)? = null,
+    orderDashboards: com.example.data.model.OrderDashboards? = null,
+    onOpenOrderDashboard: (com.example.data.model.DashboardKind) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val remoteCfg by com.example.remote.RemoteConfigStore.config.collectAsState()
@@ -255,6 +257,9 @@ fun DashboardScreen(
                 }
             }
         }
+
+        // 1.6. Tables, website and app: a dashboard of their own for each
+        if (orderDashboards != null) item { OrderDashboardsCard(orderDashboards, onOpenOrderDashboard, onOpenWebsite) }
 
         // 2. Hero Wallet Card (Deep Spruce #006B5E)
         item {
