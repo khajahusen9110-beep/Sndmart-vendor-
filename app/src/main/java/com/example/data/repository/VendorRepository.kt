@@ -2,7 +2,10 @@ package com.example.data.repository
 
 import com.example.data.local.SessionManager
 import com.example.data.model.*
+import com.example.data.network.Page
+import com.example.data.network.PageCursor
 import com.example.data.network.SupabaseClient
+import com.example.data.network.containsFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -24,6 +27,8 @@ sealed class Resource<out T> {
     open val code: Int?
         get() = null
 }
+
+private const val ORDER_STATUSES = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)"
 
 class VendorRepository(
     private val supabaseClient: SupabaseClient,
@@ -359,6 +364,8 @@ class VendorRepository(
     fun clearCaches() {
         cachedCities = null
         cachedCategories.clear()
+        knownCustomers.clear()
+        hiddenCustomers.clear()
     }
 
     // Categories
@@ -469,11 +476,17 @@ class VendorRepository(
     }
 
     // Products (Rule 1: Paginated 30 at a time)
-    suspend fun getProducts(vendorId: String, limit: Int = 30, offset: Int = 0): Resource<List<Product>> = withContext(Dispatchers.IO) {
+    suspend fun getProducts(vendorId: String, limit: Int = 30, after: PageCursor? = null, search: String = "", categoryId: String? = null, soldOut: Boolean = false): Resource<Page<Product>> = withContext(Dispatchers.IO) {
         try {
-            val response = api.getProducts(vendorIdFilter = "eq.$vendorId", limit = limit, offset = offset)
+            val response = api.getProducts(
+                vendorIdFilter = "eq.$vendorId", limit = limit, olderThan = after?.timeFilter, older = after?.orFilter,
+                contains = containsFilter(search)?.let { "(name.$it,description.$it)" },
+                soldOut = if (soldOut) "(stock_qty.is.null,stock_qty.lte.0)" else null,
+                categoryFilter = categoryId?.let { "eq.$it" }
+            )
             if (response.isSuccessful) {
-                Resource.Success(response.body() ?: emptyList())
+                val rows = response.body() ?: emptyList()
+                Resource.Success(Page(rows, rows.size >= limit, rows.lastOrNull()?.let { PageCursor.of(it.createdAt, it.id) } ?: after))
             } else {
                 Resource.Error(extractErrorMessage(response, "Failed to load products"), response.code())
             }
@@ -533,7 +546,7 @@ class VendorRepository(
     /** Every product name+unit the vendor already has (to skip duplicates when importing a sheet). */
     suspend fun getExistingProductKeys(vendorId: String): Set<String> = withContext(Dispatchers.IO) {
         try {
-            val res = api.getProducts(vendorIdFilter = "eq.$vendorId", select = "id,vendor_id,name,unit", limit = 3000, offset = 0)
+            val res = api.getProducts(vendorIdFilter = "eq.$vendorId", select = "id,vendor_id,name,unit", limit = 3000)
             (res.body() ?: emptyList()).map { it.name.trim().lowercase() + "|" + (it.unit ?: "").trim().lowercase().let { u -> if (u == "piece") "" else u } }.toSet()
         } catch (_: Exception) { emptySet() }
     }
@@ -620,30 +633,38 @@ class VendorRepository(
     @Volatile private var ordersSelect = com.example.data.network.SupabaseApi.ORDERS_SELECT
 
     // Orders (Rule 1: Paginated 20 at a time)
-    suspend fun getOrders(vendorId: String, limit: Int = 20, offset: Int = 0): Resource<List<Order>> =
-        coalesce("orders:$vendorId:$limit:$offset") { fetchOrders(vendorId, limit, offset) }
+    suspend fun getOrders(vendorId: String, limit: Int = 20, after: PageCursor? = null): Resource<Page<Order>> =
+        coalesce("orders:$vendorId:$limit:${after?.id}") { fetchOrders(OrderQuery(vendorId, limit, after)) }
 
     /** One order by its id, also when it is too old for the loaded list. */
-    suspend fun getOrder(vendorId: String, orderId: String): Order? = (fetchOrders(vendorId, 1, 0, "eq.$orderId") as? Resource.Success)?.data?.firstOrNull()
+    suspend fun getOrder(vendorId: String, orderId: String): Order? = (fetchOrders(OrderQuery(vendorId, 1, id = "eq.$orderId")) as? Resource.Success)?.data?.rows?.firstOrNull()
 
-    private suspend fun fetchOrders(vendorId: String, limit: Int, offset: Int, idFilter: String? = null): Resource<List<Order>> = withContext(Dispatchers.IO) {
+    /** The newest orders of one chip of the Orders screen ([statuses]) or with this order number, also when the list has not come that far. */
+    suspend fun findOrders(vendorId: String, statuses: String? = null, scheduledOnly: Boolean = false, number: String = ""): List<Order> =
+        (fetchOrders(OrderQuery(vendorId, 30, statuses = statuses ?: ORDER_STATUSES, number = containsFilter(number.trim().removePrefix("#"))?.replace("\"", ""), scheduled = if (scheduledOnly) "not.is.null" else null)) as? Resource.Success)?.data?.rows ?: emptyList()
+
+    private data class OrderQuery(val vendorId: String, val limit: Int, val after: PageCursor? = null, val id: String? = null, val statuses: String = ORDER_STATUSES, val number: String? = null, val scheduled: String? = null)
+
+    private suspend fun askOrders(q: OrderQuery, select: String) = api.getOrders(
+        vendorIdFilter = "eq.${q.vendorId}", statusFilter = q.statuses, select = select, limit = q.limit, idFilter = q.id,
+        olderThan = q.after?.timeFilter, older = q.after?.orFilter, numberFilter = q.number, scheduledFilter = q.scheduled
+    )
+
+    // the same customers order again and again: their names are asked for once
+    private val knownCustomers = java.util.concurrent.ConcurrentHashMap<String, Customer>()
+    private val hiddenCustomers: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // the shop may not see them
+
+    private suspend fun fetchOrders(q: OrderQuery): Resource<Page<Order>> = withContext(Dispatchers.IO) {
         try {
             var errorText: String? = null
-            var response = api.getOrders(
-                vendorIdFilter = "eq.$vendorId",
-                statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-                select = ordersSelect,
-                limit = limit,
-                offset = offset,
-                idFilter = idFilter
-            )
+            var response = askOrders(q, ordersSelect)
 
             // a server that has no guest check yet: the same without that column
             if (!response.isSuccessful && response.code() == 400) {
                 val text = try { response.errorBody()?.string() } catch (_: Exception) { null }
                 if (text?.contains("table_check") == true) {
                     ordersSelect = com.example.data.network.SupabaseApi.ORDERS_SELECT.replace(",table_check", "")
-                    return@withContext fetchOrders(vendorId, limit, offset, idFilter)
+                    return@withContext fetchOrders(q)
                 }
                 errorText = text
             }
@@ -654,26 +675,12 @@ class VendorRepository(
                 if (errorBodyStr?.contains("orders_address_id_fkey") == true || errorBodyStr?.contains("customer_addresses") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true || errorBodyStr?.contains("fulfilment") == true) {
                     android.util.Log.w("VendorRepository", "Address join not resolved, retrying without constraint hint: $errorBodyStr")
                     val fallbackSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price),address:customer_addresses(address_line,landmark,recipient_name)"
-                    response = api.getOrders(
-                        vendorIdFilter = "eq.$vendorId",
-                        statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-                        select = fallbackSelect,
-                        limit = limit,
-                        offset = offset,
-                        idFilter = idFilter
-                    )
+                    response = askOrders(q, fallbackSelect)
 
                     if (!response.isSuccessful && response.code() == 400) {
                         android.util.Log.w("VendorRepository", "Customer addresses join not resolved, retrying base query")
                         val baseSelect = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at,customer_id,address_id,channel,delivery_by,order_items(id,product_name,variant_label,quantity,unit_price,total_price)"
-                        response = api.getOrders(
-                            vendorIdFilter = "eq.$vendorId",
-                            statusFilter = "in.(pending,confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-                            select = baseSelect,
-                            limit = limit,
-                            offset = offset,
-                            idFilter = idFilter
-                        )
+                        response = askOrders(q, baseSelect)
                     }
                 }
             }
@@ -681,20 +688,22 @@ class VendorRepository(
             if (response.isSuccessful) {
                 // A pending order is shown only when it is the shop's own website order that it delivers itself;
                 // all other pending orders wait for the City Admin.
-                val confirmedAndActiveOrders = (response.body() ?: emptyList())
-                    .filter { it.isVisibleToVendor }
+                val rows = response.body() ?: emptyList()
+                val confirmedAndActiveOrders = rows.filter { it.isVisibleToVendor }
 
                 // Enrich orders with customer profiles if missing
-                val enrichedOrders = confirmedAndActiveOrders.toMutableList()
+                val enrichedOrders = confirmedAndActiveOrders.map { o -> if (o.customer == null) o.copy(customer = knownCustomers[o.customer_id.orEmpty()]) else o }.toMutableList()
                 val missingCustomerIds = enrichedOrders
                     .filter { it.customer == null && !it.customer_id.isNullOrBlank() }
                     .mapNotNull { it.customer_id }
                     .distinct()
+                    .filter { it !in hiddenCustomers }
 
                 if (missingCustomerIds.isNotEmpty()) {
                     try {
                         val filter = "in.(${missingCustomerIds.joinToString(",")})"
                         val profRes = api.getProfiles(idFilter = filter)
+                        if (profRes.isSuccessful) hiddenCustomers += missingCustomerIds - profRes.body().orEmpty().mapNotNull { it.id }.toSet()
                         if (profRes.isSuccessful && !profRes.body().isNullOrEmpty()) {
                             val profMap = profRes.body()!!.filter { !it.id.isNullOrBlank() }.associateBy { it.id!! }
                             for (i in enrichedOrders.indices) {
@@ -702,7 +711,7 @@ class VendorRepository(
                                 val cid = ord.customer_id
                                 if (ord.customer == null && cid != null && profMap.containsKey(cid)) {
                                     val p = profMap[cid]!!
-                                    enrichedOrders[i] = ord.copy(customer = Customer(id = p.id, full_name = p.full_name, phone = p.phone))
+                                    enrichedOrders[i] = ord.copy(customer = Customer(id = p.id, full_name = p.full_name, phone = p.phone).also { knownCustomers[cid] = it })
                                 }
                             }
                         }
@@ -711,7 +720,8 @@ class VendorRepository(
                     }
                 }
 
-                Resource.Success(enrichedOrders)
+                // orders that wait for the City Admin are left out, but they count for the place where the next page starts
+                Resource.Success(Page(enrichedOrders, rows.size >= q.limit, rows.lastOrNull()?.let { PageCursor.of(it.created_at, it.id) } ?: q.after))
             } else {
                 Resource.Error(extractErrorMessage(response, "Failed to load orders"), response.code())
             }
@@ -795,9 +805,9 @@ class VendorRepository(
     }
 
     // Wallet Transactions (Rule 1: Paginated 20 at a time)
-    suspend fun getWalletTransactions(vendorId: String, limit: Int = 20, offset: Int = 0): Resource<List<WalletTransaction>> = withContext(Dispatchers.IO) {
+    suspend fun getWalletTransactions(vendorId: String, limit: Int = 20, after: PageCursor? = null): Resource<List<WalletTransaction>> = withContext(Dispatchers.IO) {
         try {
-            val response = api.getWalletTransactions(vendorIdFilter = "eq.$vendorId", limit = limit, offset = offset)
+            val response = api.getWalletTransactions(vendorIdFilter = "eq.$vendorId", limit = limit, olderThan = after?.timeFilter, older = after?.orFilter)
             if (response.isSuccessful) {
                 Resource.Success(response.body() ?: emptyList())
             } else {
@@ -925,20 +935,20 @@ class VendorRepository(
     }
 
     // Reviews (Rule 1: Paginated 20 at a time)
-    suspend fun getReviews(vendorId: String, limit: Int = 20, offset: Int = 0): Resource<List<Review>> =
-        coalesce("reviews:$vendorId:$limit:$offset") { fetchReviews(vendorId, limit, offset) }
+    suspend fun getReviews(vendorId: String, limit: Int = 20, after: PageCursor? = null): Resource<List<Review>> =
+        coalesce("reviews:$vendorId:$limit:${after?.id}") { fetchReviews(vendorId, limit, after) }
 
-    private suspend fun fetchReviews(vendorId: String, limit: Int, offset: Int): Resource<List<Review>> = withContext(Dispatchers.IO) {
+    private suspend fun fetchReviews(vendorId: String, limit: Int, after: PageCursor?): Resource<List<Review>> = withContext(Dispatchers.IO) {
         try {
-            var response = api.getReviews(vendorIdFilter = "eq.$vendorId", limit = limit, offset = offset)
+            var response = api.getReviews(vendorIdFilter = "eq.$vendorId", limit = limit, olderThan = after?.timeFilter, older = after?.orFilter)
             if (!response.isSuccessful && response.code() == 400) {
                 val errorBodyStr = try { response.errorBody()?.string() } catch (_: Exception) { null }
                 if (errorBodyStr?.contains("vendor_reviews_customer_id_fkey") == true || errorBodyStr?.contains("relationship") == true || errorBodyStr?.contains("PGRST200") == true) {
                     val fallbackSelect = "id,vendor_id,order_id,customer_id,rating,comment,created_at,customer:profiles(full_name)"
-                    response = api.getReviews(vendorIdFilter = "eq.$vendorId", select = fallbackSelect, limit = limit, offset = offset)
+                    response = api.getReviews(vendorIdFilter = "eq.$vendorId", select = fallbackSelect, limit = limit, olderThan = after?.timeFilter, older = after?.orFilter)
                     if (!response.isSuccessful && response.code() == 400) {
                         val baseSelect = "id,vendor_id,order_id,customer_id,rating,comment,created_at"
-                        response = api.getReviews(vendorIdFilter = "eq.$vendorId", select = baseSelect, limit = limit, offset = offset)
+                        response = api.getReviews(vendorIdFilter = "eq.$vendorId", select = baseSelect, limit = limit, olderThan = after?.timeFilter, older = after?.orFilter)
                     }
                 }
             }

@@ -96,6 +96,8 @@ fun MenuScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
+    // items of a search, a category or "sold out" that the list has not reached yet
+    onFind: (query: String, categoryId: String?, soldOut: Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val labels = com.example.ui.LocalVendorLabels.current
@@ -124,12 +126,17 @@ fun MenuScreen(
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var productToDelete by remember { mutableStateOf<Product?>(null) }
 
+    // "30+": the list goes on
+    val plus = if (state.canLoadMore) "+" else ""
     val zeroStockProducts = remember(state.products) {
         state.products.filter { it.isSoldOut }
     }
 
-    val filteredProducts = remember(state.products, selectedCategoryFilter, filterSoldOutOnly, state.searchQuery) {
-        var list = if (selectedCategoryFilter == null) state.products
+    LaunchedEffect(state.searchQuery, selectedCategoryFilter, filterSoldOutOnly) { onFind(state.searchQuery, selectedCategoryFilter, filterSoldOutOnly) }
+
+    val filteredProducts = remember(state.products, state.next, state.canLoadMore, selectedCategoryFilter, filterSoldOutOnly, state.searchQuery) {
+        var list = if (selectedCategoryFilter == null && !filterSoldOutOnly && state.searchQuery.isBlank()) state.inOrder
+        else if (selectedCategoryFilter == null) state.products
         else state.products.filter { it.categoryId == selectedCategoryFilter }
         if (filterSoldOutOnly) {
             list = list.filter { it.isSoldOut }
@@ -145,19 +152,7 @@ fun MenuScreen(
     }
 
     val itemsListState = rememberLazyListState()
-    val shouldLoadMoreProducts = remember {
-        derivedStateOf {
-            val totalItems = itemsListState.layoutInfo.totalItemsCount
-            val lastVisible = itemsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 2
-        }
-    }
-
-    LaunchedEffect(shouldLoadMoreProducts.value) {
-        if (shouldLoadMoreProducts.value && state.canLoadMore && !state.isLoadingMore && !state.isLoading) {
-            onLoadMore()
-        }
-    }
+    com.example.ui.components.LoadMoreNearEnd(itemsListState, filteredProducts.size, state.canLoadMore && !state.isLoadingMore && !state.isLoading && !state.isFinding, onLoadMore)
 
     Column(
         modifier = modifier
@@ -265,7 +260,7 @@ fun MenuScreen(
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             ) {
                                 Text(
-                                    text = if (state.errorMessage != null && state.products.isEmpty()) labels.catalogTitle else labels.itemsCount(state.products.size),
+                                    text = if (state.errorMessage != null && state.products.isEmpty()) labels.catalogTitle else labels.itemsCount(state.inOrder.size, state.canLoadMore),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -419,7 +414,7 @@ fun MenuScreen(
                                             selectedCategoryFilter = null
                                             filterSoldOutOnly = false
                                         },
-                                        label = { Text("All (${state.products.size})") }
+                                        label = { Text("All (${state.inOrder.size}$plus)") }
                                     )
                                 }
                                 if (zeroStockProducts.isNotEmpty()) {
@@ -430,7 +425,7 @@ fun MenuScreen(
                                                 filterSoldOutOnly = !filterSoldOutOnly
                                                 if (filterSoldOutOnly) selectedCategoryFilter = null
                                             },
-                                            label = { Text("⚠️ Sold Out (${zeroStockProducts.size})") },
+                                            label = { Text("⚠️ Sold Out (${zeroStockProducts.size}$plus)") },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = Color(0xFFFFEBEE),
                                                 selectedLabelColor = Color(0xFFC62828)
@@ -446,7 +441,7 @@ fun MenuScreen(
                                             filterSoldOutOnly = false
                                             selectedCategoryFilter = if (selectedCategoryFilter == cat.id) null else cat.id
                                         },
-                                        label = { Text("${cat.name} ($count)") }
+                                        label = { Text("${cat.name} ($count$plus)") }
                                     )
                                 }
                             }
@@ -504,6 +499,8 @@ fun MenuScreen(
                                 }
                             }
                         }
+                    } else if (filteredProducts.isEmpty() && state.isFinding) {
+                        items(3) { ProductCardSkeleton() }
                     } else if (filteredProducts.isEmpty()) {
                         item {
                             Card(
@@ -526,7 +523,7 @@ fun MenuScreen(
                                     )
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = if (state.categories.isEmpty()) labels.emptyCategories else "No items in this category",
+                                        text = if (state.categories.isEmpty()) labels.emptyCategories else if (state.searchQuery.isNotBlank()) "Nothing found for \"${state.searchQuery.trim()}\"" else if (filterSoldOutOnly) "Nothing is sold out" else "No items in this category",
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -763,7 +760,7 @@ fun MenuScreen(
                                 ) {
                                     Icon(imageVector = Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Load More Items (30 more)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("Load more items", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 }
                             }
                         }

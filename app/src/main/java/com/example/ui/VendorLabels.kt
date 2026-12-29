@@ -23,7 +23,8 @@ data class VendorLabels(val kind: VendorKind = VendorKind.HOTEL, val categoryNam
     val navMenu: String get() = if (isHotel) "Menu" else "Products"
     val itemsTab: String get() = if (isHotel) "Menu Items" else "Products"
     val catalogTitle: String get() = if (isHotel) "Menu Catalog" else "Product Catalog"
-    fun itemsCount(n: Int): String = if (isHotel) "$n Items on Menu" else "$n Products"
+    /** [more] = not all of them are loaded yet: "30+ Products" */
+    fun itemsCount(n: Int, more: Boolean = false): String = (if (more) "$n+" else "$n") + if (isHotel) " Items on Menu" else " Products"
     val catalogSubtitle: String get() = if (isHotel) "Manage your restaurant food catalog" else "Manage your $what products"
     val searchHint: String get() = if (isHotel) "Search menu items..." else "Search products..."
     val loadFailed: String get() = if (isHotel) "Unable to load menu" else "Unable to load products"

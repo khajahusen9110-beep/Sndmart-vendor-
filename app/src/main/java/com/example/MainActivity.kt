@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.data.model.Vendor
 import com.example.util.globalTapFeedback
 import com.example.service.OrderAlarmService
@@ -651,15 +650,8 @@ private fun MainVendorAppContent(
                     }
                 }
             }
-            // shops: keep the count of waiting price requests fresh (only while the app is on screen)
-            val quotesLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-            LaunchedEffect(vendor.id) {
-                if ((vendor.vendorType ?: "hotel") != "hotel") {
-                    quotesLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                        while (true) { viewModel.refreshQuotes(); kotlinx.coroutines.delay(60_000) }
-                    }
-                }
-            }
+            // shops: the count of waiting price requests; new ones come with the pulse (VendorViewModel.checkForChanges)
+            LaunchedEffect(vendor.id) { if ((vendor.vendorType ?: "hotel") != "hotel") viewModel.refreshQuotes() }
 
             // every seller (hotel or shop): load the website card's state once; the server says who is eligible
             LaunchedEffect(vendor.id) { viewModel.refreshWebsite() }
@@ -678,11 +670,8 @@ private fun MainVendorAppContent(
             }
 
             val orderDashboards by viewModel.orderDashboards.collectAsStateWithLifecycle()
-            LaunchedEffect(vendor.id, orderDashboard, dashboardState.ordersTodayCount, currentTab) {
-                quotesLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                    while (orderDashboard == null && currentTab == VendorNavTab.HOME) { viewModel.loadOrderDashboards(); kotlinx.coroutines.delay(60_000) }
-                }
-            }
+            // loaded again with the Home numbers whenever an order changes
+            LaunchedEffect(vendor.id, orderDashboard, currentTab) { if (orderDashboard == null && currentTab == VendorNavTab.HOME) viewModel.loadOrderDashboards() }
 
             if (showingWebsiteScreen) {
                 com.example.ui.website.MyWebsiteScreen(
@@ -740,7 +729,8 @@ private fun MainVendorAppContent(
                     rpc = { name, body, done -> viewModel.websiteRawRpc(name, body, done) },
                     onBack = { orderDashboard = null },
                     onOpenOrder = { id -> orderDashboard = null; currentTab = VendorNavTab.ORDERS; viewModel.openOrder(id) },
-                    onOpenTables = if (myWebsite?.storefront != null) ({ openTablesFromDashboard++; tablesFirst = true; showingWebsiteScreen = true }) else null
+                    onOpenTables = if (myWebsite?.storefront != null) ({ openTablesFromDashboard++; tablesFirst = true; showingWebsiteScreen = true }) else null,
+                    changed = viewModel.ordersChanged.collectAsStateWithLifecycle().value
                 )
             } else if (showingQuotesScreen) {
                 com.example.ui.menu.QuotesScreen(
@@ -925,7 +915,8 @@ private fun MainVendorAppContent(
                                         },
                                         onRefresh = { viewModel.refreshAll() },
                                         onLoadMore = { viewModel.loadMoreProducts() },
-                                        onSearchQueryChange = { viewModel.setMenuSearchQuery(it) }
+                                        onSearchQueryChange = { viewModel.setMenuSearchQuery(it) },
+                                        onFind = { query, category, soldOut -> viewModel.findProducts(query, category, soldOut) }
                                     )
                                 }
 

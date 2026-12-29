@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.data.model.DashboardDay
 import com.example.data.model.DashboardKind
 import com.example.data.model.DashboardOrder
@@ -39,7 +38,6 @@ import com.example.ui.theme.*
 import com.example.ui.website.WebsiteRpc
 import com.example.util.OrderAge
 import com.example.util.WebsiteMath
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 
 // Where the money is, the same three colours everywhere on these screens
@@ -82,7 +80,7 @@ fun OrderDashboardsCard(data: OrderDashboards, onOpen: (DashboardKind) -> Unit, 
 
 /** One dashboard on its own screen: the money of the chosen days, and every order behind it. */
 @Composable
-fun OrderDashboardScreen(kind: DashboardKind, rpc: WebsiteRpc, onBack: () -> Unit, onOpenOrder: (id: String) -> Unit, onOpenTables: (() -> Unit)? = null) {
+fun OrderDashboardScreen(kind: DashboardKind, rpc: WebsiteRpc, onBack: () -> Unit, onOpenOrder: (id: String) -> Unit, onOpenTables: (() -> Unit)? = null, changed: Int = 0) {
     BackHandler { onBack() }
     var period by remember(kind) { mutableStateOf(DashboardPeriod.TODAY) }
     var tab by remember(kind) { mutableIntStateOf(0) }
@@ -96,7 +94,6 @@ fun OrderDashboardScreen(kind: DashboardKind, rpc: WebsiteRpc, onBack: () -> Uni
     var listMessage by remember(kind) { mutableStateOf<String?>(null) }
     var reload by remember(kind) { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf(false) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     fun loadSummary() {
         val asked = period
@@ -108,34 +105,33 @@ fun OrderDashboardScreen(kind: DashboardKind, rpc: WebsiteRpc, onBack: () -> Uni
         }
     }
 
-    fun loadList(offset: Int) {
+    fun loadList(after: DashboardOrder?) {
         val asked = Triple(period, filter, search)
         val (from, to) = period.range()
-        if (offset > 0) loadingMore = true
-        rpc("vendor_order_dashboard_list", mapOf("p_kind" to kind.key, "p_from" to from, "p_to" to to, "p_filter" to filter, "p_search" to search.trim(), "p_offset" to offset)) { raw, err ->
+        if (after != null) loadingMore = true
+        rpc("vendor_order_dashboard_list", mapOf("p_kind" to kind.key, "p_from" to from, "p_to" to to, "p_filter" to filter, "p_search" to search.trim(), "p_before_at" to after?.at, "p_before_id" to after?.id)) { raw, err ->
             loadingMore = false
             if (asked != Triple(period, filter, search)) return@rpc
             val page = raw?.let { runCatching { DashboardOrder.pageFrom(it) }.getOrNull() }
             if (page != null) {
-                rows = if (offset == 0) page.first else (rows.orEmpty() + page.first).distinctBy { it.id }
+                rows = if (after == null) page.first else (rows.orEmpty() + page.first).distinctBy { it.id }
                 more = page.second; listMessage = null
             } else listMessage = err ?: "Could not load the orders. Please try again."
         }
     }
 
-    // today moves: fresh numbers every 30 seconds while the screen is open
-    LaunchedEffect(kind, period, reload) {
-        data = null; message = null
-        lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) { loadSummary(); if (!period.includesToday()) awaitCancellation(); delay(30_000) }
-        }
-    }
+    LaunchedEffect(kind, period, reload) { data = null; message = null; loadSummary() }
     LaunchedEffect(kind, period, reload, filter, search) {
         rows = null; more = false; listMessage = null
         if (search.isNotBlank()) delay(400)
-        lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) { if (rows.orEmpty().size <= 30) loadList(0); if (!period.includesToday()) awaitCancellation(); delay(30_000) }
-        }
+        loadList(null)
+    }
+    // today moves: fresh numbers as soon as an order changed (the app asks every 20 seconds)
+    val shownFor = remember(kind) { intArrayOf(changed) }
+    LaunchedEffect(changed) {
+        if (shownFor[0] == changed) return@LaunchedEffect
+        shownFor[0] = changed
+        if (period.includesToday()) { loadSummary(); if (rows.orEmpty().size <= 30) loadList(null) }
     }
     fun show(f: String) { filter = f; search = ""; tab = 1 }
 
@@ -165,7 +161,7 @@ fun OrderDashboardScreen(kind: DashboardKind, rpc: WebsiteRpc, onBack: () -> Uni
             if (tab == 0) SummaryTab(kind, data, message, { reload++ }, ::show, onOpenTables) {
                 period = DashboardPeriod.dates(WebsiteMath.dayFromToday(-92, dayMillis(period.range().first)), WebsiteMath.dayFromToday(-1, dayMillis(period.range().first))); show("pending")
             }
-            else OrdersTab(kind, rows, more, loadingMore, listMessage, filter, search, { filter = it }, { search = it.take(40) }, { reload++ }, { loadList(rows.orEmpty().size) }, onOpenOrder, onOpenTables)
+            else OrdersTab(kind, rows, more, loadingMore, listMessage, filter, search, { filter = it }, { search = it.take(40) }, { reload++ }, { loadList(rows.orEmpty().lastOrNull()) }, onOpenOrder, onOpenTables)
         }
     }
     }

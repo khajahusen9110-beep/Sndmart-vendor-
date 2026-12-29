@@ -39,10 +39,8 @@ fun QuotesScreen(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var answering by remember { mutableStateOf<VendorQuote?>(null) }
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(Unit) {
-        lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { onRefresh(); delay(30_000) } }
-    }
+    // new requests come in on their own (VendorViewModel.checkForChanges)
+    LaunchedEffect(Unit) { onRefresh() }
     val waiting = quotes.filter { it.status == "requested" }
     val sent = quotes.filter { it.status in setOf("quoted", "accepted") }
     val done = quotes.filter { it.status in setOf("declined", "cancelled", "expired", "used") }

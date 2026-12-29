@@ -121,9 +121,13 @@ interface SupabaseApi {
     suspend fun getProducts(
         @Query("vendor_id") vendorIdFilter: String,
         @Query("select") select: String = "id,vendor_id,category_id,name,description,price,unit,image_url,is_active,stock_qty,is_available,available_from,available_until,created_at,is_customizable,custom_allow_note,custom_allow_photo,custom_note_label,custom_required,custom_lead_hours,custom_extra_charge,min_order_qty,mrp,needs_quote,brand",
-        @Query("order") order: String = "created_at.desc",
+        @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 30,
-        @Query("offset") offset: Int? = 0
+        @Query("created_at") olderThan: String? = null,
+        @Query("or") older: String? = null,
+        @Query("or") contains: String? = null,
+        @Query("or") soldOut: String? = null,
+        @Query("category_id") categoryFilter: String? = null
     ): Response<List<Product>>
 
     // Many products in one request (bulk import); every row carries the same keys
@@ -176,8 +180,11 @@ interface SupabaseApi {
         @Query("select") select: String = ORDERS_SELECT,
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
-        @Query("offset") offset: Int? = 0,
-        @Query("id") idFilter: String? = null
+        @Query("id") idFilter: String? = null,
+        @Query("created_at") olderThan: String? = null,
+        @Query("or") older: String? = null,
+        @Query("order_number") numberFilter: String? = null,
+        @Query("scheduled_for") scheduledFilter: String? = null
     ): Response<List<Order>>
 
     @GET("rest/v1/orders")
@@ -186,7 +193,7 @@ interface SupabaseApi {
         @Query("created_at") createdAtGte: String,
         @Query("created_at") createdAtLt: String,
         @Query("status") statusFilter: String = "in.(confirmed,preparing,ready,out_for_delivery,delivered,cancelled,rejected)",
-        @Query("select") select: String = "id,order_number,status,subtotal,discount_amount,delivery_fee,handling_fee,total_amount,commission_amount,vendor_amount,notes,cooking_instructions,payment_status,payment_method,created_at",
+        @Query("select") select: String = "id,status,subtotal,total_amount,vendor_amount",
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 1000
     ): Response<List<Order>>
@@ -323,7 +330,8 @@ interface SupabaseApi {
         @Query("select") select: String = "id,vendor_id,order_id,type,amount,description,created_at",
         @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
-        @Query("offset") offset: Int? = 0
+        @Query("created_at") olderThan: String? = null,
+        @Query("or") older: String? = null
     ): Response<List<WalletTransaction>>
 
     // 8. Payouts
@@ -368,9 +376,10 @@ interface SupabaseApi {
     suspend fun getReviews(
         @Query("vendor_id") vendorIdFilter: String,
         @Query("select") select: String = "id,vendor_id,order_id,customer_id,rating,comment,created_at,customer:profiles!vendor_reviews_customer_id_fkey(full_name)",
-        @Query("order") order: String = "created_at.desc",
+        @Query("order") order: String = "created_at.desc,id.desc",
         @Query("limit") limit: Int? = 20,
-        @Query("offset") offset: Int? = 0
+        @Query("created_at") olderThan: String? = null,
+        @Query("or") older: String? = null
     ): Response<List<Review>>
 
     // 11. Operating Hours

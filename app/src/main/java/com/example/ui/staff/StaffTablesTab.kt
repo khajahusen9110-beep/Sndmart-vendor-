@@ -21,6 +21,7 @@ import com.example.ui.website.LiveTableCard
 import com.example.ui.website.NobodyHereDialog
 import com.example.ui.website.TableCallRow
 import com.example.ui.website.TableRights
+import com.example.util.LiveScreen
 import com.example.util.OrderAlertTracker
 import kotlinx.coroutines.delay
 
@@ -53,12 +54,13 @@ fun StaffTablesTab(me: StaffMe, rpc: StaffRpc, onDuty: Boolean) {
         // what is on the screen when it opens is seen already
         if (was != null && ringNow && fresh.isNotEmpty()) OrderAlarmService.startAlarm(context, fresh[0].first, fresh[0].second, "Open the tables.", target = "tables", ringMs = 20_000)
     }
-    fun load() = rpc("staff_tables", emptyMap()) { j, e -> if (!busy) apply(j, e) }
+    val live = remember { LiveScreen("staff_tables_live", rpc, old = { rpc("staff_tables", emptyMap(), it) }) }
+    fun load() = live.load { j, e -> if (!busy) apply(j, e); !busy }
     fun act(name: String, body: Map<String, Any?>) {
         OrderAlarmService.stopAlarm(context); busy = true
         rpc(name, body) { j, e -> busy = false; if (e == null) apply(j, null) else { error = e; rpc("staff_tables", emptyMap()) { k, _ -> k?.let { apply(it, e) } } } }
     }
-    LaunchedEffect(Unit) { while (true) { load(); delay(8_000) } }
+    LaunchedEffect(Unit) { while (true) { load(); delay(6_000) } }
 
     val d = data
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

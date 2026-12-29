@@ -30,6 +30,8 @@ import com.example.data.model.TableWaiter
 import com.example.data.model.WebsiteTable
 import com.example.data.model.WebsiteTables
 import com.example.service.OrderAlarmService
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.util.LiveScreen
 import com.example.util.LocationHelper
 import com.example.util.OrderAge
 import com.example.util.OrderAlertTracker
@@ -68,10 +70,12 @@ fun WebsiteTablesTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     var missing by remember { mutableStateOf<Pair<WebsiteTable, TableOrder>?>(null) }
     fun apply(j: String?, e: String?) { error = e; j?.let { raw -> runCatching { WebsiteTables.from(raw) }.getOrNull()?.let { data = it } } }
     fun run(name: String, body: Map<String, Any?>, done: (Boolean) -> Unit = {}) { busy = true; rpc(name, body) { j, e -> busy = false; apply(j, e); done(e == null) } }
-    fun load() = rpc("vendor_website_tables", emptyMap()) { j, e -> if (!busy) { if (j != null || data == null) apply(j, e) } }
+    val live = remember { LiveScreen("vendor_tables_live", rpc, old = { rpc("vendor_website_tables", emptyMap(), it) }) }
+    fun load() = live.load { j, e -> if (!busy && (j != null || data == null)) apply(j, e); !busy }
     fun act(name: String, body: Map<String, Any?>) { OrderAlarmService.stopAlarm(context); run(name, body) { ok -> if (!ok) load() } }
     // orders and calls come in on their own while this screen is open
-    LaunchedEffect(Unit) { while (true) { load(); delay(10_000) } }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { load(); delay(6_000) } } }
 
     val d = data
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

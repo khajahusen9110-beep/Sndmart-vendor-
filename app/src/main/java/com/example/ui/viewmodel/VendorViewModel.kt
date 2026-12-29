@@ -13,12 +13,16 @@ import com.example.data.local.SessionManager
 import com.example.data.local.LiveCache
 import com.example.data.model.*
 import com.example.data.network.SupabaseClient
+import com.example.data.network.Page
+import com.example.data.network.PageCursor
 import com.example.data.repository.Resource
 import com.example.data.repository.VendorRepository
 import com.example.util.AppUpdateState
 import com.example.service.OrderAlarmService
 import com.example.util.DeviceSession
 import com.example.util.OrderAlertTracker
+import com.example.util.PulseWatch
+import com.example.util.VendorPulse
 import com.example.util.evaluateUpdateState
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
@@ -112,14 +116,19 @@ data class MenuUiState(
     val products: List<Product> = emptyList(),
     val selectedCategoryId: String? = null,
     val searchQuery: String = "",
-    val page: Int = 0,
+    /** Where the next page starts. The list can hold older items too, when a search or a filter found them. */
+    val next: PageCursor? = null,
+    val isFinding: Boolean = false,
     val canLoadMore: Boolean = true,
     val isLoadingMore: Boolean = false,
     val isLoading: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
-)
+) {
+    /** The items without a gap, for the list without a filter. */
+    val inOrder: List<Product> get() = if (!canLoadMore || next == null) products else products.filterNot { next.isBefore(it.createdAt, it.id) }
+}
 
 data class OrdersUiState(
     val orders: List<Order> = emptyList(),
@@ -129,13 +138,32 @@ data class OrdersUiState(
     val isLoadingHistory: Boolean = false,
     val searchQuery: String = "",
     val page: Int = 0,
+    /** Where the next page starts. The list can hold older orders too, when a search or a filter found them. */
+    val next: PageCursor? = null,
+    val isFinding: Boolean = false,
     val canLoadMore: Boolean = true,
     val isLoadingMore: Boolean = false,
     val isLoading: Boolean = false,
     val isUpdating: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
-)
+) {
+    /** The orders without a gap, for the list without a filter. */
+    val inOrder: List<Order> get() = if (!canLoadMore || next == null) orders else orders.filterNot { next.isBefore(it.created_at, it.id) }
+
+    /** The newest orders came again: they replace what is here for the same time, the older ones stay on the screen. */
+    fun refreshed(fresh: Page<Order>): OrdersUiState {
+        val older = if (fresh.more) orders.filter { o -> fresh.next?.isBefore(o.created_at, o.id) == true && fresh.rows.none { it.id == o.id } } else emptyList()
+        // more new orders than one answer holds: the list goes on right behind the new ones, or some would be missing in between
+        val joins = inOrder.firstOrNull().let { top -> top != null && fresh.next?.isBefore(top.created_at, top.id) == false }
+        val end = if (fresh.more && joins) PageCursor.older(fresh.next, next) else fresh.next
+        return copy(orders = fresh.rows + older, next = end, canLoadMore = fresh.more && (canLoadMore || !joins || end == fresh.next),
+            selectedOrder = selectedOrder?.let { sel -> fresh.rows.firstOrNull { it.id == sel.id } ?: sel })
+    }
+
+    /** More orders came in: the next page, or what a search found. */
+    fun with(more: List<Order>): List<Order> = (orders + more.filter { m -> orders.none { it.id == m.id } }).sortedWith(compareByDescending<Order> { it.created_at.orEmpty() }.thenByDescending { it.id })
+}
 
 data class EarningsUiState(
     val walletTransactions: List<WalletTransaction> = emptyList(),
@@ -210,6 +238,8 @@ data class MaintenanceBannerState(
 
 /** Same text the server returns when a withdrawal is requested without a payout account. */
 const val NO_PAYOUT_ACCOUNT_MESSAGE = "Add your bank account or UPI ID before requesting a withdrawal"
+
+private const val PULSE_MS = 20_000L
 
 class VendorViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -552,6 +582,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         _earningsState.value = EarningsUiState()
         _reviewsState.value = ReviewsUiState()
         _orderDashboards.value = null
+        pulse.forget()
         _profileState.value = ProfileUiState(isSoundAlertEnabled = sessionManager.isSoundAlertEnabled)
     }
 
@@ -1218,6 +1249,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Dashboard & Store Toggle ---
     fun loadDashboard(vendorId: String? = null) {
+        if (_orderDashboards.value != null) loadOrderDashboards()
         viewModelScope.launch {
             val vId = vendorId ?: currentVendorId() ?: return@launch
             _dashboardState.update { it.copy(isLoading = !it.hasLoadedOnce, errorMessage = null) }
@@ -1226,9 +1258,9 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 coroutineScope {
                     val (startUtcIso, endUtcIso) = IstDateUtils.getTodayIstRangeUtcStrings()
-                    val ordersDeferred = async { repository.getOrders(vId, limit = 20, offset = 0) }
+                    val ordersDeferred = async { repository.getOrders(vId, limit = 20) }
                     val todayOrdersDeferred = async { repository.getTodayOrders(vId, startUtcIso, endUtcIso) }
-                    val reviewsDeferred = async { repository.getReviews(vId, limit = 20, offset = 0) }
+                    val reviewsDeferred = async { repository.getReviews(vId, limit = 20) }
                     val walletDeferred = async { repository.getVendorWallet() }
 
                     val ordersRes = ordersDeferred.await()
@@ -1246,7 +1278,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                         return@coroutineScope
                     }
 
-                    val orders = (ordersRes as Resource.Success).data
+                    val orders = (ordersRes as Resource.Success).data.rows
                     val todayOrders = if (todayOrdersRes is Resource.Success) todayOrdersRes.data else emptyList()
                     val reviews = if (reviewsRes is Resource.Success) reviewsRes.data else emptyList()
                     val avgRating = if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else 0.0
@@ -1342,7 +1374,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 coroutineScope {
                     val catDeferred = async { repository.getCategories(vId, forceRefresh = forceRefresh) }
-                    val prodDeferred = async { repository.getProducts(vId, limit = 30, offset = 0) }
+                    val prodDeferred = async { repository.getProducts(vId, limit = 30) }
 
                     val catRes = catDeferred.await()
                     val prodRes = prodDeferred.await()
@@ -1368,14 +1400,16 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                     _menuState.update {
                         it.copy(
                             categories = cats,
-                            products = prods,
-                            page = 0,
-                            canLoadMore = prods.size >= 30,
+                            products = prods.rows,
+                            next = prods.next,
+                            canLoadMore = prods.more,
                             isLoadingMore = false,
                             isLoading = false,
                             errorMessage = null
                         )
                     }
+                    menuFound = null
+                    menuFilter.let { (query, categoryId, soldOut) -> findProducts(query, categoryId, soldOut) }
                 }
             } catch (e: Exception) {
                 _menuState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to load menu") }
@@ -1390,17 +1424,14 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             _menuState.update { it.copy(isLoadingMore = true) }
-            val nextPage = currentState.page + 1
-            val offset = nextPage * 30
-            when (val res = repository.getProducts(vId, limit = 30, offset = offset)) {
+            when (val res = repository.getProducts(vId, limit = 60, after = currentState.next)) {
                 is Resource.Success -> {
-                    val newItems = res.data
-                    val combined = (currentState.products + newItems).distinctBy { it.id }
                     _menuState.update {
-                        it.copy(
-                            products = combined,
-                            page = nextPage,
-                            canLoadMore = newItems.size >= 30,
+                        if (it.next != currentState.next) it.copy(isLoadingMore = false) // the menu was loaded again meanwhile
+                        else it.copy(
+                            products = sortedMenu(it.products + res.data.rows),
+                            next = res.data.next,
+                            canLoadMore = res.data.more,
                             isLoadingMore = false
                         )
                     }
@@ -1423,6 +1454,29 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setMenuSearchQuery(query: String) {
         _menuState.update { it.copy(searchQuery = query) }
+    }
+
+    private fun sortedMenu(items: List<Product>): List<Product> =
+        items.distinctBy { it.id }.sortedWith(compareByDescending<Product> { it.createdAt.orEmpty() }.thenByDescending { it.id })
+
+    private var menuFindJob: Job? = null
+    private var menuFilter: Triple<String, String?, Boolean> = Triple("", null, false)
+    private var menuFound: Triple<String, String?, Boolean>? = null
+
+    /** A search, a category or "sold out" on the Menu screen: the server finds the items that the list has not reached yet. */
+    fun findProducts(query: String, categoryId: String?, soldOut: Boolean) {
+        menuFindJob?.cancel()
+        _menuState.update { it.copy(isFinding = false) }
+        val asked = Triple(query.trim(), categoryId, soldOut)
+        menuFilter = asked
+        val vId = currentVendorId() ?: return
+        if (!_menuState.value.canLoadMore || (asked.first.length < 2 && categoryId == null && !soldOut) || asked == menuFound) return
+        menuFindJob = viewModelScope.launch {
+            _menuState.update { it.copy(isFinding = true) }
+            val res = repository.getProducts(vId, limit = 200, search = asked.first, categoryId = categoryId, soldOut = soldOut)
+            if (res is Resource.Success) menuFound = asked
+            _menuState.update { it.copy(isFinding = false, products = if (res is Resource.Success) sortedMenu(it.products + res.data.rows) else it.products) }
+        }
     }
 
     fun uploadCategoryImage(
@@ -1900,21 +1954,11 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             val limit = pagesLoaded * 20
             // Silent refresh: the list stays on screen while it updates (no spinner flash every few seconds)
             _ordersState.update { it.copy(isLoading = it.orders.isEmpty(), errorMessage = null) }
-            when (val res = repository.getOrders(vId, limit = limit, offset = 0)) {
+            when (val res = repository.getOrders(vId, limit = limit)) {
                 is Resource.Success -> {
-                    _ordersState.update {
-                        it.copy(
-                            orders = res.data,
-                            selectedOrder = it.selectedOrder?.let { sel -> res.data.firstOrNull { o -> o.id == sel.id } ?: sel },
-                            page = pagesLoaded - 1,
-                            canLoadMore = res.data.size >= limit,
-                            isLoadingMore = false,
-                            isLoading = false,
-                            errorMessage = null
-                        )
-                    }
-                    LiveCache.saveOrders(vId, res.data)
-                    alertForNewConfirmedOrders(res.data)
+                    _ordersState.update { it.refreshed(res.data).copy(isLoading = false, errorMessage = null) }
+                    LiveCache.saveOrders(vId, res.data.rows)
+                    alertForNewConfirmedOrders(res.data.rows)
                 }
                 is Resource.Error -> {
                     if (res.code == 401) {
@@ -1965,19 +2009,11 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             _ordersState.update { it.copy(isLoadingMore = true) }
-            val nextPage = currentState.page + 1
-            val offset = nextPage * 20
-            when (val res = repository.getOrders(vId, limit = 20, offset = offset)) {
+            when (val res = repository.getOrders(vId, limit = 20, after = currentState.next)) {
                 is Resource.Success -> {
-                    val newItems = res.data
-                    val combined = (currentState.orders + newItems).distinctBy { it.id }
                     _ordersState.update {
-                        it.copy(
-                            orders = combined,
-                            page = nextPage,
-                            canLoadMore = newItems.size >= 20,
-                            isLoadingMore = false
-                        )
+                        if (it.next != currentState.next) it.copy(orders = it.with(res.data.rows), isLoadingMore = false) // the list was refreshed meanwhile
+                        else it.copy(orders = it.with(res.data.rows), page = it.page + 1, next = res.data.next, canLoadMore = res.data.more, isLoadingMore = false)
                     }
                 }
                 is Resource.Error -> {
@@ -1990,6 +2026,28 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setOrdersSearchQuery(query: String) {
         _ordersState.update { it.copy(searchQuery = query) }
+        findOrders()
+    }
+
+    private var ordersFindJob: Job? = null
+
+    /** A chip or a search on the Orders screen: the server finds the orders that the list has not reached yet. */
+    private fun findOrders() {
+        ordersFindJob?.cancel()
+        _ordersState.update { it.copy(isFinding = false) }
+        val vId = currentVendorId() ?: return
+        val s = _ordersState.value
+        val number = s.searchQuery.trim()
+        if (!s.canLoadMore || (s.activeFilter == "ALL" && number.length < 2)) return
+        ordersFindJob = viewModelScope.launch {
+            _ordersState.update { it.copy(isFinding = true) }
+            val found = if (number.length >= 2) repository.findOrders(vId, number = number) else when (s.activeFilter) {
+                "SCHEDULED" -> repository.findOrders(vId, "in.(confirmed,preparing,ready,out_for_delivery)", scheduledOnly = true)
+                "CONFIRMED" -> repository.findOrders(vId, "in.(pending,confirmed)")
+                else -> repository.findOrders(vId, "eq.${s.activeFilter.lowercase()}")
+            }
+            _ordersState.update { it.copy(orders = it.with(found), isFinding = false) }
+        }
     }
 
     fun selectOrder(order: Order?) {
@@ -2012,6 +2070,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setOrdersFilter(filter: String) {
         _ordersState.update { it.copy(activeFilter = filter) }
+        findOrders()
     }
 
     /** The store cannot give this item: the server updates the order total, the refund and tells the customer and the delivery partner. */
@@ -2092,8 +2151,8 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 coroutineScope {
                     val walletDeferred = async { repository.getVendorWallet() }
-                    val txDeferred = async { repository.getWalletTransactions(vId, limit = 20, offset = 0) }
-                    val payDeferred = async { repository.getPayouts(vId, limit = 20, offset = 0) }
+                    val txDeferred = async { repository.getWalletTransactions(vId, limit = 20) }
+                    val payDeferred = async { repository.getPayouts(vId, limit = 20) }
                     val withDeferred = async { repository.getWithdrawals(vId, limit = 50, offset = 0) }
                     val vendorDeferred = async { repository.fetchVendorProfile() }
                     val bankDeferred = async { repository.getBankDetails(vId) }
@@ -2186,8 +2245,8 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _earningsState.update { it.copy(isLoadingMoreTransactions = true) }
             val nextPage = currentState.page + 1
-            val offset = nextPage * 20
-            when (val res = repository.getWalletTransactions(vId, limit = 20, offset = offset)) {
+            val last = currentState.walletTransactions.lastOrNull()
+            when (val res = repository.getWalletTransactions(vId, limit = 20, after = PageCursor.of(last?.createdAt, last?.id))) {
                 is Resource.Success -> {
                     val newItems = res.data
                     val combined = (currentState.walletTransactions + newItems).distinctBy { it.id }
@@ -2354,7 +2413,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val vId = vendorId ?: currentVendorId() ?: return@launch
             _reviewsState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val res = repository.getReviews(vId, limit = 20, offset = 0)) {
+            when (val res = repository.getReviews(vId, limit = 20)) {
                 is Resource.Success -> {
                     val reviews = res.data
                     val avg = if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else 0.0
@@ -2391,8 +2450,8 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _reviewsState.update { it.copy(isLoadingMore = true) }
             val nextPage = currentState.page + 1
-            val offset = nextPage * 20
-            when (val res = repository.getReviews(vId, limit = 20, offset = offset)) {
+            val last = currentState.reviews.lastOrNull()
+            when (val res = repository.getReviews(vId, limit = 20, after = PageCursor.of(last?.createdAt, last?.id))) {
                 is Resource.Success -> {
                     val newItems = res.data
                     val combined = (currentState.reviews + newItems).distinctBy { it.id }
@@ -2871,20 +2930,36 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Returns false (and logs out) when this phone is no longer the account's active device. */
-    private suspend fun ensureThisDeviceIsActive(): Boolean {
+    private val pulse = PulseWatch()
+    private val _ordersChanged = MutableStateFlow(0)
+    /** Goes up when orders changed, so that an open dashboard loads its numbers again. */
+    val ordersChanged: StateFlow<Int> = _ordersChanged.asStateFlow()
+
+    /**
+     * Asks the server in one small call if an order or a price request changed, and loads only that again.
+     * Returns false (and logs out) when this phone is no longer the account's active device.
+     */
+    private suspend fun checkForChanges(vendorId: String): Boolean {
         if (!sessionManager.isLoggedIn) {
             // Session was ended in the background, e.g. by the "logged in elsewhere" push.
             handleSessionExpired(sessionManager.sessionExpiredMessage ?: DeviceSession.OTHER_DEVICE_MESSAGE)
             return false
         }
         // Only a phone that registered itself in this session can be replaced by another one.
-        if (!_profileState.value.isFcmRegistered) return true
-        val res = repository.isThisDeviceActive()
-        if (res is Resource.Success && !res.data) {
+        val device = sessionManager.deviceId.takeIf { _profileState.value.isFcmRegistered }
+        val answer = repository.websiteRpc("vendor_pulse", mapOf("p_device_id" to device)) { VendorPulse.from(it) }.getOrNull()
+        if (answer?.active == false) {
             forceLogoutThisDevice()
             return false
         }
+        val reload = pulse.see(answer, android.os.SystemClock.elapsedRealtime())
+        if (reload.orders) {
+            repository.invalidateLiveData()
+            loadOrders(vendorId)
+            loadDashboard(vendorId)
+            _ordersChanged.update { it + 1 }
+        }
+        if (reload.quotes && (_profileState.value.vendor?.vendorType ?: "hotel") != "hotel") refreshQuotes()
         return true
     }
 
@@ -2900,16 +2975,10 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     private fun startAutoPolling(vendorId: String) {
         livePollingJob?.cancel()
         livePollingJob = viewModelScope.launch {
-            var tick = 0
-            while (isActive) {
-                // Live orders every 30 seconds while the app is visible (new orders also ring by push)
-                delay(30_000L)
-                tick++
-                // Heavier checks only once a minute
-                if (tick % 2 == 0 && !ensureThisDeviceIsActive()) break
-                loadOrders(vendorId)
-                if (tick % 2 == 0) loadDashboard(vendorId)
-            }
+            // back in the app: look at once; right after the login everything was loaded a moment ago
+            if (!pulse.started) delay(PULSE_MS)
+            // every 20 seconds while the app is visible (new orders also ring by push)
+            while (isActive && checkForChanges(vendorId)) delay(PULSE_MS)
         }
     }
 

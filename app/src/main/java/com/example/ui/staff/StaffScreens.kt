@@ -20,7 +20,9 @@ import com.example.data.model.StaffMe
 import com.example.data.model.StaffOrder
 import com.example.data.model.StaffProduct
 import com.example.data.model.TableCall
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.website.TableCallRow
+import com.example.util.LiveScreen
 import com.example.util.WebsiteMath
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -88,12 +90,29 @@ private fun StaffOrdersTab(rpc: StaffRpc, callsElsewhere: Boolean) {
     var orders by remember { mutableStateOf<List<StaffOrder>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
-    fun load() = rpc("staff_list_orders", emptyMap()) { j, e -> error = e; j?.let { orders = runCatching { StaffOrder.listFrom(it) }.getOrNull() } }
-    // new orders show up on their own while this screen is open
     // somebody at a table asks for the waiter or the bill (hotels with QR ordering)
     var calls by remember { mutableStateOf<List<TableCall>>(emptyList()) }
     fun showCalls(j: String?) { j?.let { runCatching { TableCall.listFrom(it) }.getOrNull() }?.let { calls = it } }
-    LaunchedEffect(Unit) { while (true) { load(); if (!callsElsewhere) rpc("staff_table_calls", emptyMap()) { j, _ -> showCalls(j) }; delay(15_000) } }
+    // "staff_orders_live" sends the orders with the calls, "staff_list_orders" only the orders
+    fun showOrders(j: String) {
+        val both = if (j.trimStart().startsWith("{")) runCatching { JSONObject(j) }.getOrNull() else null
+        orders = runCatching { StaffOrder.listFrom(both?.optString("orders") ?: j) }.getOrNull()
+        if (!callsElsewhere) showCalls(both?.optString("calls"))
+    }
+    // new orders show up on their own while this screen is open
+    val live = remember { LiveScreen("staff_orders_live", rpc, old = { done -> rpc("staff_list_orders", emptyMap(), done); if (!callsElsewhere) rpc("staff_table_calls", emptyMap()) { j, _ -> showCalls(j) } }) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                live.load { j, e ->
+                    if (busy == null) { error = e; j?.let(::showOrders) }
+                    busy == null
+                }
+                delay(10_000)
+            }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         items(calls, key = { "call-" + it.id }) { c -> TableCallRow(c) { rpc("staff_table_call_done", mapOf("p_call_id" to c.id)) { j, e -> error = e; showCalls(j) } } }

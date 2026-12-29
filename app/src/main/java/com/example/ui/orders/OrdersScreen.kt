@@ -103,8 +103,8 @@ fun OrdersScreen(
         }
     }
 
-    val filteredOrders = remember(state.orders, state.activeFilter, state.searchQuery) {
-        val visibleOrders = state.orders.filter { it.isVisibleToVendor }
+    val filteredOrders = remember(state.orders, state.next, state.canLoadMore, state.activeFilter, state.searchQuery) {
+        val visibleOrders = (if (state.activeFilter == "ALL" && state.searchQuery.isBlank()) state.inOrder else state.orders).filter { it.isVisibleToVendor }
         val byFilter = visibleOrders.filter { matchesOrderFilter(it, state.activeFilter) }
             // the scheduled list reads by time: the order due first comes first
             .let { l -> if (state.activeFilter == "SCHEDULED") l.sortedBy { it.scheduledForMillis ?: Long.MAX_VALUE } else l }
@@ -151,19 +151,7 @@ fun OrdersScreen(
     }
 
     val listState = rememberLazyListState()
-    val shouldLoadMore = remember {
-        derivedStateOf {
-            val totalItems = listState.layoutInfo.totalItemsCount
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 2
-        }
-    }
-
-    LaunchedEffect(shouldLoadMore.value) {
-        if (shouldLoadMore.value && state.canLoadMore && !state.isLoadingMore && !state.isLoading) {
-            onLoadMore()
-        }
-    }
+    com.example.ui.components.LoadMoreNearEnd(listState, filteredOrders.size, state.canLoadMore && !state.isLoadingMore && !state.isLoading && !state.isFinding, onLoadMore)
 
     Column(
         modifier = modifier
@@ -217,14 +205,14 @@ fun OrdersScreen(
                 items(ORDER_STATUS_FILTERS) { (filterKey, label) ->
                     val isSelected = state.activeFilter.equals(filterKey, ignoreCase = true)
                     val visibleOrders = state.orders.filter { it.isVisibleToVendor }
-                    val count = visibleOrders.count { matchesOrderFilter(it, filterKey) }
+                    val count = (if (filterKey == "ALL") state.inOrder.filter { it.isVisibleToVendor } else visibleOrders).count { matchesOrderFilter(it, filterKey) }
 
                     FilterChip(
                         selected = isSelected,
                         onClick = { onFilterChange(filterKey) },
                         label = {
                             Text(
-                                text = "$label ($count)",
+                                text = "$label ($count${if (state.canLoadMore && filterKey in setOf("ALL", "DELIVERED", "CANCELLED")) "+" else ""})", // "20+": the list goes on
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
                         },
@@ -288,7 +276,7 @@ fun OrdersScreen(
             }
 
             // Rule 7: Show skeleton loaders while initial data is fetching
-            if (state.isLoading && state.orders.isEmpty()) {
+            if ((state.isLoading && state.orders.isEmpty()) || (state.isFinding && filteredOrders.isEmpty())) {
                 items(4) {
                     OrderCardSkeleton()
                 }
@@ -775,7 +763,7 @@ fun OrdersScreen(
                         ) {
                             Icon(imageVector = Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Load More Orders (20 more)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Load more orders", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                     }
                 }
