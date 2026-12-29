@@ -1,4 +1,4 @@
--- Tests for 20261231160000_vendor_order_dashboards.sql (separate dashboards for table, website and app orders).
+-- Tests for 20261231160000_vendor_order_dashboards.sql (separate dashboards for table, website and app orders), with the list of 20261231170000_speed.sql.
 -- Run on a database that has all website migrations applied (a branch or a local copy), NEVER on production:
 --   psql "$BRANCH_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/vendor_order_dashboards_test.sql
 -- Everything runs inside one transaction and is rolled back at the end.
@@ -130,7 +130,13 @@ create or replace function t.at_table(tbl text, pay text, item text, q int) retu
 create or replace function t.online(pay text, item text, q int, pickup boolean) returns uuid language sql as $$
   select (public.checkout_website_order(p_storefront_id => t.id('sf_h'), p_address_id => case when pickup then null else t.id('addr') end, p_payment_method => pay::public.payment_method,
     p_items => jsonb_build_array(t.item(item, q)), p_fulfilment => case when pickup then 'pickup' else 'delivery' end)).id $$;
-create or replace function t.page(o int) returns jsonb language sql as $$ select public.vendor_order_dashboard_list('app', t.today() - 40, t.today() - 40, 'all', null, o) $$;
+-- the page after o orders: each page goes on after the last order of the one before
+create or replace function t.page(o int) returns jsonb language plpgsql as $$ declare d jsonb; v_at timestamptz; v_id uuid; begin
+  for i in 0 .. o / 30 loop
+    d := public.vendor_order_dashboard_list('app', t.today() - 40, t.today() - 40, 'all', null, v_at, v_id);
+    v_at := (d#>>'{rows,-1,at}')::timestamptz; v_id := (d#>>'{rows,-1,id}')::uuid;
+  end loop;
+  return d; end $$;
 create or replace function t.app(k text, v text, pay text, sub numeric, fee numeric, comm numeric) returns void language plpgsql security definer as $$ begin
   perform set_config('sndmart.internal_checkout', 'true', true);
   insert into t.ids values (k, gen_random_uuid());
