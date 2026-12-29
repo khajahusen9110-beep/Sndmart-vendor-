@@ -50,4 +50,13 @@ class OwnDeliveryOtpTest {
         // a server without the approval migration sends no "allowed" and decides by itself
         assertTrue(DeliveryMode.parse("""{"mode": "sndmart"}""").allowed)
     }
+
+    /** 20261231150000_city_delivery_switch_admin_website.sql: no Sndmart delivery in the whole city. */
+    @Test fun cityWithoutSndmartDelivery() {
+        val off = DeliveryMode.parse("""{"mode": "own", "allowed": true, "city_delivery": false}""")
+        assertTrue(off.isOwn)
+        assertFalse(off.cityDelivery)
+        // a server without that migration sends no "city_delivery": riders deliver as before
+        assertTrue(DeliveryMode.parse("""{"mode": "sndmart", "allowed": false}""").cityDelivery)
+    }
 }

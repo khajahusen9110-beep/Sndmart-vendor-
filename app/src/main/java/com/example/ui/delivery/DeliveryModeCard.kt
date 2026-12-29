@@ -24,6 +24,7 @@ private val Teal = Color(0xFF0F766E)
  * With own delivery no order goes to a Sndmart rider, from the app or from the website.
  * A change applies to new orders only; orders already placed keep the way they were placed with.
  * Own delivery needs the City Admin's approval ([DeliveryMode.allowed]); until then that choice is locked.
+ * When Sndmart delivery is off in the whole city ([DeliveryMode.cityDelivery]) there is no choice, only the explanation.
  */
 @Composable
 fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit) -> Unit, modifier: Modifier = Modifier) {
@@ -39,17 +40,22 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
                 Text("Loading…", fontSize = 13.sp, color = Muted)
             } else {
                 Text(
-                    if (own) "You deliver all your orders yourself. No order goes to a Sndmart rider, from the app or your website."
+                    if (!mode.cityDelivery) "Sndmart delivery is off in your city now, so you deliver all your orders yourself, from the app and your website. The delivery fee is yours."
+                    else if (own) "You deliver all your orders yourself. No order goes to a Sndmart rider, from the app or your website."
                     else "Sndmart riders deliver all your orders, from the app and your website.",
                     fontSize = 13.sp, color = Muted
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !own, enabled = !saving, onClick = { if (own) confirm = "sndmart" }, label = { Text("🛵 Sndmart delivery") })
-                    FilterChip(selected = own, enabled = !saving && mode.canChooseOwn, onClick = { if (!own) confirm = "own" },
-                        label = { Text(if (mode.canChooseOwn) "🏠 Own delivery" else "🔒 Own delivery") })
+                if (mode.cityDelivery) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !own, enabled = !saving, onClick = { if (own) confirm = "sndmart" }, label = { Text("🛵 Sndmart delivery") })
+                        FilterChip(selected = own, enabled = !saving && mode.canChooseOwn, onClick = { if (!own) confirm = "own" },
+                            label = { Text(if (mode.canChooseOwn) "🏠 Own delivery" else "🔒 Own delivery") })
+                    }
+                    if (!mode.canChooseOwn)
+                        Text("Own delivery needs the City Admin's approval. Ask Sndmart to switch it on for your shop.", fontSize = 12.sp, color = Muted)
+                } else {
+                    Text("Mark each order delivered with the customer's 4-digit OTP. We tell you when Sndmart riders are back.", fontSize = 12.sp, color = Muted)
                 }
-                if (!mode.canChooseOwn)
-                    Text("Own delivery needs the City Admin's approval. Ask Sndmart to switch it on for your shop.", fontSize = 12.sp, color = Muted)
                 if (own && mode.openRiderDeliveries > 0)
                     Text("${mode.openRiderDeliveries} order(s) placed earlier still go with a Sndmart rider.", fontSize = 12.sp, color = Muted)
                 if (!own && mode.openOwnDeliveries > 0)

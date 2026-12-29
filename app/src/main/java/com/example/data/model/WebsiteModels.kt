@@ -538,7 +538,11 @@ data class WebsiteDomain(
  * [allowed]: the City Admin's approval for own delivery (20261220100000_own_delivery_approval_otp.sql). Off by default;
  * while off the shop stays on Sndmart riders. A server without that migration sends no "allowed" and decides by itself.
  */
-data class DeliveryMode(val mode: String, val openOwnDeliveries: Int, val openRiderDeliveries: Int, val allowed: Boolean = true) {
+data class DeliveryMode(
+    val mode: String, val openOwnDeliveries: Int, val openRiderDeliveries: Int, val allowed: Boolean = true,
+    /** false: the City Admin switched Sndmart delivery off in this city, so every shop delivers itself and there is nothing to choose. */
+    val cityDelivery: Boolean = true,
+) {
     val isOwn: Boolean get() = mode == "own"
     /** The "Own delivery" choice can be pressed: approved, or already on it. */
     val canChooseOwn: Boolean get() = allowed || isOwn
@@ -546,7 +550,8 @@ data class DeliveryMode(val mode: String, val openOwnDeliveries: Int, val openRi
         fun parse(raw: String): DeliveryMode {
             val o = JSONObject(raw)
             return DeliveryMode(o.optString("mode", "sndmart"), o.optInt("open_own_deliveries"), o.optInt("open_rider_deliveries"),
-                if (o.has("allowed") && !o.isNull("allowed")) o.optBoolean("allowed") else true)
+                if (o.has("allowed") && !o.isNull("allowed")) o.optBoolean("allowed") else true,
+                if (o.has("city_delivery") && !o.isNull("city_delivery")) o.optBoolean("city_delivery") else true)
         }
     }
 }
