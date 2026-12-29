@@ -1,32 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-
-// Only this database may call this function: every pg_net caller sends x-push-secret
-// (public.internal_push_headers), checked against Vault via verify_internal_push_secret.
-let verifiedSecret: string | null = null;
-
-async function isAuthorized(req: Request): Promise<boolean> {
-  const secret = req.headers.get("x-push-secret") ?? "";
-  if (secret === "") return false;
-  if (verifiedSecret !== null && secret === verifiedSecret) return true;
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceKey) {
-    console.error("send-fcm-vendor-native: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY missing");
-    return false;
-  }
-  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/verify_internal_push_secret`, {
-    method: "POST",
-    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_secret: secret }),
-  });
-  if (!res.ok) {
-    console.error("send-fcm-vendor-native: secret check failed", res.status, await res.text());
-    return false;
-  }
-  const ok = (await res.json()) === true;
-  if (ok) verifiedSecret = secret;
-  return ok;
-}
+import { createClient } from "jsr:@supabase/supabase-js@2";
 
 function base64UrlEncode(obj: unknown): string {
   const json = JSON.stringify(obj);
@@ -74,11 +47,46 @@ async function getAccessToken(clientEmail: string, privateKeyPem: string): Promi
   return tokenData.access_token;
 }
 
+function serviceClient() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+// FCM says this token will never work again (app uninstalled, garbage token, or token from another Firebase project).
+function isDeadTokenError(status: number, body: string): string | null {
+  if (status === 404 && /UNREGISTERED|NotRegistered/i.test(body)) return "UNREGISTERED";
+  if (status === 400 && /registration token is not a valid FCM registration token/i.test(body)) return "INVALID_TOKEN";
+  if (status === 403 && /SENDER_ID_MISMATCH/i.test(body)) return "SENDER_ID_MISMATCH";
+  return null;
+}
+
+async function deactivateToken(token: string, reason: string) {
+  try {
+    const db = serviceClient();
+    if (!db) return;
+    const r1 = await db.from("vendor_fcm_tokens").update({ is_active: false, updated_at: new Date().toISOString() }).eq("fcm_token", token).select("id");
+    const r2 = await db.from("device_tokens").update({ active: false, updated_at: new Date().toISOString() }).eq("fcm_token", token).select("id");
+    console.warn(`Deactivated dead FCM token (${reason}): vendor_rows=${r1.data?.length ?? 0} device_rows=${r2.data?.length ?? 0}`);
+  } catch (e) {
+    console.error("deactivateToken failed:", e instanceof Error ? e.message : String(e));
+  }
+}
+
+const jsonHeaders = { "Content-Type": "application/json" };
+
 Deno.serve(async (req) => {
   try {
-    if (!(await isAuthorized(req))) {
-      return new Response(JSON.stringify({ error: { http_code: 401, message: "Unauthorized" } }),
-        { status: 401, headers: { "Content-Type": "application/json" } });
+    // Only the database (auto_send_vendor_fcm_push / register_my_vendor_device_token) may call this.
+    // They send x-push-secret from vault via internal_push_headers().
+    const secret = req.headers.get("x-push-secret") ?? "";
+    const db = serviceClient();
+    if (!db) throw new Error("Server not configured");
+    const { data: ok, error: vErr } = await db.rpc("verify_internal_push_secret", { p_secret: secret });
+    if (vErr) console.error("verify_internal_push_secret failed:", vErr.message);
+    if (ok !== true) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: jsonHeaders });
     }
 
     const body = await req.json();
@@ -95,8 +103,7 @@ Deno.serve(async (req) => {
     const accessToken = await getAccessToken(clientEmail, privateKey);
 
     const orderId = String(body.orderId ?? body.order_id ?? "");
-    // Only a real delivery assignment carries an assignment id. Never substitute the order id:
-    // the partner app would treat it as an assignment and call accept/pickup with a wrong id.
+    // Only a real delivery assignment carries an assignment id. Never substitute the order id.
     const rawAssignmentId = body.assignment_id ?? body.assignmentId;
     const assignmentId = rawAssignmentId === undefined || rawAssignmentId === null ? "" : String(rawAssignmentId);
 
@@ -116,6 +123,10 @@ Deno.serve(async (req) => {
       "store_name", "store_address", "customer_address", "payment_mode",
       "total_amount", "delivery_fee", "pickup_distance", "drop_distance",
       "expires_at", "city_id", "status", "type",
+      // customer order notifications (city_notification_templates): photo + event key
+      "image_url", "event",
+      // Quick Helper bookings and shop price quotes: the apps open the right screen from these
+      "booking_id", "quote_id",
     ];
     for (const key of passthroughKeys) {
       if (body[key] !== undefined && body[key] !== null && body[key] !== "") {
@@ -132,14 +143,16 @@ Deno.serve(async (req) => {
     const fcmBody = await fcmRes.text();
     if (!fcmRes.ok) {
       console.error("FCM send failed:", fcmRes.status, fcmBody);
-      return new Response(JSON.stringify({ error: { http_code: 500, message: "FCM send failed: " + fcmBody } }),
-        { status: 500, headers: { "Content-Type": "application/json" } });
+      const dead = isDeadTokenError(fcmRes.status, fcmBody);
+      if (dead) await deactivateToken(String(token), dead);
+      return new Response(JSON.stringify({ error: { http_code: 500, message: "FCM send failed: " + fcmBody }, token_deactivated: !!dead }),
+        { status: 500, headers: jsonHeaders });
     }
     return new Response(JSON.stringify({ success: true, fcm_status: fcmRes.status }),
-      { status: 200, headers: { "Content-Type": "application/json" } });
+      { status: 200, headers: jsonHeaders });
   } catch (e) {
     console.error("send-fcm-vendor-native error:", e);
     return new Response(JSON.stringify({ error: { http_code: 500, message: e instanceof Error ? e.message : String(e) } }),
-      { status: 500, headers: { "Content-Type": "application/json" } });
+      { status: 500, headers: jsonHeaders });
   }
 });
