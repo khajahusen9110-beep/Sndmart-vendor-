@@ -52,7 +52,16 @@ data class WebsitePlan(
     val rechargeMin: Int = 0,
     val rechargeMax: Int = 0,
     /** the payment gateway's fee on website orders paid online; the shop pays it on every plan */
-    val paymentFeePercent: Double = 0.0
+    val paymentFeePercent: Double = 0.0,
+    /** auto pay can be turned on (Sndmart switched it on, and this shop pays for its plan) */
+    val autopayAvailable: Boolean = false,
+    val autopay: WebsiteAutopay? = null,
+    /** the last auto pay the bank could not pay, until the shop pays again */
+    val autopayFailed: WebsiteAutopay? = null,
+    /** an auto pay that was opened but never answered: the app asks the server about it once */
+    val autopayOpenId: String? = null,
+    /** the server's clock minus this phone's clock, for the countdown of an offer */
+    val clockSkew: Long = 0
 ) {
     /** What a plan costs in a month with the sales of the last 30 days: its price and its commission. */
     fun monthCost(t: WebsiteTier): Double = (t.price ?: 0.0) + sales30d * t.commissionPercent / 100.0
@@ -83,18 +92,56 @@ data class WebsitePlan(
                 featureLabels = o.optJSONObject("feature_labels")?.let { l -> l.keys().asSequence().associateWith { l.optString(it) } } ?: emptyMap(),
                 wa = WebsiteWaLeft.from(o.optJSONObject("wa")),
                 rechargeMin = o.optJSONObject("recharge")?.optInt("min") ?: 0, rechargeMax = o.optJSONObject("recharge")?.optInt("max") ?: 0,
-                paymentFeePercent = o.dbl("payment_fee_percent")
+                paymentFeePercent = o.dbl("payment_fee_percent"),
+                autopayAvailable = o.optBoolean("autopay_available"), autopay = WebsiteAutopay.from(o.optJSONObject("autopay")),
+                autopayFailed = WebsiteAutopay.from(o.optJSONObject("autopay_failed")), autopayOpenId = o.text("autopay_open_id"),
+                clockSkew = parseIsoMillis(o.text("server_time"))?.let { it - System.currentTimeMillis() } ?: 0
             )
         }
     }
 }
 
-/** A Razorpay order made by the website-payment function; the amount is in paise. */
-data class WebsitePayOrder(val paymentId: String, val razorpayOrderId: String, val amountPaise: Int, val keyId: String, val description: String) {
+/** A lower price for a plan until a time. monthsLeft = how many months this shop still gets it for (null = every month). */
+data class WebsitePlanOffer(val id: String, val label: String, val price: Double, val endsAt: Long?, val monthsLeft: Int?, val offPercent: Int) {
     companion object {
-        fun parse(raw: String, description: String): WebsitePayOrder {
+        fun from(o: JSONObject?): WebsitePlanOffer? = o?.let {
+            WebsitePlanOffer(it.optString("id"), it.optString("label"), it.dbl("price"), parseIsoMillis(it.text("ends_at")), if (it.isNull("months_left")) null else it.optInt("months_left"), it.optInt("off_percent"))
+        }
+    }
+}
+
+/** So many months of a plan: today's price, the normal price, and what auto pay takes after that. */
+data class WebsitePlanQuote(val months: Int, val amount: Double, val regular: Double, val renew: Double, val offerMonths: Int, val autopay: Boolean) {
+    val saved: Double get() = regular - amount
+    val paise: Int get() = Math.round(amount * 100).toInt()
+}
+
+/** The bank pays the plan by itself. status: authenticated (approved), active, pending (the bank tries again) or paused. */
+data class WebsiteAutopay(val id: String, val tier: String, val tierName: String, val months: Int, val amount: Double, val status: String, val nextOn: String?) {
+    val every: String get() = every(months)
+    companion object {
+        fun every(months: Int): String = if (months == 1) "every month" else "every $months months"
+        fun from(o: JSONObject?): WebsiteAutopay? = o?.let {
+            WebsiteAutopay(it.optString("id"), it.optString("tier"), it.text("tier_name") ?: it.optString("tier").replaceFirstChar { c -> c.uppercase() }, it.optInt("months", 1), it.dbl("amount"), it.optString("status"), it.text("next_on"))
+        }
+    }
+}
+
+/** The second step after an offer price is paid: approve auto pay at the normal price. */
+data class WebsiteAutopayStep(val tier: String, val tierName: String, val months: Int, val amount: Double)
+
+/**
+ * What Razorpay opens: an order (one payment) or a subscription (auto pay), made by the website-payment function; the amount is in paise.
+ * [then] = after this payment, auto pay is still to be approved.
+ */
+data class WebsitePayOrder(val paymentId: String, val razorpayOrderId: String, val amountPaise: Int, val keyId: String, val description: String,
+                           val subscriptionId: String? = null, val autopayId: String? = null, val payUrl: String? = null, val then: WebsiteAutopayStep? = null) {
+    companion object {
+        fun parse(raw: String, description: String, then: WebsiteAutopayStep? = null): WebsitePayOrder {
             val o = JSONObject(raw)
-            return WebsitePayOrder(o.getString("payment_id"), o.getString("razorpay_order_id"), o.getInt("amount"), o.getString("key_id"), description)
+            val sub = o.text("razorpay_subscription_id")
+            if (sub != null) return WebsitePayOrder("", "", o.getInt("amount"), o.getString("key_id"), description, sub, o.getString("autopay_id"), o.text("pay_url"))
+            return WebsitePayOrder(o.getString("payment_id"), o.getString("razorpay_order_id"), o.getInt("amount"), o.getString("key_id"), description, then = then)
         }
     }
 }

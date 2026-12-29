@@ -90,6 +90,17 @@ object WebsiteMath {
         return list.toMutableList().also { it.add(to, it.removeAt(from)) }
     }
 
+    /** 299 instead of 499 -> 40 (rounded down, as the server does it) */
+    fun offPercent(price: Double, strike: Double): Int = if (strike <= 0 || price >= strike) 0 else Math.floor((1 - price / strike) * 100 + 1e-9).toInt()
+
+    /** "2 days 05:12:09", "05:12:09"; empty when the time is over */
+    fun countdown(millis: Long): String {
+        if (millis <= 0) return ""
+        val s = millis / 1000
+        val d = s / 86400
+        return (if (d > 0) "$d ${if (d == 1L) "day" else "days"} " else "") + String.format(java.util.Locale.ENGLISH, "%02d:%02d:%02d", s % 86400 / 3600, s % 3600 / 60, s % 60)
+    }
+
     /** "plan:pro" -> ("plan", "pro"); "plan" -> ("plan", "growth"); "ai_credits" -> ("ai_credits", "growth") */
     fun planKind(kind: String): Pair<String, String> {
         val parts = kind.split(':', limit = 2)

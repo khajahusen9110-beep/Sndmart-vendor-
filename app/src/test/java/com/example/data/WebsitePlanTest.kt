@@ -59,6 +59,39 @@ class WebsitePlanTest {
         assertEquals(99900, o.amountPaise); assertEquals("order_1", o.razorpayOrderId)
     }
 
+    @Test fun aPlanWithAnOfferAndAutoPay() {
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        fun iso(ms: Long) = now.format(java.util.Date(ms)) + ".123456+00:00"
+        val server = System.currentTimeMillis() + 3_600_000 // this phone's clock is one hour slow
+        val p = WebsitePlan.parse("""{"has_website":true,"on_sale":true,"price":499,"wallet_available":0,"features":{"plan_active":true,"tier":"growth"},"server_time":"${iso(server)}","autopay_available":true,
+            "autopay":{"id":"a1","tier":"growth","tier_name":"Growth","months":3,"amount":1497,"status":"active","next_on":"2027-01-28"},"autopay_failed":null,"autopay_open_id":null,
+            "tiers":[{"tier":"growth","name":"Growth","features":[],"price":499,"on_sale":true,"current":true,"strike_price":799,"offer":{"id":"o1","label":"New year offer","price":299,"ends_at":"${iso(server + 60_000)}","months_left":2,"off_percent":62},
+                      "quotes":[{"months":1,"amount":299,"regular":499,"renew":499,"offer_months":1,"autopay":true},{"months":3,"amount":1097,"regular":1497,"renew":1497,"offer_months":2,"autopay":true}]},
+                     {"tier":"pro","name":"Pro","features":[],"price":999,"on_sale":true,"current":false,"strike_price":null,"offer":null,"quotes":null}],"payments":[]}""")
+        val g = p.tiers[0]
+        assertEquals(799.0, g.strikePrice!!, 0.0); assertEquals("New year offer", g.offer!!.label); assertEquals(2, g.offer!!.monthsLeft); assertEquals(62, g.offer!!.offPercent)
+        assertEquals(29900, g.quote(1).paise); assertEquals(400.0, g.quote(3).saved, 0.0); assertEquals(1497.0, g.quote(3).renew, 0.0)
+        // the countdown follows the server, not the phone
+        assertEquals(60.0, (g.offer!!.endsAt!! - System.currentTimeMillis() - p.clockSkew) / 1000.0, 3.0)
+        assertEquals("every 3 months", p.autopay!!.every); assertEquals("2027-01-28", p.autopay!!.nextOn); assertTrue(p.autopayAvailable); assertNull(p.autopayFailed); assertNull(p.autopayOpenId)
+        // a server without offers: the price times the months, no auto pay
+        val pro = p.tiers[1]
+        assertNull(pro.offer); assertNull(pro.strikePrice); assertEquals(2997.0, pro.quote(3).amount, 0.0); assertFalse(pro.quote(3).autopay); assertEquals(0.0, pro.quote(3).saved, 0.0)
+    }
+
+    @Test fun autoPayOpensASubscriptionAndAnOfferIsPaidFirst() {
+        val s = WebsitePayOrder.parse("""{"mode":"start","autopay_id":"a1","razorpay_subscription_id":"sub_1","pay_url":"https://rzp.io/i/1","amount":49900,"months":1,"start_at":null,"currency":"INR","key_id":"k"}""", "Plan")
+        assertEquals("sub_1", s.subscriptionId); assertEquals("a1", s.autopayId); assertEquals("https://rzp.io/i/1", s.payUrl); assertNull(s.then)
+        val step = com.example.data.model.WebsiteAutopayStep("growth", "Growth", 1, 499.0)
+        val o = WebsitePayOrder.parse("""{"mode":"pay_first","payment_id":"p1","razorpay_order_id":"order_1","amount":19900,"renew":49900,"currency":"INR","key_id":"k"}""", "Plan", step)
+        assertNull(o.subscriptionId); assertEquals("order_1", o.razorpayOrderId); assertEquals(step, o.then)
+    }
+
+    @Test fun countdownAndPercentOff() {
+        assertEquals("05:12:09", WebsiteMath.countdown(18_729_000)); assertEquals("1 day 00:00:01", WebsiteMath.countdown(86_401_999)); assertEquals("14 days 23:59:59", WebsiteMath.countdown(15 * 86_400_000L - 1)); assertEquals("", WebsiteMath.countdown(0))
+        assertEquals(40, WebsiteMath.offPercent(299.0, 499.0)); assertEquals(50, WebsiteMath.offPercent(250.0, 500.0)); assertEquals(0, WebsiteMath.offPercent(500.0, 499.0)); assertEquals(0, WebsiteMath.offPercent(1.0, 0.0))
+    }
+
     @Test fun moneyAndDates() {
         assertEquals("₹999", WebsiteMath.rupees(999.0)); assertEquals("₹49.50", WebsiteMath.rupees(49.5)); assertEquals("5%", WebsiteMath.percent(5.0)); assertEquals("2.5%", WebsiteMath.percent(2.5))
         assertEquals("28 Jan 2027", WebsiteMath.niceDate("2027-01-28")); assertEquals("", WebsiteMath.niceDate(null)); assertEquals("", WebsiteMath.niceDate("soon"))

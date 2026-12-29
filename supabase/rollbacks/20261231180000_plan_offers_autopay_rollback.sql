@@ -1,5 +1,5 @@
 -- Rollback of 20261231180000_plan_offers_autopay.sql: plans without offers and without auto pay, as before.
--- FIRST turn auto pay off for every shop (super admin: "Shops can use auto pay" off, then stop each subscription in Razorpay > Subscriptions):
+-- FIRST turn auto pay off for every shop (super admin: the button "Turn auto pay off", then stop each subscription in Razorpay > Subscriptions):
 -- after this file nobody turns a payment of the bank into plan time. This file stops by itself while a subscription is still running.
 -- The payments stay in website_payments (auto pay payments become "razorpay" ones).
 begin;

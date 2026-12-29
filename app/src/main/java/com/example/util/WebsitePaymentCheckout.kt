@@ -13,9 +13,12 @@ object WebsitePaymentCheckout {
         checkout.setKeyID(order.keyId)
         val options = JSONObject().apply {
             put("key", order.keyId)
-            put("amount", order.amountPaise)
-            put("currency", "INR")
-            put("order_id", order.razorpayOrderId)
+            if (order.subscriptionId != null) put("subscription_id", order.subscriptionId) // auto pay: Razorpay knows the amount
+            else {
+                put("amount", order.amountPaise)
+                put("currency", "INR")
+                put("order_id", order.razorpayOrderId)
+            }
             put("name", "Sndmart")
             put("description", order.description)
             val digits = phone.orEmpty().filter { it.isDigit() }.takeLast(10)

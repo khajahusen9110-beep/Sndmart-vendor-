@@ -662,6 +662,8 @@ private fun MainVendorAppContent(
             val websitePlan by viewModel.websitePlan.collectAsStateWithLifecycle()
             val websiteCoupons by viewModel.websiteCoupons.collectAsStateWithLifecycle()
             val websitePayMessage by viewModel.websitePayMessage.collectAsStateWithLifecycle()
+            val websiteAutopayStep by viewModel.websiteAutopayStep.collectAsStateWithLifecycle()
+            val websiteApprovalUrl by viewModel.websiteApprovalUrl.collectAsStateWithLifecycle()
             val websitePayRequest by viewModel.websitePayRequest.collectAsStateWithLifecycle()
             LaunchedEffect(websitePayRequest) {
                 val request = websitePayRequest ?: return@LaunchedEffect
@@ -710,7 +712,10 @@ private fun MainVendorAppContent(
                     planActions = com.example.ui.website.WebsitePlanActions(
                         onLoad = { viewModel.loadWebsitePlan() },
                         onPayOnline = { kind, n, done -> viewModel.startWebsitePayment(kind, n, done) },
-                        onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) }
+                        onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) },
+                        onAutopay = { tier, n, payNow, done -> viewModel.startWebsiteAutopay(tier, n, payNow, done) },
+                        onStopAutopay = { done -> viewModel.stopWebsiteAutopay(done) },
+                        step = websiteAutopayStep, onCloseStep = { viewModel.closeWebsiteAutopayStep() }, approvalUrl = websiteApprovalUrl
                     ),
                     onAskAi = { body, done -> viewModel.askWebsiteAi(body, done) },
                     coupons = websiteCoupons,

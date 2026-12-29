@@ -1084,11 +1084,18 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val r = repository.websiteRpc("vendor_get_website_plan") { WebsitePlan.parse(it) }
             r.onSuccess { _websitePlan.value = it }.onFailure { _websiteError.value = it.message }
-            // a UPI payment that this phone never heard back about
-            val pending = r.getOrNull()?.pendingPaymentId ?: return@launch
-            if (openWebsitePayment == null) syncWebsitePayment(pending, quiet = true)
+            // the thank-you of an earlier tap must not stand next to a bank that could not pay
+            val auto = r.getOrNull()?.autopay?.status
+            if (r.isSuccess && auto != "active" && auto != "authenticated" && _websitePayMessage.value?.startsWith("Auto pay is on") == true) _websitePayMessage.value = null
+            if (openWebsitePayment != null) return@launch
+            // a UPI payment, or an auto pay, that this phone never heard back about
+            r.getOrNull()?.autopayOpenId?.let { if (askWebsiteAutopay(it) == "on") websiteAutopayOn() }
+            r.getOrNull()?.pendingPaymentId?.let { syncWebsitePayment(it, quiet = true) }
         }
     }
+    /** The price on the screen, in paise. The server refuses when it is another one by now (an offer ended or started). */
+    private fun shownPaise(tier: String, months: Int): Int? = _websitePlan.value?.tiers?.find { it.tier == tier }?.quotes?.find { it.months == months }?.paise
+    private fun reloadWhenPriceChanged(error: String?) { if (error?.contains("price has just changed") == true) loadWebsitePlan() }
 
     /** kind "plan" (Growth), "plan:pro" / "plan:enterprise" (another plan), "ai_credits" / "wa_credits" (a pack) or "ai_amount" / "wa_amount" (any rupees) */
     fun startWebsitePayment(kind: String, quantity: Int, onDone: (String?) -> Unit) {
@@ -1102,10 +1109,61 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                 "ai_amount" -> "AI credits recharge"
                 else -> "$quantity AI credits"
             }
-            val body = mapOf("action" to "create", "kind" to what0, "quantity" to quantity) + (if (what0 == "plan" && tier != "growth") mapOf("tier" to tier) else emptyMap())
+            val body = mapOf("action" to "create", "kind" to what0, "quantity" to quantity) + (if (what0 == "plan" && tier != "growth") mapOf("tier" to tier) else emptyMap()) +
+                (if (what0 == "plan") shownPaise(tier, quantity)?.let { mapOf("expect_paise" to it) } ?: emptyMap() else emptyMap())
             val r = repository.websiteFunction("website-payment", body) { WebsitePayOrder.parse(it, what) }
             r.onSuccess { openWebsitePayment = it; _websitePayRequest.value = it }
+            reloadWhenPriceChanged(r.exceptionOrNull()?.message)
             onDone(r.exceptionOrNull()?.message)
+        }
+    }
+
+    // ---- auto pay: the shop approves once in its UPI app, then its bank pays the plan
+    private val _websiteAutopayStep = MutableStateFlow<WebsiteAutopayStep?>(null)
+    /** set = the offer price is paid and auto pay still has to be approved */
+    val websiteAutopayStep: StateFlow<WebsiteAutopayStep?> = _websiteAutopayStep.asStateFlow()
+    fun closeWebsiteAutopayStep() { _websiteAutopayStep.value = null }
+    private val _websiteApprovalUrl = MutableStateFlow<String?>(null)
+    /** Razorpay's own page for the same approval, for a phone whose payment screen did not finish it */
+    val websiteApprovalUrl: StateFlow<String?> = _websiteApprovalUrl.asStateFlow()
+
+    /** payNow false = the plan is paid already: approve today, the bank pays when the plan ends */
+    fun startWebsiteAutopay(tier: String, months: Int, payNow: Boolean, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            _websitePayMessage.value = null; _websiteApprovalUrl.value = null; _websiteAutopayStep.value = null
+            val t = _websitePlan.value?.tiers?.find { it.tier == tier }
+            val name = t?.name ?: tier.replaceFirstChar { it.uppercase() }
+            val body = mapOf("action" to "autopay_create", "tier" to tier, "months" to months, "pay_now" to payNow) +
+                (if (payNow) shownPaise(tier, months)?.let { mapOf("expect_paise" to it) } ?: emptyMap() else emptyMap())
+            val next = WebsiteAutopayStep(tier, name, months, t?.quote(months)?.renew ?: 0.0)
+            val r = repository.websiteFunction("website-payment", body) { WebsitePayOrder.parse(it, "Website $name plan, ${WebsiteAutopay.every(months)}", next) }
+            r.onSuccess { openWebsitePayment = it; _websitePayRequest.value = it }
+            reloadWhenPriceChanged(r.exceptionOrNull()?.message)
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    fun stopWebsiteAutopay(onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val r = repository.websiteFunction("website-payment", mapOf("action" to "autopay_stop")) { true }
+            if (r.isSuccess) { _websitePayMessage.value = "Auto pay is off. Your plan stays until its last day."; reloadWebsitePlanAndSite() }
+            onDone(r.exceptionOrNull()?.message)
+        }
+    }
+    private suspend fun askWebsiteAutopay(id: String): String? =
+        repository.websiteFunction("website-payment", mapOf("action" to "autopay_sync", "autopay_id" to id)) { org.json.JSONObject(it).optString("result") }.getOrNull()
+    private suspend fun websiteAutopayOn() {
+        _websiteApprovalUrl.value = null; _websiteAutopayStep.value = null
+        _websitePayMessage.value = "Auto pay is on. Thank you!"
+        reloadWebsitePlanAndSite()
+    }
+    private suspend fun onAutopayResult(open: WebsitePayOrder, paymentId: String?, signature: String?, failed: Boolean) {
+        val id = open.autopayId ?: return
+        val result = if (failed || paymentId.isNullOrBlank() || signature.isNullOrBlank()) null
+            else repository.websiteFunction("website-payment", mapOf("action" to "autopay_verify", "autopay_id" to id, "razorpay_payment_id" to paymentId, "razorpay_signature" to signature)) { org.json.JSONObject(it).optString("result") }.getOrNull()
+        when (if (result == "on") result else askWebsiteAutopay(id)) {
+            "on" -> websiteAutopayOn()
+            "not_approved" -> { _websitePayMessage.value = "Auto pay was not approved. Nothing was taken from your account."; _websiteApprovalUrl.value = open.payUrl }
+            else -> _websitePayMessage.value = "Your bank has not answered yet. Auto pay turns on by itself in a few minutes."
         }
     }
     fun websitePayRequestOpened(error: String?) {
@@ -1118,19 +1176,24 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         val open = openWebsitePayment ?: return
         openWebsitePayment = null
         viewModelScope.launch {
-            if (failed || paymentId.isNullOrBlank() || signature.isNullOrBlank()) { syncWebsitePayment(open.paymentId, quiet = false); return@launch }
+            if (open.subscriptionId != null) { onAutopayResult(open, paymentId, signature, failed); return@launch }
+            if (failed || paymentId.isNullOrBlank() || signature.isNullOrBlank()) { syncWebsitePayment(open.paymentId, quiet = false, then = open.then); return@launch }
             val r = repository.websiteFunction("website-payment", mapOf("action" to "verify", "payment_id" to open.paymentId,
                 "razorpay_order_id" to (orderId ?: open.razorpayOrderId), "razorpay_payment_id" to paymentId, "razorpay_signature" to signature)) { true }
-            if (r.isSuccess) websitePaid() else syncWebsitePayment(open.paymentId, quiet = false, fallback = r.exceptionOrNull()?.message)
+            if (r.isSuccess) websitePaid(open.then) else syncWebsitePayment(open.paymentId, quiet = false, fallback = r.exceptionOrNull()?.message, then = open.then)
         }
     }
-    private suspend fun syncWebsitePayment(id: String, quiet: Boolean, fallback: String? = null) {
+    private suspend fun syncWebsitePayment(id: String, quiet: Boolean, fallback: String? = null, then: WebsiteAutopayStep? = null) {
         val result = repository.websiteFunction("website-payment", mapOf("action" to "sync", "payment_id" to id)) { org.json.JSONObject(it).optString("result") }.getOrNull()
-        if (result == "paid" || result == "already_paid") websitePaid()
+        if (result == "paid" || result == "already_paid") websitePaid(then)
         else if (!quiet) _websitePayMessage.value = fallback ?: "Payment not completed. If money was deducted, the plan or recharge starts by itself in a few minutes."
     }
-    private suspend fun websitePaid() {
+    private suspend fun websitePaid(then: WebsiteAutopayStep? = null) {
         _websitePayMessage.value = "Payment done. Thank you!"
+        reloadWebsitePlanAndSite()
+        _websiteAutopayStep.value = then
+    }
+    private suspend fun reloadWebsitePlanAndSite() {
         repository.websiteRpc("vendor_get_website_plan") { WebsitePlan.parse(it) }.onSuccess { _websitePlan.value = it }
         repository.getMyWebsite().onSuccess { _myWebsite.value = it }
     }
@@ -1138,7 +1201,9 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     fun payWebsiteFromWallet(kind: String, quantity: Int, onDone: (String?) -> Unit) {
         viewModelScope.launch {
             val (k, tier) = com.example.util.WebsiteMath.planKind(kind)
-            val r = repository.websiteRpc("vendor_pay_website_from_wallet", mapOf("p_kind" to k, "p_quantity" to quantity) + (if (k == "plan" && tier != "growth") mapOf("p_tier" to tier) else emptyMap())) { WebsitePlan.parse(it) }
+            val r = repository.websiteRpc("vendor_pay_website_from_wallet", mapOf("p_kind" to k, "p_quantity" to quantity) + (if (k == "plan" && tier != "growth") mapOf("p_tier" to tier) else emptyMap()) +
+                (if (k == "plan") shownPaise(tier, quantity)?.let { mapOf("p_expect_paise" to it) } ?: emptyMap() else emptyMap())) { WebsitePlan.parse(it) }
+            reloadWhenPriceChanged(r.exceptionOrNull()?.message)
             r.onSuccess { _websitePlan.value = it; repository.getMyWebsite().onSuccess { w -> _myWebsite.value = w } }
             onDone(r.exceptionOrNull()?.message)
         }

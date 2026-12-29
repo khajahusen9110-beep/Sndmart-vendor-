@@ -129,12 +129,21 @@ data class SavedCarts(val count: Int, val value: Double, val topItems: List<Pair
 /** One of the four plans (Free, Growth, Pro, Enterprise), as the Plan page shows it. */
 data class WebsiteTier(val tier: String, val name: String, val blurb: String?, val features: List<String>, val price: Double?, val onSale: Boolean, val current: Boolean,
                        /** Sndmart's share of website orders on this plan; AI credits every month, and once for a new website */
-                       val commissionPercent: Double = 0.0, val aiCredits: Int = 0, val welcomeCredits: Int = 0) {
+                       val commissionPercent: Double = 0.0, val aiCredits: Int = 0, val welcomeCredits: Int = 0,
+                       /** crossed out next to the price: the normal price during an offer, or the strike price Sndmart set */
+                       val strikePrice: Double? = null, val offer: WebsitePlanOffer? = null,
+                       /** what 1, 3, 6 and 12 months cost this shop today (empty from an older server) */
+                       val quotes: List<WebsitePlanQuote> = emptyList()) {
+    /** The price of so many months, as the server will take it. */
+    fun quote(months: Int): WebsitePlanQuote = quotes.find { it.months == months } ?: ((price ?: 0.0) * months).let { WebsitePlanQuote(months, it, it, it, 0, false) }
+
     companion object {
         fun listFrom(a: JSONArray?): List<WebsiteTier> = a.objs().map { t ->
             WebsiteTier(t.optString("tier"), t.optString("name"), t.text("blurb"), t.optJSONArray("features").strings(),
                 if (t.isNull("price")) null else t.optDouble("price"), t.optBoolean("on_sale"), t.optBoolean("current"),
-                if (t.isNull("commission_percent")) 0.0 else t.optDouble("commission_percent", 0.0), t.optInt("ai_credits"), t.optInt("welcome_credits"))
+                if (t.isNull("commission_percent")) 0.0 else t.optDouble("commission_percent", 0.0), t.optInt("ai_credits"), t.optInt("welcome_credits"),
+                strikePrice = if (t.isNull("strike_price")) null else t.optDouble("strike_price"), offer = WebsitePlanOffer.from(t.optJSONObject("offer")),
+                quotes = t.optJSONArray("quotes").objs().map { q -> WebsitePlanQuote(q.optInt("months"), q.dbl("amount"), q.dbl("regular"), q.dbl("renew"), q.optInt("offer_months"), q.optBoolean("autopay")) })
         }
         /** What a plan adds over the plan below it (the Plan page lists only these). */
         fun added(tiers: List<WebsiteTier>, index: Int): List<String> =
