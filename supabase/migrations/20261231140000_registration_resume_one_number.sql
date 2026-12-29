@@ -115,12 +115,12 @@ language sql stable security definer set search_path to '' as $$
   select d from public.delivery_partners d where d.user_id = p_user order by (d.approval_status::text = 'approved') desc, d.is_active desc, d.created_at desc limit 1 $$;
 
 -- ---------------------------------------------------------------- the applicant
--- Where is my application? {status: none | draft | pending | rejected | approved, reason, step, data, missing, phone}
+-- Where is my application? {status: none | draft | pending | rejected | approved, reason, step, data, missing, phone, other_login}
 -- p_start = true begins an application, so that the admin sees it from the first minute.
 create or replace function public.registration_get(p_kind text, p_start boolean default false) returns jsonb
 language plpgsql security definer set search_path to '' as $$
 declare uid uuid := auth.uid(); k text := public.registration_kind_ok(p_kind); v_phone text; me public.profiles;
-  v public.vendors; d public.delivery_partners; dr public.registration_drafts; r jsonb; st text; why text; stp int := 1;
+  v public.vendors; d public.delivery_partners; dr public.registration_drafts; r jsonb; st text; why text; stp int := 1; other text;
 begin
   if uid is null then raise exception 'Log in first, please.'; end if;
   select public.staff_phone(u.phone) into v_phone from auth.users u where u.id = uid;
@@ -149,10 +149,16 @@ begin
       if coalesce(p_start, false) then
         insert into public.registration_drafts (user_id, kind, data, city_id) values (uid, k, r, me.city_id) on conflict do nothing;
         st := 'draft';
-      else st := 'none'; end if;
+      else
+        st := 'none';
+        -- this number is only the contact number of a shop / partner that logs in with another number: say which one (last 4 digits)
+        select right(u.phone, 4) into other from auth.users u where v_phone is not null and u.id <> uid and public.staff_phone(u.phone) <> v_phone and case k
+          when 'vendor' then exists (select 1 from public.vendors z where z.user_id = u.id and public.staff_phone(z.phone) = v_phone)
+          else exists (select 1 from public.delivery_partners z where z.user_id = u.id and public.staff_phone(z.phone) = v_phone) end limit 1;
+      end if;
     else st := 'draft'; r := dr.data; stp := dr.step; end if;
   end if;
-  return jsonb_build_object('status', st, 'reason', why, 'step', stp, 'data', coalesce(r, '{}'::jsonb), 'missing', to_jsonb(public.registration_missing(k, coalesce(r, '{}'::jsonb))), 'phone', v_phone);
+  return jsonb_build_object('status', st, 'reason', why, 'step', stp, 'data', coalesce(r, '{}'::jsonb), 'missing', to_jsonb(public.registration_missing(k, coalesce(r, '{}'::jsonb))), 'phone', v_phone, 'other_login', other);
 end $$;
 
 -- Saves the whole form. Does nothing once the application is sent.
@@ -208,7 +214,7 @@ begin
         coalesce(r->>'opening_time', '09:00')::time, coalesce(r->>'closing_time', '22:00')::time, r->>'license_path', r->>'aadhaar_path', v_cat, 'pending') returning * into v;
     else
       again := v.approval_status::text = 'rejected';
-      update public.vendors set name = r->>'shop_name', owner_name = r->>'owner_name', phone = v_contact, email = r->>'email', vendor_type = coalesce(r->>'vendor_type', 'hotel')::public.vendor_type, city_id = v_city,
+      update public.vendors set name = r->>'shop_name', owner_name = r->>'owner_name', phone = v_contact, email = coalesce(r->>'email', email), vendor_type = coalesce(r->>'vendor_type', 'hotel')::public.vendor_type, city_id = v_city,
         address = r->>'address', latitude = (r->>'latitude')::numeric, longitude = (r->>'longitude')::numeric, opening_time = coalesce(r->>'opening_time', '09:00')::time, closing_time = coalesce(r->>'closing_time', '22:00')::time,
         food_license_url = r->>'license_path', aadhar_document_url = r->>'aadhaar_path', requested_store_category_id = v_cat, approval_status = 'pending', rejection_reason = null, is_active = true
       where id = v.id returning * into v;

@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.StaffList
@@ -35,50 +34,6 @@ private val Line = Color(0xFFE2E8F0)
 private fun statusName(s: String) = when (s) {
     "pending" -> "New (the owner accepts it)"; "confirmed" -> "Accepted"; "preparing" -> "Being prepared"; "ready" -> "Ready"
     "out_for_delivery" -> "Out for delivery"; "delivered" -> "Delivered"; "cancelled", "rejected" -> "Cancel"; else -> s
-}
-
-/** A new staff member: number, the shop's code and a new password. Or an existing account: sign in first. */
-@Composable
-fun StaffJoinScreen(onJoin: (String, String, String, (String?) -> Unit) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Join as staff", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-        Text("Enter the 6-digit code the shop owner gave you after adding your number. Then choose a new password.", fontSize = 14.sp, color = Muted)
-        OutlinedTextField(value = phone, onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16) }, singleLine = true,
-            label = { Text("Mobile number") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = code, onValueChange = { code = it.filter(Char::isDigit).take(6) }, singleLine = true,
-            label = { Text("Shop code") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = password, onValueChange = { password = it.take(72) }, singleLine = true, label = { Text("New password (8 characters or more)") },
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
-        Button(enabled = !busy && phone.count(Char::isDigit) >= 10 && code.length == 6 && password.length >= 8, modifier = Modifier.fillMaxWidth(), onClick = {
-            busy = true; error = null
-            onJoin(phone.trim(), code, password) { e -> busy = false; error = e }
-        }) { Text(if (busy) "Joining…" else "Join") }
-        Text("Already have an account on this number? Go back, log in with that password, then enter the code.", fontSize = 13.sp, color = Muted)
-        TextButton(onClick = onBack) { Text("Back to login") }
-    }
-}
-
-/** Signed in, but not linked to a shop: the code from the owner links this account. */
-@Composable
-fun NoShopScreen(onAccept: (String, (String?) -> Unit) -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
-    var code by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("This account has no shop", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-        Text("If you work for a shop, enter the 6-digit code from the owner. To open your own shop, log out and register.", fontSize = 14.sp, color = Muted)
-        OutlinedTextField(value = code, onValueChange = { code = it.filter(Char::isDigit).take(6) }, singleLine = true, label = { Text("Shop code") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
-        Button(enabled = !busy && code.length == 6, modifier = Modifier.fillMaxWidth(), onClick = { busy = true; error = null; onAccept(code) { e -> busy = false; error = e } }) { Text("Join the shop") }
-        TextButton(onClick = onLogout) { Text("Logout") }
-    }
 }
 
 /** The staff member's app: only the screens their role allows. */

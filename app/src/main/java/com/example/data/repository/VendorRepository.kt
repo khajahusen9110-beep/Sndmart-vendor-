@@ -64,22 +64,6 @@ class VendorRepository(
         return result
     }
 
-    suspend fun getAuthenticatedUser(): Resource<AuthUser> = withContext(Dispatchers.IO) {
-        try {
-            val response = api.getAuthUser()
-            if (response.isSuccessful && response.body() != null) {
-                val user = response.body()!!
-                sessionManager.userId = user.id
-                Resource.Success(user)
-            } else {
-                val err = extractErrorMessage(response, "Failed to get authenticated user")
-                Resource.Error(err, response.code())
-            }
-        } catch (e: Exception) {
-            Resource.Error(e.localizedMessage ?: "Network error fetching user")
-        }
-    }
-
     private fun getCurrentIsoDate(): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
         sdf.timeZone = TimeZone.getTimeZone("UTC")
@@ -214,12 +198,7 @@ class VendorRepository(
             sessionManager.userEmail = body.user.phone ?: body.user.email ?: identifier
             sessionManager.sessionExpiredMessage = null
 
-            // Single-device login: sign out this account everywhere else.
-            try {
-                api.logoutOtherSessions()
-            } catch (e: Exception) {
-                android.util.Log.w("VendorRepository", "Could not revoke other sessions: ${e.message}")
-            }
+            startAppSession()
 
             // Fetch vendor row
             return@withContext fetchVendorProfile()
@@ -1348,11 +1327,11 @@ class VendorRepository(
             return@withContext Resource.Success(cachedCities!!)
         }
         try {
-            android.util.Log.d("VendorRepository", "Fetching active cities: select=id,name, status=eq.active, order=name.asc")
-            var response = api.getCities(select = "id,name", statusFilter = "eq.active", order = "name.asc")
+            android.util.Log.d("VendorRepository", "Fetching active cities: status=eq.active, order=name.asc")
+            var response = api.getCities(statusFilter = "eq.active", order = "name.asc")
             if (response.isSuccessful && (response.body().isNullOrEmpty())) {
                 android.util.Log.w("VendorRepository", "No active cities returned with status=eq.active; trying without status filter fallback")
-                val fallbackResponse = api.getCities(select = "id,name", statusFilter = null, order = "name.asc")
+                val fallbackResponse = api.getCities(statusFilter = null, order = "name.asc")
                 if (fallbackResponse.isSuccessful && !fallbackResponse.body().isNullOrEmpty()) {
                     response = fallbackResponse
                 }
@@ -1382,32 +1361,42 @@ class VendorRepository(
         }
     }
 
-    // 14. Self-Registration Flow (Mobile SMS OTP)
-    suspend fun signUpWithPhone(phone: String, pass: String): Resource<AuthResponse> = withContext(Dispatchers.IO) {
+    // 14. Login with number and code (also the start of a registration)
+    /**
+     * One phone per app: the same account on another phone is signed out of the vendor app. The customer app and the delivery partner app
+     * on the same number stay signed in.
+     */
+    private suspend fun startAppSession() {
+        try { api.postWebsite("rest/v1/rpc/app_session_start", mapOf("p_app" to "vendor")).body()?.close() }
+        catch (e: Exception) { android.util.Log.w("VendorRepository", "Session check skipped: ${e.message}") }
+    }
+
+    /** Sends a 6-digit code (WhatsApp first, SMS as backup). A new number gets its account here. */
+    suspend fun sendLoginCode(phone: String): Resource<Boolean> = withContext(Dispatchers.IO) {
         try {
-            val formattedPhone = formatPhoneWithCountryCode(phone)
-            val response = api.signUp(SignUpRequest(phone = formattedPhone, password = pass))
-            if (response.isSuccessful) {
-                val body = response.body()
-                if (body != null) {
-                    if (body.accessToken != null && body.user != null) {
-                        sessionManager.accessToken = body.accessToken
-                        sessionManager.refreshToken = body.refreshToken
-                        sessionManager.userId = body.user.id
-                        sessionManager.userEmail = body.user.phone ?: formattedPhone
-                    }
-                    Resource.Success(body)
-                } else {
-                    Resource.Error("Sign up response was empty")
-                }
-            } else {
-                val err = extractErrorMessage(response, "Sign up failed")
-                Resource.Error(err, response.code())
-            }
-        } catch (e: Exception) {
-            Resource.Error(e.localizedMessage ?: "Network error during sign up")
+            val res = api.sendPhoneOtp(mapOf("phone" to formatPhoneWithCountryCode(phone), "create_user" to true))
+            if (res.isSuccessful) { res.body()?.close(); Resource.Success(true) }
+            else Resource.Error(com.example.util.LoginMessages.codeNotSent(res.code(), try { res.errorBody()?.string() } catch (_: Exception) { null }), res.code())
+        } catch (e: Exception) { Resource.Error("No internet connection. Please try again.") }
+    }
+
+    /** Checks the code and opens the shop of this number. "No vendor record found" = signed in, but no shop yet. */
+    suspend fun loginWithCode(phone: String, code: String): Resource<Vendor> = withContext(Dispatchers.IO) {
+        when (val r = verifyPhoneOtp(phone, code)) {
+            is Resource.Error -> Resource.Error(com.example.util.LoginMessages.codeRefused(r.code, r.message), r.code)
+            is Resource.Success -> { startAppSession(); fetchVendorProfile() }
+            Resource.Loading -> Resource.Loading
         }
     }
+
+    suspend fun registrationGet(start: Boolean): Result<RegistrationInfo> =
+        websiteRpc("registration_get", mapOf("p_kind" to "vendor", "p_start" to start)) { RegistrationInfo.from(it) }
+
+    suspend fun registrationSave(step: Int, form: RegistrationForm): Result<Unit> =
+        websiteRpc("registration_save", mapOf("p_kind" to "vendor", "p_step" to step, "p_data" to form.toMap())) { }
+
+    suspend fun registrationSubmit(form: RegistrationForm): Result<Unit> =
+        websiteRpc("registration_submit", mapOf("p_kind" to "vendor", "p_data" to form.toMap())) { }
 
     suspend fun verifyPhoneOtp(phone: String, token: String): Resource<AuthResponse> = withContext(Dispatchers.IO) {
         try {
@@ -1425,10 +1414,10 @@ class VendorRepository(
                 val body = response.body()
                 if (body?.user != null) {
                     if (body.accessToken != null) {
-                        sessionManager.accessToken = body.accessToken
-                        sessionManager.refreshToken = body.refreshToken
+                        sessionManager.updateTokens(newAccessToken = body.accessToken, newRefreshToken = body.refreshToken, expiresInSeconds = body.expiresIn)
                         sessionManager.userId = body.user.id
                         sessionManager.userEmail = body.user.phone ?: formattedPhone
+                        sessionManager.sessionExpiredMessage = null
                     }
                     Resource.Success(body)
                 } else {
@@ -1508,71 +1497,6 @@ class VendorRepository(
             digitsOnly.startsWith("91") && digitsOnly.length == 12 -> "+$digitsOnly"
             phone.trim().startsWith("+") -> phone.trim()
             else -> "+91$digitsOnly"
-        }
-    }
-
-    suspend fun signUp(email: String, pass: String): Resource<AuthResponse> = withContext(Dispatchers.IO) {
-        if (email.contains("@")) {
-            try {
-                val response = api.signUp(SignUpRequest(email = email.trim(), password = pass))
-                if (response.isSuccessful) {
-                    val body = response.body()
-                    if (body != null) {
-                        if (body.accessToken != null && body.user != null) {
-                            sessionManager.accessToken = body.accessToken
-                            sessionManager.refreshToken = body.refreshToken
-                            sessionManager.userId = body.user.id
-                            sessionManager.userEmail = body.user.email ?: email.trim()
-                        }
-                        Resource.Success(body)
-                    } else {
-                        Resource.Error("Sign up response was empty")
-                    }
-                } else {
-                    val err = extractErrorMessage(response, "Sign up failed")
-                    Resource.Error(err, response.code())
-                }
-            } catch (e: Exception) {
-                Resource.Error(e.localizedMessage ?: "Network error during sign up")
-            }
-        } else {
-            signUpWithPhone(email, pass)
-        }
-    }
-
-    suspend fun verifyOtp(identifier: String, token: String): Resource<AuthResponse> = withContext(Dispatchers.IO) {
-        if (!identifier.contains("@")) {
-            verifyPhoneOtp(identifier, token)
-        } else {
-            try {
-                var response = api.verifyOtp(VerifyOtpRequest(email = identifier.trim(), token = token.trim(), type = "email"))
-                if (!response.isSuccessful) {
-                    val fallbackResponse = api.verifyOtp(VerifyOtpRequest(email = identifier.trim(), token = token.trim(), type = "signup"))
-                    if (fallbackResponse.isSuccessful) {
-                        response = fallbackResponse
-                    }
-                }
-
-                if (response.isSuccessful) {
-                    val body = response.body()
-                    if (body?.user != null) {
-                        if (body.accessToken != null) {
-                            sessionManager.accessToken = body.accessToken
-                            sessionManager.refreshToken = body.refreshToken
-                            sessionManager.userId = body.user.id
-                            sessionManager.userEmail = body.user.email ?: identifier.trim()
-                        }
-                        Resource.Success(body)
-                    } else {
-                        Resource.Error("OTP verification succeeded but no user data returned")
-                    }
-                } else {
-                    val err = extractErrorMessage(response, "OTP verification failed")
-                    Resource.Error(err, response.code())
-                }
-            } catch (e: Exception) {
-                Resource.Error(e.localizedMessage ?: "Network error during OTP verification")
-            }
         }
     }
 
@@ -1758,151 +1682,6 @@ class VendorRepository(
             val errorMsg = "KYC upload exception: ${e.localizedMessage ?: e.javaClass.simpleName}"
             android.util.Log.e("VendorRepository", errorMsg, e)
             Resource.Error(errorMsg)
-        }
-    }
-
-    suspend fun submitVendorRegistrationWithPaths(
-        userId: String,
-        ownerName: String,
-        hotelName: String,
-        phone: String,
-        cityId: String,
-        address: String,
-        latitude: Double?,
-        longitude: Double?,
-        openingTime: String,
-        closingTime: String,
-        email: String,
-        foodLicensePath: String?,
-        aadharPath: String?,
-        // "hotel" for a restaurant; "grocery" for a shop (Dukan), which also says which shop category it asks for.
-        vendorType: String = "hotel",
-        requestedStoreCategoryId: String? = null
-    ): Resource<Vendor> = withContext(Dispatchers.IO) {
-        try {
-            // 1. Resolve authentic user.id
-            val effectiveUserId = if (userId.isNotBlank() && userId != "user") {
-                userId.trim()
-            } else {
-                sessionManager.userId ?: run {
-                    val authRes = api.getAuthUser()
-                    if (authRes.isSuccessful && authRes.body() != null) authRes.body()!!.id else ""
-                }
-            }
-
-            if (effectiveUserId.isBlank()) {
-                val err = "Active authenticated session not found. Please verify your mobile number with OTP first."
-                android.util.Log.e("VendorRepository", err)
-                return@withContext Resource.Error(err)
-            }
-
-            // 2. Validate all required fields
-            if (hotelName.trim().isBlank()) {
-                return@withContext Resource.Error("Hotel / Restaurant Name is required.")
-            }
-            if (ownerName.trim().isBlank()) {
-                return@withContext Resource.Error("Owner Name is required.")
-            }
-            if (phone.trim().isBlank()) {
-                return@withContext Resource.Error("Mobile Number is required.")
-            }
-            if (cityId.trim().isBlank() || cityId == "city_default") {
-                return@withContext Resource.Error("A valid City must be selected.")
-            }
-            val isValidCityUuid = try {
-                UUID.fromString(cityId.trim())
-                true
-            } catch (_: Exception) {
-                false
-            }
-            if (!isValidCityUuid) {
-                val err = "Selected City ID is not a valid UUID: '$cityId'. Please select a city from the dropdown."
-                android.util.Log.e("VendorRepository", err)
-                return@withContext Resource.Error(err)
-            }
-            if (address.trim().isBlank()) {
-                return@withContext Resource.Error("Complete Physical Address is required.")
-            }
-            if (foodLicensePath.isNullOrBlank()) {
-                val err = "Food License document URL is missing. Please ensure your Food License is uploaded."
-                android.util.Log.e("VendorRepository", err)
-                return@withContext Resource.Error(err)
-            }
-            if (aadharPath.isNullOrBlank()) {
-                val err = "Aadhar Card document URL is missing. Please ensure your Aadhar Card is uploaded."
-                android.util.Log.e("VendorRepository", err)
-                return@withContext Resource.Error(err)
-            }
-
-            // 3. Insert into vendors table FIRST (strictly adhering to user prompt)
-            val vendorBody = mutableMapOf<String, Any?>(
-                "user_id" to effectiveUserId,
-                "name" to hotelName.trim(),
-                "owner_name" to ownerName.trim(),
-                "phone" to phone.trim(),
-                "city_id" to cityId.trim(),
-                "address" to address.trim(),
-                "opening_time" to openingTime.trim().ifBlank { "09:00" },
-                "closing_time" to closingTime.trim().ifBlank { "22:00" },
-                "vendor_type" to vendorType,
-                "food_license_url" to foodLicensePath.trim(),
-                "aadhar_document_url" to aadharPath.trim(),
-                "approval_status" to "pending"
-            )
-            if (latitude != null) vendorBody["latitude"] = latitude
-            if (longitude != null) vendorBody["longitude"] = longitude
-            if (email.trim().isNotBlank()) vendorBody["email"] = email.trim()
-            if (vendorType != "hotel" && !requestedStoreCategoryId.isNullOrBlank()) vendorBody["requested_store_category_id"] = requestedStoreCategoryId
-
-            android.util.Log.d("VendorRepository", "Executing supabase.from('vendors').insert: $vendorBody")
-            val vendorResponse = api.insertVendor(vendorBody)
-
-            if (!vendorResponse.isSuccessful) {
-                val errorMsg = extractErrorMessage(vendorResponse, "Vendor submit error")
-                android.util.Log.e("VendorRepository", "Vendor submit error: $errorMsg (code: ${vendorResponse.code()})")
-                return@withContext Resource.Error(errorMsg, vendorResponse.code())
-            }
-
-            val createdVendor = vendorResponse.body()?.firstOrNull() ?: Vendor(
-                userId = effectiveUserId,
-                name = hotelName.trim(),
-                ownerName = ownerName.trim(),
-                phone = phone.trim(),
-                cityId = cityId.trim(),
-                address = address.trim(),
-                approvalStatus = "pending"
-            )
-            android.util.Log.d("VendorRepository", "Vendor row inserted successfully: ${createdVendor.id}")
-
-            // 4. Also create/update the profiles row (only reachable after vendor insert succeeds)
-            val profileBody = mutableMapOf<String, Any?>(
-                "id" to effectiveUserId,
-                "role" to "vendor",
-                "full_name" to ownerName.trim(),
-                "phone" to phone.trim(),
-                "city_id" to cityId.trim()
-            )
-            try {
-                android.util.Log.d("VendorRepository", "Executing supabase.from('profiles').upsert: $profileBody")
-                val profileResponse = api.insertProfile(onConflict = "id", profile = profileBody)
-                if (!profileResponse.isSuccessful) {
-                    val pErr = extractErrorMessage(profileResponse, "Profile upsert error")
-                    android.util.Log.w("VendorRepository", "Profile upsert non-critical warning: $pErr")
-                } else {
-                    android.util.Log.d("VendorRepository", "Vendor profile upserted successfully")
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("VendorRepository", "Profile upsert exception: ${e.message}")
-            }
-
-            // 5. Clear session credentials so user remains in unauthenticated state
-            sessionManager.clearSession()
-
-            Resource.Success(createdVendor)
-        } catch (e: Exception) {
-            val err = "Vendor submit exception: ${e.localizedMessage ?: e.javaClass.simpleName}"
-            android.util.Log.e("VendorRepository", err, e)
-            Resource.Error(err)
         }
     }
 

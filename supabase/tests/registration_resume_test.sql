@@ -186,6 +186,14 @@ select t.fails('no second row for an approved partner', format('insert into publ
 select t.as_user('esha');
 select t.fails('the number must be confirmed', format('select public.registration_submit(%L, %L)', 'partner', t.rider('bina')), 'Verify your mobile number');
 
+-- ---------- the shop logs in with another number ----------
+select t.as_user('deva');
+select t.eq('no shop of this number', public.registration_get('vendor')->>'other_login', null);
+reset role;
+update public.vendors set phone = '9000000104' where user_id = t.id('anil');
+set local role authenticated;
+select t.eq('it is the contact number of a shop with another login', public.registration_get('vendor')->>'other_login', '0101');
+
 -- ---------- one person, three apps ----------
 select t.as_user('chand');
 select t.eq('Chand is a customer', (public.ensure_customer_profile('Chand', '+919000000103', null, t.id('city'))).role::text, 'customer');

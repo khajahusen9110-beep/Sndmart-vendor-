@@ -2,6 +2,10 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
@@ -28,6 +32,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -46,29 +52,32 @@ sealed interface AuthUiState {
     data class Deactivated(val vendor: Vendor) : AuthUiState
     /** A staff member of a shop (not its owner): only the staff screens. */
     data class Staff(val me: com.example.data.model.StaffMe) : AuthUiState
-    /** Signed in, but neither a shop owner nor staff: can join a shop with a staff code. */
-    data object NoShop : AuthUiState
+    /** Signed in, but this number has no shop yet: register one, or join a shop with a staff code. */
+    data class NoShop(val phone: String? = null, val otherLogin: String? = null) : AuthUiState
+    /** Filling in the application of a new shop, or correcting one that was sent back. */
+    data object Registering : AuthUiState
 }
 
+/** Everything around the registration form; the answers themselves are in [VendorViewModel.registrationForm]. */
 data class RegistrationUiState(
     val cities: List<City> = emptyList(),
     val storeCategories: List<StoreCategoryOption> = emptyList(),
-    val isLoadingStoreCategories: Boolean = false,
-    val isLoadingCities: Boolean = false,
-    val isRequestingOtp: Boolean = false,
-    val isSubmittingRegistration: Boolean = false,
-    val isOtpSent: Boolean = false,
-    val isOtpVerified: Boolean = false,
-    val authenticatedUserId: String? = null,
-    val isUploadingFoodLicense: Boolean = false,
-    val foodLicenseStoragePath: String? = null,
-    val foodLicenseUploadError: String? = null,
-    val isUploadingAadhar: Boolean = false,
-    val aadharStoragePath: String? = null,
-    val aadharUploadError: String? = null,
-    val registeredVendor: Vendor? = null,
-    val errorMessage: String? = null,
-    val successMessage: String? = null
+    val loadingCities: Boolean = false,
+    val loadingCategories: Boolean = false,
+    /** draft, or rejected / pending when the owner corrects an application that was sent. */
+    val status: String = "draft",
+    val reason: String? = null,
+    val phone: String? = null,
+    /** The owner came back to a form that already had answers. */
+    val resumed: Boolean = false,
+    /** "", saving, saved, failed */
+    val save: String = "",
+    val uploadingLicense: Boolean = false,
+    val uploadingAadhaar: Boolean = false,
+    val licenseError: String? = null,
+    val aadhaarError: String? = null,
+    val submitting: Boolean = false,
+    val error: String? = null
 )
 
 data class DashboardUiState(
@@ -555,6 +564,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
     /** Called from Activity.onStop: background order alerts are delivered by FCM instead. */
     fun onAppStopped() {
         isAppInForeground = false
+        if (_authUiState.value == AuthUiState.Registering) viewModelScope.launch { saveRegistrationNow() }
         stopAutoPolling()
     }
 
@@ -584,7 +594,11 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             // Re-check approval status when a pending/rejected/deactivated vendor returns to the app.
-            is AuthUiState.PendingApproval, is AuthUiState.Rejected, is AuthUiState.Deactivated, is AuthUiState.Staff, AuthUiState.NoShop -> checkSession()
+            is AuthUiState.PendingApproval, is AuthUiState.Rejected, is AuthUiState.Deactivated, is AuthUiState.Staff -> checkSession()
+            // the number is only missing when the welcome screen opened without internet; otherwise keep it (a staff code may be half typed)
+            is AuthUiState.NoShop -> if (state.phone == null) checkSession()
+            // coming back from the photo picker or another app: the form stays as it is
+            AuthUiState.Registering -> {}
             // Initial session check is still running (or user is logged out): nothing to do.
             AuthUiState.Loading, AuthUiState.Unauthenticated -> {}
         }
@@ -668,7 +682,8 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
      * every tab and registers this phone for order alerts; profile refreshes pass false.
      */
     private fun processVendorStatus(vendor: Vendor, loadData: Boolean = true, takeOverDevice: Boolean = false) {
-        if (!vendor.isActive) {
+        // an application that was sent back is switched off too; its owner corrects it, "deactivated" would be a dead end
+        if (!vendor.isActive && !vendor.approvalStatus.equals("rejected", ignoreCase = true)) {
             stopAutoPolling()
             _authUiState.value = AuthUiState.Deactivated(vendor)
             return
@@ -702,7 +717,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun login(email: String, pass: String, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
-            _authUiState.value = AuthUiState.Loading
+            // the login screen shows its own progress; replacing it here would lose the number and the error message
             when (val result = repository.login(email, pass)) {
                 is Resource.Success -> {
                     // A fresh login makes this phone the account's only active device.
@@ -724,15 +739,42 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Login or registration, step 1: a 6-digit code to the number. The result is a message in plain words, or null when it was sent. */
+    fun sendLoginCode(phone: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch { onResult((repository.sendLoginCode(phone) as? Resource.Error)?.message) }
+    }
+
+    /** Step 2: the code is right, so the shop, the staff screens, the saved application or the welcome screen opens. */
+    fun loginWithCode(phone: String, code: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repository.loginWithCode(phone, code)) {
+                is Resource.Success -> { processVendorStatus(r.data, takeOverDevice = true); onResult(null) }
+                is Resource.Error -> {
+                    if (sessionManager.isLoggedIn && isNoVendor(r.message)) { routeNotOwner(); onResult(null) }
+                    // the code was right, only the shop could not be loaded: the code cannot be used twice, so try again without it
+                    else if (sessionManager.isLoggedIn) { checkSession(); onResult(null) }
+                    else onResult(r.message)
+                }
+                Resource.Loading -> {}
+            }
+        }
+    }
+
     private fun isNoVendor(message: String?) = message?.startsWith("No vendor record found") == true
 
-    /** Not a shop owner: staff of a shop, or no shop yet. */
+    /** Not a shop owner: staff of a shop, an application that is not finished, or no shop yet. */
     private suspend fun routeNotOwner() {
         stopAutoPolling()
         val r = repository.websiteRpc("staff_me") { com.example.data.model.StaffMe.from(it) }
         val me = r.getOrNull()
-        _authUiState.value = me?.let { AuthUiState.Staff(it) } ?: AuthUiState.NoShop
-        if (me?.canTables == true) registerStaffPhone()
+        if (me != null) {
+            _authUiState.value = AuthUiState.Staff(me)
+            if (me.canTables) registerStaffPhone()
+            return
+        }
+        val info = repository.registrationGet(start = false).getOrNull()
+        if (info != null && info.status == "draft") openRegistration(info)
+        else _authUiState.value = AuthUiState.NoShop(info?.phone, info?.otherLogin)
     }
 
     /** This phone rings when a guest needs something. */
@@ -744,16 +786,6 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         if (token.isNullOrBlank()) return
         sessionManager.fcmToken = token
         repository.websiteRpc("staff_register_device", mapOf("p_token" to token)) { it }
-    }
-
-    /** A new staff member: makes the account with the shop's code, then signs in with it. */
-    fun staffJoin(phone: String, code: String, password: String, onResult: (String?) -> Unit) {
-        viewModelScope.launch {
-            val r = repository.websiteFunction("vendor-staff-join", mapOf("phone" to phone, "code" to code, "password" to password)) { it }
-            val err = r.exceptionOrNull()?.message
-            if (err != null) { onResult(err); return@launch }
-            login(phone, password) { ok, msg -> onResult(if (ok) null else msg) }
-        }
     }
 
     /** Signed in with an account that exists: joins the shop with the code. */
@@ -796,6 +828,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         val currentVendor = (_authUiState.value as? AuthUiState.Authenticated)?.vendor
             ?: sessionManager.cachedVendor
         val wasStaff = _authUiState.value is AuthUiState.Staff
+        val wasRegistering = _authUiState.value == AuthUiState.Registering
         stopAutoPolling()
         OrderAlarmService.stopAlarm(getApplication())
         _authUiState.value = AuthUiState.Loading
@@ -807,6 +840,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
             }
             // the same for staff: the empty token takes this phone out, and the duty ends
             if (wasStaff) withTimeoutOrNull(8_000L) { repository.websiteRpc("staff_register_device", mapOf("p_token" to "")) { it } }
+            if (wasRegistering) withTimeoutOrNull(8_000L) { saveRegistrationNow() }
             repository.logout()
             resetVendorData()
             _authUiState.value = AuthUiState.Unauthenticated
@@ -2865,362 +2899,118 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
         livePollingJob = null
     }
 
-    // --- Vendor Self-Registration ---
-    fun loadStoreCategories() {
+    // --- Registration of a new hotel or shop: saved on the server while the owner types ---
+    var registrationForm by mutableStateOf(RegistrationForm())
+        private set
+    var registrationStep by mutableIntStateOf(1)
+        private set
+    private var registrationSaveJob: Job? = null
+    private val registrationSaving = Mutex()
+    private var registrationDirty = false
+
+    /** "Register my hotel or shop", or "Correct and send again" on a rejected application. */
+    fun startRegistration(onResult: (String?) -> Unit = {}) {
         viewModelScope.launch {
-            _registrationState.update { it.copy(isLoadingStoreCategories = true) }
-            when (val res = repository.getStoreCategories()) {
-                is Resource.Success -> _registrationState.update { it.copy(storeCategories = res.data, isLoadingStoreCategories = false) }
-                is Resource.Error -> _registrationState.update { it.copy(isLoadingStoreCategories = false) }
-                Resource.Loading -> {}
+            repository.registrationGet(start = true)
+                .onSuccess { info -> if (info.status == "approved") checkSession() else openRegistration(info); onResult(null) }
+                .onFailure { onResult(it.message ?: "That did not work. Please try again.") }
+        }
+    }
+
+    private fun openRegistration(info: RegistrationInfo) {
+        val answers = info.form != RegistrationForm(whatsapp = info.form.whatsapp, ownerName = info.form.ownerName, cityId = info.form.cityId)
+        registrationForm = info.form
+        registrationStep = if (info.status == "draft") info.step else 1
+        registrationDirty = false
+        _registrationState.update { RegistrationUiState(cities = it.cities, storeCategories = it.storeCategories, status = info.status, reason = info.reason, phone = info.phone, resumed = info.status == "draft" && answers) }
+        _authUiState.value = AuthUiState.Registering
+        loadRegistrationLists()
+    }
+
+    fun loadRegistrationLists() {
+        viewModelScope.launch {
+            if (_registrationState.value.cities.isEmpty()) {
+                _registrationState.update { it.copy(loadingCities = true) }
+                val r = repository.getActiveCities()
+                _registrationState.update { it.copy(loadingCities = false, cities = (r as? Resource.Success)?.data ?: it.cities) }
+            }
+            // Sndmart works in one city: nothing to choose
+            _registrationState.value.cities.singleOrNull()?.let { only -> if (registrationForm.cityId == null) changeRegistration { it.copy(cityId = only.id) } }
+        }
+        viewModelScope.launch {
+            if (_registrationState.value.storeCategories.isEmpty()) {
+                _registrationState.update { it.copy(loadingCategories = true) }
+                val r = repository.getStoreCategories()
+                _registrationState.update { it.copy(loadingCategories = false, storeCategories = (r as? Resource.Success)?.data ?: it.storeCategories) }
             }
         }
     }
 
-    fun loadCities() {
-        viewModelScope.launch {
-            _registrationState.update { it.copy(isLoadingCities = true, errorMessage = null) }
-            when (val res = repository.getActiveCities()) {
-                is Resource.Success -> {
-                    _registrationState.update { it.copy(cities = res.data, isLoadingCities = false) }
-                }
-                is Resource.Error -> {
-                    _registrationState.update { it.copy(isLoadingCities = false, errorMessage = res.message) }
-                }
-                Resource.Loading -> {}
-            }
+    fun changeRegistration(change: (RegistrationForm) -> RegistrationForm) {
+        val next = change(registrationForm)
+        if (next == registrationForm) return
+        registrationForm = next
+        registrationDirty = true
+        _registrationState.update { it.copy(error = null) }
+        registrationSaveJob?.cancel()
+        registrationSaveJob = viewModelScope.launch { delay(900); launch { saveRegistrationNow() } }
+    }
+
+    fun goToRegistrationStep(step: Int) {
+        val to = step.coerceIn(1, RegistrationForm.STEPS)
+        if (to == registrationStep) return
+        registrationStep = to
+        registrationDirty = true
+        _registrationState.update { it.copy(error = null) }
+        viewModelScope.launch { saveRegistrationNow() }
+    }
+
+    /** One save at a time, always with the newest answers. An application that was already sent is only changed by sending it again. */
+    private suspend fun saveRegistrationNow() {
+        if (_registrationState.value.status != "draft") return
+        registrationSaving.withLock {
+            if (!registrationDirty) return
+            registrationDirty = false
+            _registrationState.update { it.copy(save = "saving") }
+            val ok = repository.registrationSave(registrationStep, registrationForm).isSuccess
+            if (!ok) registrationDirty = true
+            _registrationState.update { it.copy(save = if (ok) "saved" else "failed") }
         }
     }
 
-    fun requestRegistrationOtp(
-        identifier: String,
-        pass: String,
-        onResult: (Boolean, String?) -> Unit
-    ) {
+    fun uploadRegistrationDocument(license: Boolean, doc: SelectedDocument) {
+        val userId = sessionManager.userId ?: return
         viewModelScope.launch {
-            _registrationState.update { it.copy(isRequestingOtp = true, errorMessage = null) }
-            val cleanId = identifier.trim()
-            val isPhone = !cleanId.contains("@")
-            val formattedPhone = if (isPhone) {
-                val digits = cleanId.filter { it.isDigit() }
-                if (digits.length == 10) "+91$digits" else if (digits.startsWith("91")) "+$digits" else "+91$digits"
-            } else cleanId
-
-            val res = if (isPhone) {
-                repository.signUpWithPhone(formattedPhone, pass)
-            } else {
-                repository.signUp(cleanId, pass)
-            }
-
-            when (res) {
-                is Resource.Success -> {
-                    _registrationState.update {
-                        it.copy(
-                            isRequestingOtp = false,
-                            isOtpSent = true,
-                            successMessage = if (isPhone) "SMS verification OTP sent to $formattedPhone" else "Verification code sent to $cleanId"
-                        )
-                    }
-                    onResult(true, null)
-                }
-                is Resource.Error -> {
-                    _registrationState.update {
-                        it.copy(
-                            isRequestingOtp = false,
-                            errorMessage = res.message
-                        )
-                    }
-                    onResult(false, res.message)
-                }
-                Resource.Loading -> {}
-            }
+            _registrationState.update { if (license) it.copy(uploadingLicense = true, licenseError = null, error = null) else it.copy(uploadingAadhaar = true, aadhaarError = null, error = null) }
+            val name = (if (license) "food-license-" else "aadhar-") + "${System.currentTimeMillis()}.${doc.extension}"
+            val r = repository.uploadKycDocument(userId, name, doc.bytes, doc.mimeType)
+            val problem = (r as? Resource.Error)?.let { android.util.Log.e("VendorViewModel", "Document upload: ${it.message}"); "The photo did not upload. Check the internet and try again." }
+            (r as? Resource.Success)?.data?.let { path -> changeRegistration { if (license) it.copy(licensePath = path) else it.copy(aadhaarPath = path) }; saveRegistrationNow() }
+            _registrationState.update { if (license) it.copy(uploadingLicense = false, licenseError = problem) else it.copy(uploadingAadhaar = false, aadhaarError = problem) }
         }
     }
 
-    fun verifyRegistrationOtp(
-        identifier: String,
-        token: String,
-        onResult: (Boolean, String?, String?) -> Unit = { _, _, _ -> }
-    ) {
+    fun submitRegistration() {
+        if (_registrationState.value.submitting) return
+        registrationSaveJob?.cancel()
         viewModelScope.launch {
-            _registrationState.update { it.copy(isSubmittingRegistration = true, errorMessage = null) }
-            val cleanId = identifier.trim()
-            val isPhone = !cleanId.contains("@")
-            val formattedPhone = if (isPhone) {
-                val digits = cleanId.filter { it.isDigit() }
-                if (digits.length == 10) "+91$digits" else if (digits.startsWith("91")) "+$digits" else "+91$digits"
-            } else cleanId
-
-            val verifyRes = if (isPhone) {
-                repository.verifyPhoneOtp(formattedPhone, token)
-            } else {
-                repository.verifyOtp(cleanId, token)
+            _registrationState.update { it.copy(submitting = true, error = null) }
+            val r = repository.registrationSubmit(registrationForm)
+            if (r.isFailure) { _registrationState.update { it.copy(submitting = false, error = r.exceptionOrNull()?.message ?: "Could not send the application. Please try again.") }; return@launch }
+            registrationDirty = false
+            when (val v = repository.fetchVendorProfile()) {
+                is Resource.Success -> processVendorStatus(v.data)
+                else -> checkSession()
             }
-
-            when (verifyRes) {
-                is Resource.Success -> {
-                    val userId = verifyRes.data.user?.id
-                    if (!userId.isNullOrEmpty()) {
-                        _registrationState.update {
-                            it.copy(
-                                isSubmittingRegistration = false,
-                                isOtpVerified = true,
-                                authenticatedUserId = userId,
-                                successMessage = "Mobile number verified successfully! Please upload KYC documents."
-                            )
-                        }
-                        onResult(true, null, userId)
-                    } else {
-                        val err = "Verification succeeded but user ID is missing"
-                        _registrationState.update { it.copy(isSubmittingRegistration = false, errorMessage = err) }
-                        onResult(false, err, null)
-                    }
-                }
-                is Resource.Error -> {
-                    _registrationState.update {
-                        it.copy(
-                            isSubmittingRegistration = false,
-                            errorMessage = verifyRes.message
-                        )
-                    }
-                    onResult(false, verifyRes.message, null)
-                }
-                Resource.Loading -> {}
-            }
+            _registrationState.update { it.copy(submitting = false) }
         }
     }
 
-    fun uploadKycDocument(
-        userId: String,
-        isFoodLicense: Boolean,
-        fileName: String,
-        bytes: ByteArray,
-        mimeType: String,
-        onResult: (Boolean, String?) -> Unit = { _, _ -> }
-    ) {
+    /** "Save and finish later": the answers stay on the server; the next login with this number opens them again. */
+    fun leaveRegistration() {
         viewModelScope.launch {
-            if (isFoodLicense) {
-                _registrationState.update { it.copy(isUploadingFoodLicense = true, foodLicenseUploadError = null) }
-            } else {
-                _registrationState.update { it.copy(isUploadingAadhar = true, aadharUploadError = null) }
-            }
-
-            when (val res = repository.uploadKycDocument(userId, fileName, bytes, mimeType)) {
-                is Resource.Success -> {
-                    val path = res.data
-                    if (isFoodLicense) {
-                        _registrationState.update {
-                            it.copy(isUploadingFoodLicense = false, foodLicenseStoragePath = path, foodLicenseUploadError = null)
-                        }
-                    } else {
-                        _registrationState.update {
-                            it.copy(isUploadingAadhar = false, aadharStoragePath = path, aadharUploadError = null)
-                        }
-                    }
-                    onResult(true, path)
-                }
-                is Resource.Error -> {
-                    val err = res.message ?: "Document upload failed"
-                    if (isFoodLicense) {
-                        _registrationState.update {
-                            it.copy(isUploadingFoodLicense = false, foodLicenseUploadError = err)
-                        }
-                    } else {
-                        _registrationState.update {
-                            it.copy(isUploadingAadhar = false, aadharUploadError = err)
-                        }
-                    }
-                    onResult(false, err)
-                }
-                Resource.Loading -> {}
-            }
+            withTimeoutOrNull(8_000L) { saveRegistrationNow() }
+            if (_registrationState.value.status == "draft") _authUiState.value = AuthUiState.NoShop(_registrationState.value.phone) else checkSession()
         }
-    }
-
-    fun clearFoodLicenseUpload() {
-        _registrationState.update { it.copy(foodLicenseStoragePath = null, foodLicenseUploadError = null) }
-    }
-
-    fun clearAadharUpload() {
-        _registrationState.update { it.copy(aadharStoragePath = null, aadharUploadError = null) }
-    }
-
-    fun resetOtpSent() {
-        _registrationState.update { it.copy(isOtpSent = false, isOtpVerified = false, errorMessage = null) }
-    }
-
-    fun getEffectiveUserId(): String? {
-        return _registrationState.value.authenticatedUserId?.takeIf { it.isNotBlank() && it != "user" }
-            ?: repository.sessionManager.userId?.takeIf { it.isNotBlank() && it != "user" }
-    }
-
-    fun submitFinalRegistration(
-        ownerName: String,
-        hotelName: String,
-        phone: String,
-        cityId: String,
-        address: String,
-        latitude: Double?,
-        longitude: Double?,
-        openingTime: String,
-        closingTime: String,
-        email: String,
-        foodLicenseDoc: SelectedDocument?,
-        aadharDoc: SelectedDocument?,
-        vendorType: String = "hotel",
-        requestedStoreCategoryId: String? = null,
-        onComplete: (Boolean, String?, Vendor?) -> Unit = { _, _, _ -> }
-    ) {
-        viewModelScope.launch {
-            _registrationState.update { it.copy(isSubmittingRegistration = true, errorMessage = null) }
-
-            // 1. Resolve authentic user ID
-            val effectiveUserId = getEffectiveUserId() ?: run {
-                when (val u = repository.getAuthenticatedUser()) {
-                    is Resource.Success -> u.data.id
-                    else -> null
-                }
-            }
-
-            if (effectiveUserId.isNullOrBlank()) {
-                val err = "Active session expired. Please verify your mobile number OTP again."
-                android.util.Log.e("VendorViewModel", err)
-                _registrationState.update { it.copy(isSubmittingRegistration = false, errorMessage = err) }
-                onComplete(false, err, null)
-                return@launch
-            }
-
-            _registrationState.update { it.copy(authenticatedUserId = effectiveUserId) }
-
-            // 2. Validate City
-            if (cityId.isBlank() || cityId == "city_default") {
-                val err = "Please select a valid City from the dropdown before submitting."
-                android.util.Log.e("VendorViewModel", err)
-                _registrationState.update { it.copy(isSubmittingRegistration = false, errorMessage = err) }
-                onComplete(false, err, null)
-                return@launch
-            }
-
-            // 3. Upload Food License if not already uploaded
-            var foodPath = _registrationState.value.foodLicenseStoragePath
-            if (foodPath.isNullOrBlank()) {
-                if (foodLicenseDoc == null) {
-                    val err = if (vendorType == "hotel") "Please select and upload your Food License document." else "Please select and upload your shop license document."
-                    android.util.Log.e("VendorViewModel", err)
-                    _registrationState.update { it.copy(isSubmittingRegistration = false, errorMessage = err) }
-                    onComplete(false, err, null)
-                    return@launch
-                }
-                _registrationState.update { it.copy(isUploadingFoodLicense = true, foodLicenseUploadError = null) }
-                val safeFileName = "food-license-${System.currentTimeMillis()}.${foodLicenseDoc.extension}"
-                when (val uploadRes = repository.uploadKycDocument(
-                    userId = effectiveUserId,
-                    fileName = safeFileName,
-                    fileBytes = foodLicenseDoc.bytes,
-                    mimeType = foodLicenseDoc.mimeType
-                )) {
-                    is Resource.Success -> {
-                        foodPath = uploadRes.data
-                        _registrationState.update {
-                            it.copy(isUploadingFoodLicense = false, foodLicenseStoragePath = foodPath, foodLicenseUploadError = null)
-                        }
-                    }
-                    is Resource.Error -> {
-                        val err = (if (vendorType == "hotel") "Food License" else "License") + " upload failed: ${uploadRes.message}"
-                        android.util.Log.e("VendorViewModel", err)
-                        _registrationState.update {
-                            it.copy(isUploadingFoodLicense = false, foodLicenseUploadError = uploadRes.message, errorMessage = err, isSubmittingRegistration = false)
-                        }
-                        onComplete(false, err, null)
-                        return@launch
-                    }
-                    Resource.Loading -> {}
-                }
-            }
-
-            // 4. Upload Aadhar Card if not already uploaded
-            var aadharPath = _registrationState.value.aadharStoragePath
-            if (aadharPath.isNullOrBlank()) {
-                if (aadharDoc == null) {
-                    val err = "Please select and upload your Aadhar Card document."
-                    android.util.Log.e("VendorViewModel", err)
-                    _registrationState.update { it.copy(isSubmittingRegistration = false, errorMessage = err) }
-                    onComplete(false, err, null)
-                    return@launch
-                }
-                _registrationState.update { it.copy(isUploadingAadhar = true, aadharUploadError = null) }
-                val safeFileName = "aadhar-${System.currentTimeMillis()}.${aadharDoc.extension}"
-                when (val uploadRes = repository.uploadKycDocument(
-                    userId = effectiveUserId,
-                    fileName = safeFileName,
-                    fileBytes = aadharDoc.bytes,
-                    mimeType = aadharDoc.mimeType
-                )) {
-                    is Resource.Success -> {
-                        aadharPath = uploadRes.data
-                        _registrationState.update {
-                            it.copy(isUploadingAadhar = false, aadharStoragePath = aadharPath, aadharUploadError = null)
-                        }
-                    }
-                    is Resource.Error -> {
-                        val err = "Aadhar Card upload failed: ${uploadRes.message}"
-                        android.util.Log.e("VendorViewModel", err)
-                        _registrationState.update {
-                            it.copy(isUploadingAadhar = false, aadharUploadError = uploadRes.message, errorMessage = err, isSubmittingRegistration = false)
-                        }
-                        onComplete(false, err, null)
-                        return@launch
-                    }
-                    Resource.Loading -> {}
-                }
-            }
-
-            // 5. Submit to database
-            when (val res = repository.submitVendorRegistrationWithPaths(
-                userId = effectiveUserId,
-                ownerName = ownerName,
-                hotelName = hotelName,
-                phone = phone,
-                cityId = cityId,
-                address = address,
-                latitude = latitude,
-                longitude = longitude,
-                openingTime = openingTime,
-                closingTime = closingTime,
-                email = email,
-                foodLicensePath = foodPath,
-                aadharPath = aadharPath,
-                vendorType = vendorType,
-                requestedStoreCategoryId = requestedStoreCategoryId
-            )) {
-                is Resource.Success -> {
-                    _registrationState.update {
-                        it.copy(
-                            isSubmittingRegistration = false,
-                            registeredVendor = res.data,
-                            successMessage = "Application submitted successfully",
-                            errorMessage = null
-                        )
-                    }
-                    onComplete(true, null, res.data)
-                }
-                is Resource.Error -> {
-                    android.util.Log.e("VendorViewModel", "Vendor registration error: ${res.message}")
-                    _registrationState.update {
-                        it.copy(isSubmittingRegistration = false, errorMessage = res.message)
-                    }
-                    onComplete(false, res.message, null)
-                }
-                Resource.Loading -> {}
-            }
-        }
-    }
-
-    fun clearRegistrationMessages() {
-        _registrationState.update { it.copy(errorMessage = null, successMessage = null) }
-    }
-
-    fun resetRegistrationState() {
-        _registrationState.value = RegistrationUiState()
     }
 }

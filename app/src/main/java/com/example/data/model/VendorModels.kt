@@ -11,13 +11,6 @@ data class AuthRequest(
 )
 
 @JsonClass(generateAdapter = true)
-data class SignUpRequest(
-    val email: String? = null,
-    val phone: String? = null,
-    val password: String
-)
-
-@JsonClass(generateAdapter = true)
 data class VerifyOtpRequest(
     val phone: String? = null,
     val email: String? = null,
@@ -52,7 +45,9 @@ data class City(
     val name: String = "",
     val state: String? = null,
     val status: String? = "active",
-    @Json(name = "created_at") val createdAt: String? = null
+    @Json(name = "created_at") val createdAt: String? = null,
+    @Json(name = "center_lat") val centerLat: Double? = null,
+    @Json(name = "center_lng") val centerLng: Double? = null
 )
 
 @JsonClass(generateAdapter = true)

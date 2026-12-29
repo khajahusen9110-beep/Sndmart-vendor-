@@ -34,7 +34,9 @@ import com.example.service.OrderAlarmService
 import com.example.ui.auth.DeactivatedScreen
 import com.example.ui.auth.LoginScreen
 import com.example.ui.auth.PendingApprovalScreen
-import com.example.ui.auth.RegisterRestaurantScreen
+import com.example.ui.auth.NoShopScreen
+import com.example.ui.auth.PhoneLoginScreen
+import com.example.ui.auth.RegisterShopScreen
 import com.example.ui.auth.RejectedScreen
 import com.example.ui.components.BlockingUpdateScreen
 import com.example.ui.components.InAppOrderAlertBanner
@@ -499,9 +501,8 @@ private fun MainVendorAppContent(
     val websiteCategories by viewModel.websiteCategories.collectAsState()
     val websiteDesign by viewModel.websiteDesign.collectAsState()
     val websiteDomain by viewModel.websiteDomain.collectAsState()
-    var showingRegisterScreen by remember { mutableStateOf(false) }
+    var showingPasswordLogin by remember { mutableStateOf(false) }
     var showingForgotScreen by remember { mutableStateOf(false) }
-    var showingStaffJoin by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize().globalTapFeedback()) {
         when (val state = authState) {
@@ -529,13 +530,7 @@ private fun MainVendorAppContent(
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
-                    if (showingRegisterScreen) {
-                        RegisterRestaurantScreen(
-                            viewModel = viewModel,
-                            onNavigateBackToLogin = { showingRegisterScreen = false },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (showingForgotScreen) {
+                    if (showingForgotScreen) {
                         com.example.ui.auth.ForgotPasswordScreen(
                             onRequestOtp = { phone, onResult -> viewModel.requestPasswordResetOtp(phone, onResult) },
                             onReset = { phone, otp, pass, onResult ->
@@ -547,23 +542,23 @@ private fun MainVendorAppContent(
                             onBack = { showingForgotScreen = false },
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else if (showingStaffJoin) {
-                        com.example.ui.staff.StaffJoinScreen(
-                            onJoin = { phone, code, password, onResult -> viewModel.staffJoin(phone, code, password, onResult) },
-                            onBack = { showingStaffJoin = false },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
+                    } else if (showingPasswordLogin) {
                         LoginScreen(
                             onForgotPassword = { showingForgotScreen = true },
-                            onStaffJoin = { showingStaffJoin = true },
-                            onLogin = { email, password, onComplete ->
-                                viewModel.login(email, password, onComplete)
-                            },
-                            onNavigateToRegister = { showingRegisterScreen = true },
+                            onUseCode = { showingPasswordLogin = false },
+                            onLogin = { email, password, onComplete -> viewModel.login(email, password, onComplete) },
                             sessionNotice = sessionNotice,
                             onClearSessionNotice = { viewModel.clearSessionExpiredNotice() },
                             modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        PhoneLoginScreen(
+                            onSendCode = { phone, done -> viewModel.sendLoginCode(phone, done) },
+                            onVerify = { phone, code, done -> viewModel.loginWithCode(phone, code, done) },
+                            onUsePassword = { showingPasswordLogin = true },
+                            sessionNotice = sessionNotice,
+                            onClearSessionNotice = { viewModel.clearSessionExpiredNotice() },
+                            modifier = Modifier.fillMaxSize().statusBarsPadding()
                         )
                     }
                 }
@@ -580,11 +575,27 @@ private fun MainVendorAppContent(
             )
         }
 
-        AuthUiState.NoShop -> {
-            com.example.ui.staff.NoShopScreen(
+        is AuthUiState.NoShop -> {
+            NoShopScreen(
+                phone = state.phone, otherLogin = state.otherLogin,
+                onRegister = { onResult -> viewModel.startRegistration(onResult) },
                 onAccept = { code, onResult -> viewModel.staffAccept(code, onResult) },
                 onLogout = { viewModel.logout() },
                 modifier = modifier.statusBarsPadding()
+            )
+        }
+
+        AuthUiState.Registering -> {
+            val registration by viewModel.registrationState.collectAsStateWithLifecycle()
+            RegisterShopScreen(
+                state = registration, form = viewModel.registrationForm, step = viewModel.registrationStep,
+                onChange = { change -> viewModel.changeRegistration(change) },
+                onStep = { viewModel.goToRegistrationStep(it) },
+                onUpload = { license, doc -> viewModel.uploadRegistrationDocument(license, doc) },
+                onSubmit = { viewModel.submitRegistration() },
+                onLater = { viewModel.leaveRegistration() },
+                onReloadLists = { viewModel.loadRegistrationLists() },
+                modifier = modifier.statusBarsPadding().navigationBarsPadding()
             )
         }
 
@@ -601,6 +612,7 @@ private fun MainVendorAppContent(
             RejectedScreen(
                 vendor = state.vendor,
                 reason = state.vendor.rejectionReason,
+                onCorrect = { onResult -> viewModel.startRegistration(onResult) },
                 onRefresh = { viewModel.refreshStatus() },
                 onLogout = { viewModel.logout() },
                 modifier = modifier

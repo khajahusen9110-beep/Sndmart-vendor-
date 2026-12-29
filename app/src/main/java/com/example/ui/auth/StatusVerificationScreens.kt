@@ -81,7 +81,7 @@ fun PendingApprovalScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Your store application for \"${vendor.name.ifBlank { "your business" }}\" is currently pending review by the Sndmart City Admin team. You will be able to access the vendor portal once approved.",
+                text = "The Sndmart team is checking ${vendor.name.ifBlank { "your shop" }}. You can log in again any time with this number to see the status. When it is approved, your shop opens here.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Slate600,
                 textAlign = TextAlign.Center,
@@ -125,10 +125,13 @@ fun PendingApprovalScreen(
 fun RejectedScreen(
     vendor: Vendor,
     reason: String?,
+    onCorrect: (onResult: (String?) -> Unit) -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var opening by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     if (confirmLogout) {
         com.example.ui.components.ConfirmationDialog(
@@ -169,7 +172,7 @@ fun RejectedScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Application Rejected",
+                text = "Please correct your application",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = PolishRose,
@@ -187,7 +190,7 @@ fun RejectedScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Reason for rejection:",
+                            text = "What Sndmart asks you to correct:",
                             fontWeight = FontWeight.Bold,
                             color = PolishRose,
                             style = MaterialTheme.typography.bodyMedium
@@ -204,7 +207,7 @@ fun RejectedScreen(
             }
 
             Text(
-                text = "Please contact your Sndmart City Admin or Support team for further assistance.",
+                text = "Your answers and documents are still there. Change what is wrong and send the application again.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Slate600,
                 textAlign = TextAlign.Center
@@ -212,17 +215,22 @@ fun RejectedScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Button(
+            problem?.let { Text(it, color = PolishRose, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 10.dp)) }
+            BigButton("Correct and send again", opening) { opening = true; problem = null; onCorrect { p -> opening = false; problem = p } }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
                 onClick = onRefresh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = SprucePrimary)
+                border = BorderStroke(1.dp, PolishBorderLight)
             ) {
                 Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Refresh Status", fontWeight = FontWeight.Bold)
+                Text("Refresh Status", color = Slate800)
             }
 
             Spacer(modifier = Modifier.height(12.dp))

@@ -29,13 +29,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
 
+/** The old way in, for accounts that have a password. New owners and staff use [PhoneLoginScreen]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     onLogin: (identifier: String, password: String, onComplete: (Boolean, String?) -> Unit) -> Unit,
-    onNavigateToRegister: () -> Unit = {},
     onForgotPassword: () -> Unit = {},
-    onStaffJoin: () -> Unit = {},
+    onUseCode: () -> Unit = {},
     sessionNotice: String? = null,
     onClearSessionNotice: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -46,6 +46,7 @@ fun LoginScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember(sessionNotice) { mutableStateOf(sessionNotice) }
     val focusManager = LocalFocusManager.current
+    androidx.activity.compose.BackHandler(enabled = !isLoading) { onUseCode() }
 
     Box(
         modifier = modifier
@@ -86,7 +87,7 @@ fun LoginScreen(
             )
 
             Text(
-                text = "Hotel, Shop & Merchant Portal",
+                text = "For hotels, shops and their staff",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Slate500,
                 textAlign = TextAlign.Center
@@ -108,7 +109,7 @@ fun LoginScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = "Sign In to Your Store",
+                        text = "Log in with a password",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Slate900
@@ -151,7 +152,7 @@ fun LoginScreen(
                             errorMessage = null
                             onClearSessionNotice()
                         },
-                        label = { Text("Vendor Mobile Number") },
+                        label = { Text("Mobile number") },
                         placeholder = { Text("9876543210", color = Slate400) },
                         leadingIcon = {
                             Row(
@@ -258,7 +259,7 @@ fun LoginScreen(
                             )
                         } else {
                             Text(
-                                text = "Sign In",
+                                text = "Log in",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -268,58 +269,9 @@ fun LoginScreen(
 
                     HorizontalDivider(color = PolishBorderLight, modifier = Modifier.padding(vertical = 4.dp))
 
-                    // a shop's staff member with the owner's code
-                    TextButton(onClick = onStaffJoin, modifier = Modifier.fillMaxWidth()) {
-                        Text("Are you staff? Join with a code", color = SprucePrimary, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onUseCode, modifier = Modifier.fillMaxWidth()) {
+                        Text("Log in with a code instead", color = SprucePrimary, fontWeight = FontWeight.SemiBold)
                     }
-
-                    // Self Registration Entry Point
-                    OutlinedButton(
-                        onClick = onNavigateToRegister,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.5.dp, SprucePrimary),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = SpruceContainerLight.copy(alpha = 0.5f),
-                            contentColor = SprucePrimary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AppRegistration,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Register Your Hotel or Shop",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Surface(
-                color = PolishSurfaceLight,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, PolishBorderLight),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Vendor accounts are managed by Sndmart City Admin. Store owners can log in with their assigned credentials.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Slate500,
-                        textAlign = TextAlign.Center,
-                        fontSize = 11.sp
-                    )
                 }
             }
         }

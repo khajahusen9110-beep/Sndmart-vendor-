@@ -17,11 +17,6 @@ interface SupabaseApi {
         @Body request: AuthRequest
     ): Response<AuthResponse>
 
-    @POST("auth/v1/signup")
-    suspend fun signUp(
-        @Body request: SignUpRequest
-    ): Response<AuthResponse>
-
     @POST("auth/v1/verify")
     suspend fun verifyOtp(
         @Body request: VerifyOtpRequest
@@ -32,7 +27,7 @@ interface SupabaseApi {
         @Body request: Map<String, String>
     ): Response<AuthResponse>
 
-    // Sends a login OTP to an existing user's phone (WhatsApp first, SMS as backup: the server's send-sms-hook does it)
+    // Sends a login code to a phone (WhatsApp first, SMS as backup: the server's send-sms-hook does it)
     @POST("auth/v1/otp")
     suspend fun sendPhoneOtp(@Body body: Map<String, @JvmSuppressWildcards Any?>): Response<okhttp3.ResponseBody>
 
@@ -42,12 +37,6 @@ interface SupabaseApi {
 
     @GET("auth/v1/user")
     suspend fun getAuthUser(): Response<AuthUser>
-
-    // Revokes every other session of this user (single-device login); the current session stays.
-    @POST("auth/v1/logout")
-    suspend fun logoutOtherSessions(
-        @Query("scope") scope: String = "others"
-    ): Response<Unit>
 
     // One shop category (its template decides which options the vendor app shows)
     @GET("rest/v1/store_categories")
@@ -67,7 +56,7 @@ interface SupabaseApi {
     // 1.1 Cities table - matching exact query: .from('cities').select('id, name').eq('status', 'active').order('name')
     @GET("rest/v1/cities")
     suspend fun getCities(
-        @Query("select") select: String = "id,name",
+        @Query("select") select: String = "id,name,center_lat,center_lng",
         @Query("status") statusFilter: String? = "eq.active",
         @Query("order") order: String = "name.asc"
     ): Response<List<City>>
@@ -79,24 +68,11 @@ interface SupabaseApi {
         @Query("select") select: String = "id,full_name,phone"
     ): Response<List<Customer>>
 
-    @POST("rest/v1/profiles")
-    @Headers("Prefer: return=representation,resolution=merge-duplicates")
-    suspend fun insertProfile(
-        @Query("on_conflict") onConflict: String = "id",
-        @Body profile: Map<String, @JvmSuppressWildcards Any?>
-    ): Response<List<Map<String, Any>>>
-
     // 2. Vendors table
     @GET("rest/v1/vendors")
     suspend fun getVendorByUserId(
         @Query("user_id") userIdFilter: String = "eq.",
         @Query("select") select: String = "*"
-    ): Response<List<Vendor>>
-
-    @POST("rest/v1/vendors")
-    @Headers("Prefer: return=representation")
-    suspend fun insertVendor(
-        @Body vendor: Map<String, @JvmSuppressWildcards Any?>
     ): Response<List<Vendor>>
 
     @PATCH("rest/v1/vendors")
