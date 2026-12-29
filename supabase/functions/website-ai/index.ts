@@ -11,6 +11,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 //   translate {}                                                        -> Kannada names for products, sizes and groups that have none
 //   photo  {product_id, style: "white" | "studio" | "clean"}         -> the product photo with a new background (ai_photos); the app saves it
 //   chat   {storefront_id, question, history}  (no login: a customer)   -> one answer from what the website shows (ai_chatbot)
+//   health {}  (only with x-push-secret)                                -> does Google accept the key for both models; costs nothing
 // The AI only picks from fixed building blocks (template, colours, font, layout choices, section order, short texts).
 // It never writes code, prices or offers, and nothing is saved here: the vendor sees it first and saves or publishes itself.
 // Every use costs credits (website_channel_settings.ai_costs): the month's credits first, then the bought ones (website_ai_take), also for
@@ -25,6 +26,8 @@ const headers = {
 };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const secret = (name: string) => (Deno.env.get(name) ?? "").trim();
+const TEXT_MODEL = () => secret("WEBSITE_AI_MODEL") || "gemini-3.8-flash";
+const PHOTO_MODEL = () => secret("WEBSITE_AI_IMAGE_MODEL") || "gemini-3.1-flash-lite-image";
 
 // ---------------------------------------------------------------- the building blocks (same lists as website_clean_design)
 const FONTS = ["system", "poppins", "playfair", "lora", "montserrat", "nunito"];
@@ -131,7 +134,7 @@ type Usage = { in: number; out: number; images: number };
 const noUsage = (): Usage => ({ in: 0, out: 0, images: 0 });
 
 async function ask(system: string, prompt: string, schema: unknown, used: Usage): Promise<Answer> {
-  const model = secret("WEBSITE_AI_MODEL") || "gemini-3.8-flash";
+  const model = TEXT_MODEL();
   let inPrompt = false; // the schema goes into the prompt when the AI does not accept it as a setting
   for (let attempt = 1; ; attempt++) {
     let status = 0;
@@ -282,7 +285,7 @@ async function loadPhoto(url: unknown): Promise<{ mime: string; data: string } |
 }
 
 async function editPhoto(photo: { mime: string; data: string }, style: string, name: string, used: Usage): Promise<{ image: { mime: string; data: string } } | { error: "busy" | "setup" | "failed" }> {
-  const model = secret("WEBSITE_AI_IMAGE_MODEL") || "gemini-3.1-flash-lite-image";
+  const model = PHOTO_MODEL();
   const prompt = `This is a product photo of "${name.slice(0, 80)}" for an Indian shop's website. ${style}
 Do not change the product itself: same shape, colours, label, text and size. Do not add any text, logo, price or other items. Square picture.`;
   try {
@@ -341,6 +344,20 @@ const ERR: Record<string, [string, number]> = {
   WEBSITE_SUSPENDED: ["Your website is stopped now. Please contact support.", 409],
 };
 
+/** Asks Google for the details of both models: a free request, so nothing is generated or billed. */
+async function health() {
+  const key = secret("GEMINI_API_KEY");
+  const look = async (model: string) => {
+    if (!key) return { model, status: 0 };
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}`, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(15_000) })
+      .catch(() => null);
+    await res?.body?.cancel();
+    return { model, status: res?.status ?? 0 };
+  };
+  const [text, photo] = await Promise.all([look(TEXT_MODEL()), look(PHOTO_MODEL())]);
+  return { key: !!key, ok: text.status === 200 && photo.status === 200, text, photo };
+}
+
 // ---------------------------------------------------------------- a customer's question on the website (no login)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // deno-lint-ignore no-explicit-any
@@ -384,6 +401,10 @@ Deno.serve(async (req) => {
     admin = createClient(url, secret("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
     const body = await req.json().catch(() => null);
     if (body?.action === "chat") return await chat(admin, req, body);
+    if (body?.action === "health") {
+      const { data: ok } = await admin.rpc("verify_internal_push_secret", { p_secret: req.headers.get("x-push-secret") ?? "" });
+      return ok === true ? reply(await health()) : reply({ error: "Not allowed" }, 401);
+    }
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) return reply({ error: "Please log in again." }, 401);
     const asUser = createClient(url, secret("SUPABASE_ANON_KEY"), { global: { headers: { Authorization: authHeader } } });
