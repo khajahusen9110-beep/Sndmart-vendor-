@@ -279,7 +279,7 @@ select t.eq('riders took the cash; the advance is split', t.money(t.dash('app'))
 select t.eq('cash with the rider', (t.dash('app')->>'cash_rider')::numeric, 105::numeric);
 select t.eq('the wallet part is told apart', (t.dash('app')->>'wallet')::numeric, 8::numeric);
 select t.eq('a bill adds up', (select (x->>'subtotal')::numeric - (x->>'discount')::numeric - (x->>'promo')::numeric + (x->>'delivery_fee')::numeric + (x->>'fees')::numeric - (x->>'wallet')::numeric - (x->>'total')::numeric from t.row_of('app', 'k1') x), 0::numeric);
-select t.eq('labels of closed orders', (t.row_of('app', 'k4')->>'pay') || ' ' || (t.row_of('app', 'k5')->>'pay') || ' ' || (t.row_of('app', 'k6')->>'pay'), 'refunded not_paid cash_due');
+select t.eq('labels of closed orders', (t.row_of('app', 'k4')->>'pay') || ' ' || (t.row_of('app', 'k5')->>'pay') || ' ' || (t.row_of('app', 'k6')->>'pay'), 'paid_cancelled not_paid cash_due'); -- k4 is refunded only when Razorpay has the refund (20261231200000)
 select t.eq('a kirana sees its rider way', t.row_of('app', 'k1')->>'way', 'sndmart');
 select t.eq('its earning: only delivered orders', (t.dash('app')->>'earning')::numeric, (95 + 190)::numeric);
 
