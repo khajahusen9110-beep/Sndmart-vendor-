@@ -35,7 +35,7 @@ private fun shareText(context: Context, text: String) {
 }
 
 private fun copyText(context: Context, text: String) {
-    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("Sndmart", text))
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("Myzaar", text))
 }
 
 @Composable

@@ -62,7 +62,7 @@ fun OwnDeliveryOtpDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Ask the customer for their 4-digit ${if (pickup) "pickup" else "delivery"} OTP. They see it in this order in the Sndmart app or website.",
+                    "Ask the customer for their 4-digit ${if (pickup) "pickup" else "delivery"} OTP. They see it in this order in the Myzaar app or website.",
                     style = MaterialTheme.typography.bodySmall, color = Slate500
                 )
                 OutlinedTextField(
@@ -79,7 +79,7 @@ fun OwnDeliveryOtpDialog(
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 if (cashToCollect) {
                     Text(
-                        "Collect the cash first. You keep it, so Sndmart's commission and fees for this order come out of your wallet.",
+                        "Collect the cash first. You keep it, so Myzaar's commission and fees for this order come out of your wallet.",
                         style = MaterialTheme.typography.bodySmall, color = Orange
                     )
                 }
@@ -92,7 +92,7 @@ fun OwnDeliveryOtpDialog(
                 ) { Text(if (sending) "Sending…" else "Customer can't find it? Send OTP again", fontSize = 13.sp) }
                 info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Slate500) }
                 Text(
-                    "No OTP at all (no phone)? Call Sndmart support. The City Admin can close the order.",
+                    "No OTP at all (no phone)? Call Myzaar support. The City Admin can close the order.",
                     style = MaterialTheme.typography.labelSmall, color = Slate500
                 )
             }

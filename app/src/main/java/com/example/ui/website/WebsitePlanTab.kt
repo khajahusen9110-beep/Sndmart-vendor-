@@ -106,7 +106,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
                     )
                     Text(
                         when {
-                            plan.freeAccess -> "Sndmart gave you this plan for free."
+                            plan.freeAccess -> "Myzaar gave you this plan for free."
                             plan.active -> "Until ${WebsiteMath.niceDate(plan.endsOn)} (${plan.daysLeft ?: 0} days left). ${WebsiteMath.percent(plan.commissionPercent)} per website order."
                             plan.ended -> "The website is still on, but every order now costs ${WebsiteMath.percent(plan.commissionPercent)} and your own domain does not open."
                             else -> "No monthly cost."
@@ -151,7 +151,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
         } else if (plan.onSale) {
             item {
                 PlanCard(if (plan.active) "Extend the plan" else "Take a monthly plan") {
-                    listOf("Lower fee on website orders", "Your own domain, for example biryanihouse.in", "You can remove \"Powered by Sndmart\"").forEach { Text("✓  $it", fontSize = 14.sp) }
+                    listOf("Lower fee on website orders", "Your own domain, for example biryanihouse.in", "You can remove \"Powered by Myzaar\"").forEach { Text("✓  $it", fontSize = 14.sp) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         plan.months.forEach { m -> FilterChip(selected = months == m, onClick = { months = m }, label = { Text(if (m == 1) "1 month" else "$m months") }) }
                     }
@@ -175,7 +175,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
             }
         } else if (!plan.active) item { Text("The monthly plan is coming soon in your city.", color = PlanMuted) }
         if (plan.active) item {
-            PlanCard("\"Powered by Sndmart\"") {
+            PlanCard("\"Powered by Myzaar\"") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Show it at the bottom of the website", modifier = Modifier.weight(1f))
                     Switch(checked = store.badgeEnabled, enabled = !busy, onCheckedChange = { on ->
@@ -193,7 +193,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(p.label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(listOfNotNull(WebsiteMath.niceDate(p.paidOn), when (p.method) { "wallet" -> "Wallet"; "autopay" -> "Auto pay"; "admin" -> "Given by Sndmart"; else -> "UPI" },
+                        Text(listOfNotNull(WebsiteMath.niceDate(p.paidOn), when (p.method) { "wallet" -> "Wallet"; "autopay" -> "Auto pay"; "admin" -> "Given by Myzaar"; else -> "UPI" },
                             if (p.status == "refunded") "refunded" else null).joinToString(" • "), fontSize = 12.sp, color = PlanMuted)
                     }
                     Text(WebsiteMath.rupees(p.amount), fontWeight = FontWeight.Bold)
@@ -218,5 +218,5 @@ private fun PlanCard(title: String, content: @Composable ColumnScope.() -> Unit)
 @Composable
 private fun FeeNote(plan: WebsitePlan) {
     Text((if (plan.paymentFeePercent > 0) "Website orders paid online also have a ${WebsiteMath.percent(plan.paymentFeePercent)} payment gateway fee (on every plan). Cash orders do not. " else "") +
-        "No plan changes the commission on Sndmart app orders.", fontSize = 12.sp, color = PlanMuted)
+        "No plan changes the commission on Myzaar app orders.", fontSize = 12.sp, color = PlanMuted)
 }

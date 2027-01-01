@@ -34,8 +34,8 @@ class OwnDeliveryOtpTest {
     }
 
     @Test fun sendOtpMessages() {
-        assertEquals("OTP sent to the customer's Sndmart app and WhatsApp.", OwnDeliveryOtpSent.parse("""{"ok": true, "app": true, "whatsapp": "template"}""").message)
-        assertEquals("OTP sent to the customer's Sndmart app notifications.", OwnDeliveryOtpSent.parse("""{"ok": true, "app": true, "whatsapp": null}""").message)
+        assertEquals("OTP sent to the customer's Myzaar app and WhatsApp.", OwnDeliveryOtpSent.parse("""{"ok": true, "app": true, "whatsapp": "template"}""").message)
+        assertEquals("OTP sent to the customer's Myzaar app notifications.", OwnDeliveryOtpSent.parse("""{"ok": true, "app": true, "whatsapp": null}""").message)
         assertEquals("Sent just now. You can send again in 42 seconds.", OwnDeliveryOtpSent.parse("""{"ok": false, "reason": "wait", "seconds": 42}""").message)
         assertEquals("Mark the order out for delivery first.", OwnDeliveryOtpSent.parse("""{"ok": false, "reason": "not_ready"}""").message)
     }

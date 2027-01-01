@@ -33,7 +33,7 @@ object PhotoFiles {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "$baseName.jpg")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SndmartVendor")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MyzaarVendor")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val resolver = context.contentResolver

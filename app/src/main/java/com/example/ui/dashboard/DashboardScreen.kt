@@ -75,7 +75,7 @@ fun DashboardScreen(
                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(if (websiteLive) "My Website" else "Create your own website", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        Text(if (websiteLive) (websiteUrl ?: "Your website is on") else if (deliveryMode?.isOwn == true) "Take orders on your own website at your own rates. You deliver them yourself." else "Take orders on your own website at your own rates. Sndmart riders deliver.", fontSize = 12.sp, color = Color(0xFF64748B))
+                        Text(if (websiteLive) (websiteUrl ?: "Your website is on") else if (deliveryMode?.isOwn == true) "Take orders on your own website at your own rates. You deliver them yourself." else "Take orders on your own website at your own rates. Myzaar riders deliver.", fontSize = 12.sp, color = Color(0xFF64748B))
                     }
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF64748B))
                 }

@@ -40,7 +40,7 @@ fun MaintenanceBanner(
     modifier: Modifier = Modifier
 ) {
     val displayMessage = message?.ifBlank { null }
-        ?: "Sndmart is temporarily paused for maintenance — new customer orders are not coming in right now."
+        ?: "Myzaar is temporarily paused for maintenance — new customer orders are not coming in right now."
 
     Surface(
         shape = RoundedCornerShape(16.dp),

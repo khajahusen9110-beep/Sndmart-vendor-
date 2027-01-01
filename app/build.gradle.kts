@@ -16,8 +16,8 @@ android {
     minSdk = 24
     targetSdk = 36
     // Play Store requires a higher versionCode for every uploaded release.
-    versionCode = 14
-    versionName = "1.2.0"
+    versionCode = 15
+    versionName = "1.2.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

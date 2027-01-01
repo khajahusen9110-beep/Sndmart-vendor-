@@ -71,7 +71,7 @@ fun LoginScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.Storefront,
-                    contentDescription = "Sndmart Vendor",
+                    contentDescription = "Myzaar Vendor",
                     tint = SprucePrimary,
                     modifier = Modifier.size(44.dp)
                 )
@@ -80,7 +80,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Sndmart Vendor",
+                text = "Myzaar Vendor",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = Slate900

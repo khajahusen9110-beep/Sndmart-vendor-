@@ -106,7 +106,7 @@ fun BulkImportDialog(
                     Text("1. Get the sample sheet and fill your products in Excel or Google Sheets.\n2. Save it as CSV (or keep it as Excel).\n3. Choose the file here. You will see a preview before anything is added.", fontSize = 13.sp, color = Slate700)
                     Text("Columns: name, price (these two are needed), mrp, unit, category, description, stock, min_order_qty.", fontSize = 12.sp, color = Slate500)
                     readError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-                    OutlinedButton(onClick = { saveSample.launch("sndmart_products_sample.csv") }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                    OutlinedButton(onClick = { saveSample.launch("myzaar_products_sample.csv") }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Get sample sheet")
                     }
                     Button(

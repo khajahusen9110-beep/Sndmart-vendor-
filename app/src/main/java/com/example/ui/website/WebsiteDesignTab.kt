@@ -508,7 +508,7 @@ fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions, onO
                         when (domain.status) {
                             "verified" -> "✓ Connected. Your website opens on this name."
                             "failed" -> "Not connected yet." + (domain.note?.let { " Reason: $it" } ?: "")
-                            else -> if (domain.automatic) "Waiting for the record. Once you add it, we connect the domain by ourselves, usually in 5 to 30 minutes." else "The Sndmart team will connect it. Until then, add the record below."
+                            else -> if (domain.automatic) "Waiting for the record. Once you add it, we connect the domain by ourselves, usually in 5 to 30 minutes." else "The Myzaar team will connect it. Until then, add the record below."
                         },
                         color = if (domain.status == "verified") OkGreen else if (domain.status == "failed") MaterialTheme.colorScheme.error else Muted, fontSize = 13.sp
                     )

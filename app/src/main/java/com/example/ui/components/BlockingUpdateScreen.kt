@@ -47,7 +47,7 @@ fun BlockingUpdateScreen(
     }
 
     val message = updateMessage?.ifBlank { null }
-        ?: "A critical update is required to continue using Sndmart Vendor. Please update to the latest version to ensure order security and compatibility."
+        ?: "A critical update is required to continue using Myzaar Vendor. Please update to the latest version to ensure order security and compatibility."
 
     Surface(
         modifier = modifier.fillMaxSize(),

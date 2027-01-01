@@ -579,10 +579,10 @@ data class OwnDeliveryResult(val ok: Boolean, val reason: String? = null, val tr
 /** Answer of vendor_send_own_delivery_otp ("Send OTP to the customer"), in words for the shop. */
 data class OwnDeliveryOtpSent(val ok: Boolean, val reason: String? = null, val seconds: Int? = null, val whatsapp: String? = null) {
     val message: String get() = when {
-        ok && whatsapp != null -> "OTP sent to the customer's Sndmart app and WhatsApp."
-        ok -> "OTP sent to the customer's Sndmart app notifications."
+        ok && whatsapp != null -> "OTP sent to the customer's Myzaar app and WhatsApp."
+        ok -> "OTP sent to the customer's Myzaar app notifications."
         reason == "wait" -> "Sent just now. You can send again in ${seconds ?: 60} seconds."
-        reason == "limit" -> "OTP already sent 5 times. Ask the customer to open this order in the Sndmart app or website."
+        reason == "limit" -> "OTP already sent 5 times. Ask the customer to open this order in the Myzaar app or website."
         reason == "not_ready" -> "Mark the order out for delivery first."
         reason == "no_customer" -> "This order has no customer account to send the OTP to."
         else -> "Could not send the OTP. Please try again."

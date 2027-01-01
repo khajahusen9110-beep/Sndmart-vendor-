@@ -491,7 +491,7 @@ class VendorViewModel(application: Application) : AndroidViewModel(application) 
                         val setting = settingsRes.data
                         if (setting?.isMaintenanceEnabled == true) {
                             val msg = setting.maintenanceMessage?.ifBlank { null }
-                                ?: "Sndmart is temporarily paused for maintenance — new customer orders are not coming in right now."
+                                ?: "Myzaar is temporarily paused for maintenance — new customer orders are not coming in right now."
                             _maintenanceBannerState.update {
                                 it.copy(
                                     isEnabled = true,

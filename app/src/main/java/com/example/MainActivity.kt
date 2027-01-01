@@ -343,7 +343,7 @@ class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataList
         // Opens the system battery optimization list; the vendor selects Sndmart Vendor → "Don't optimize".
         try {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            Toast.makeText(this, "Select Sndmart Vendor and choose \"Don't optimize\"", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Select Myzaar Vendor and choose \"Don't optimize\"", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             openAppInfo()
         }
@@ -353,7 +353,7 @@ class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataList
         try {
             startActivity(NotificationHelper.fullScreenSettingsIntent(this))
         } catch (e: Exception) {
-            Toast.makeText(this, "Open Settings > Apps > Sndmart Vendor and allow full screen notifications", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Open Settings > Apps > Myzaar Vendor and allow full screen notifications", Toast.LENGTH_LONG).show()
             openAppInfo()
         }
     }

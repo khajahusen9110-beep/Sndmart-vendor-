@@ -82,7 +82,7 @@ fun PhoneLoginScreen(
                 Icon(Icons.Default.Storefront, contentDescription = null, tint = SprucePrimary, modifier = Modifier.size(40.dp))
             }
             Spacer(Modifier.height(14.dp))
-            Text("Sndmart Vendor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Slate900)
+            Text("Myzaar Vendor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Slate900)
             Text("For hotels, shops and their staff", style = MaterialTheme.typography.bodyMedium, color = Slate500, textAlign = TextAlign.Center)
             Spacer(Modifier.height(28.dp))
 
@@ -163,7 +163,7 @@ fun NoShopScreen(
     var error by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize().background(PolishBackgroundLight).imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Spacer(Modifier.height(12.dp))
-        Text("Welcome to Sndmart Vendor", fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, color = Slate900)
+        Text("Welcome to Myzaar Vendor", fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, color = Slate900)
         Text(if (phone != null) "$phone is verified. What do you want to do?" else "What do you want to do?", fontSize = 15.sp, color = Slate600)
         otherLogin?.let {
             Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFF3E0), modifier = Modifier.fillMaxWidth()) {

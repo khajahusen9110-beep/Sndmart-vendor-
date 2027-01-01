@@ -81,7 +81,7 @@ fun PendingApprovalScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "The Sndmart team is checking ${vendor.name.ifBlank { "your shop" }}. You can log in again any time with this number to see the status. When it is approved, your shop opens here.",
+                text = "The Myzaar team is checking ${vendor.name.ifBlank { "your shop" }}. You can log in again any time with this number to see the status. When it is approved, your shop opens here.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Slate600,
                 textAlign = TextAlign.Center,
@@ -190,7 +190,7 @@ fun RejectedScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "What Sndmart asks you to correct:",
+                            text = "What Myzaar asks you to correct:",
                             fontWeight = FontWeight.Bold,
                             color = PolishRose,
                             style = MaterialTheme.typography.bodyMedium
@@ -308,7 +308,7 @@ fun DeactivatedScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Your store account has been deactivated. Please contact Sndmart support or your City Administrator to reactivate your store.",
+                text = "Your store account has been deactivated. Please contact Myzaar support or your City Administrator to reactivate your store.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Slate600,
                 textAlign = TextAlign.Center,

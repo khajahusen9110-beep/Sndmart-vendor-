@@ -23,7 +23,7 @@ fun OptionalUpdateDialog(
     onDismiss: () -> Unit
 ) {
     val displayMessage = message?.ifBlank { null }
-        ?: "A new update for Sndmart Vendor is available with improvements, enhanced stability, and new features."
+        ?: "A new update for Myzaar Vendor is available with improvements, enhanced stability, and new features."
 
     AlertDialog(
         modifier = androidx.compose.ui.Modifier.then(com.example.util.TapFeedbackModifier),

@@ -88,13 +88,13 @@ class OrderDashboardsTest {
 
     @Test fun whoHasTheMoney() {
         assertEquals("The cash is with you.", order("cash_paid", "delivered", "own").payNote)
-        assertEquals("The Sndmart rider took the cash.", order("cash_paid", "delivered", "sndmart", rider = true).payNote)
+        assertEquals("The Myzaar rider took the cash.", order("cash_paid", "delivered", "sndmart", rider = true).payNote)
         assertEquals("Collect it at the table or at the counter.", order("cash_due", "confirmed", "table", table = "Table 2").payNote)
         assertEquals("Collect it when the customer picks up.", order("cash_due", "ready", "pickup").payNote)
-        assertEquals("The Sndmart rider collects it at the door.", order("cash_due", "ready", "sndmart", rider = true).payNote)
+        assertEquals("The Myzaar rider collects it at the door.", order("cash_due", "ready", "sndmart", rider = true).payNote)
         assertEquals("The customer did not finish the payment. Do not prepare it yet.", order("upi_due", "pending", "table", table = "Table 2").payNote)
-        assertEquals("Paid online. It comes to your Sndmart wallet when the order is done.", order("upi_paid", "preparing", "own").payNote)
-        assertEquals("Paid online. Your part is in your Sndmart wallet.", order("upi_paid", "delivered", "own").payNote)
+        assertEquals("Paid online. It comes to your Myzaar wallet when the order is done.", order("upi_paid", "preparing", "own").payNote)
+        assertEquals("Paid online. Your part is in your Myzaar wallet.", order("upi_paid", "delivered", "own").payNote)
     }
 
     @Test fun oneOrder() {

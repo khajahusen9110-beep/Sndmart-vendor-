@@ -115,7 +115,7 @@ private fun Tag(text: String, color: Color) {
 @Composable
 private fun PriceLine(t: WebsiteTier, offer: WebsitePlanOffer?) {
     val price = offer?.price ?: if (t.tier == "free") 0.0 else t.price
-    if (price == null) { Text(if (t.tier == "enterprise") "Talk to Sndmart" else "Coming soon", fontWeight = FontWeight.Bold, color = PlanMuted); return }
+    if (price == null) { Text(if (t.tier == "enterprise") "Talk to Myzaar" else "Coming soon", fontWeight = FontWeight.Bold, color = PlanMuted); return }
     val strike = t.strikePrice?.takeIf { it > price }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val mid = Modifier.align(Alignment.CenterVertically)

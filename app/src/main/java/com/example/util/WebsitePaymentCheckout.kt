@@ -19,7 +19,7 @@ object WebsitePaymentCheckout {
                 put("currency", "INR")
                 put("order_id", order.razorpayOrderId)
             }
-            put("name", "Sndmart")
+            put("name", "Myzaar")
             put("description", order.description)
             val digits = phone.orEmpty().filter { it.isDigit() }.takeLast(10)
             if (digits.length == 10) put("prefill", JSONObject().put("contact", "+91$digits").put("email", "$digits@sndmart.in"))

@@ -112,9 +112,9 @@ fun WebsiteStaffCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Code for $who: $c") },
-            text = { Text("This code works for 48 hours and is shown only once. Send it to $who: open the Sndmart vendor app, tap \"Are you staff? Join with a code\", and enter your number and this code.", fontSize = 14.sp) },
+            text = { Text("This code works for 48 hours and is shown only once. Send it to $who: open the Myzaar vendor app, tap \"Are you staff? Join with a code\", and enter your number and this code.", fontSize = 14.sp) },
             confirmButton = { Button(onClick = {
-                val text = "Code to join as staff in the Sndmart vendor app: $c (valid for 48 hours). Open the app > \"Are you staff? Join with a code\"."
+                val text = "Code to join as staff in the Myzaar vendor app: $c (valid for 48 hours). Open the app > \"Are you staff? Join with a code\"."
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Send the code"))
             }) { Text("Share") } },
             dismissButton = { TextButton(onClick = { code = null }) { Text("Done") } }

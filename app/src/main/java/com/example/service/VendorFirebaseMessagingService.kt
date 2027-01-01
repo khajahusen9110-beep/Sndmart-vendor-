@@ -63,7 +63,7 @@ class VendorFirebaseMessagingService : FirebaseMessagingService() {
 
         val data = message.data
         val orderId = data["orderId"] ?: data["order_id"] ?: data["id"] ?: "order_${System.currentTimeMillis()}"
-        val title = data["title"] ?: message.notification?.title ?: "Sndmart Order Alert"
+        val title = data["title"] ?: message.notification?.title ?: "Myzaar Order Alert"
         val body = data["message"] ?: data["body"] ?: message.notification?.body ?: "You have a new update"
 
         if (orderId == FORCE_LOGOUT_ID) {

@@ -15,7 +15,7 @@ private fun JSONArray?.objs(): List<JSONObject> = this?.let { a -> (0 until a.le
 enum class DashboardKind(val key: String, val title: String, val about: String, val empty: String) {
     TABLE("table", "QR table orders", "Orders that guests place with the QR code on your tables", "No table orders in these days."),
     WEBSITE("website", "Website orders", "Orders from your own website: delivery and pickup", "No website orders in these days."),
-    APP("app", "App orders", "Orders from the Sndmart customer app", "No app orders in these days.")
+    APP("app", "App orders", "Orders from the Myzaar customer app", "No app orders in these days.")
 }
 
 /** Which days a dashboard shows. The days are always counted in India time, up to today. */
@@ -145,19 +145,19 @@ data class DashboardOrder(
     }
     /** One line that explains the payment. */
     val payNote: String get() = when (pay) {
-        "upi_paid" -> if (isOpen) "Paid online. It comes to your Sndmart wallet when the order is done." else "Paid online. Your part is in your Sndmart wallet."
-        "cash_paid" -> if (byRider) "The Sndmart rider took the cash." else "The cash is with you."
-        "cash_due" -> if (byRider) "The Sndmart rider collects it at the door." else if (table != null) "Collect it at the table or at the counter." else if (way == "pickup") "Collect it when the customer picks up." else "Collect it at the door."
+        "upi_paid" -> if (isOpen) "Paid online. It comes to your Myzaar wallet when the order is done." else "Paid online. Your part is in your Myzaar wallet."
+        "cash_paid" -> if (byRider) "The Myzaar rider took the cash." else "The cash is with you."
+        "cash_due" -> if (byRider) "The Myzaar rider collects it at the door." else if (table != null) "Collect it at the table or at the counter." else if (way == "pickup") "Collect it when the customer picks up." else "Collect it at the door."
         "upi_due" -> if (isOpen) "The customer did not finish the payment. Do not prepare it yet." else "The UPI payment did not arrive."
         "refunded" -> "The money went back to the customer."
-        "paid_cancelled" -> "Sndmart returns the money to the customer."
+        "paid_cancelled" -> "Myzaar returns the money to the customer."
         else -> ""
     }
     val wayLabel: String get() = when (way) {
         "table" -> table ?: "Table"
         "pickup" -> "Pickup"
         "own" -> "Your delivery"
-        else -> "Sndmart rider"
+        else -> "Myzaar rider"
     }
 
     companion object {

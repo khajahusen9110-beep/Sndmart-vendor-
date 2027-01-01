@@ -40,24 +40,24 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
                 Text("Loading…", fontSize = 13.sp, color = Muted)
             } else {
                 Text(
-                    if (!mode.cityDelivery) "Sndmart delivery is off in your city now, so you deliver all your orders yourself, from the app and your website. The delivery fee is yours."
-                    else if (own) "You deliver all your orders yourself. No order goes to a Sndmart rider, from the app or your website."
-                    else "Sndmart riders deliver all your orders, from the app and your website.",
+                    if (!mode.cityDelivery) "Myzaar delivery is off in your city now, so you deliver all your orders yourself, from the app and your website. The delivery fee is yours."
+                    else if (own) "You deliver all your orders yourself. No order goes to a Myzaar rider, from the app or your website."
+                    else "Myzaar riders deliver all your orders, from the app and your website.",
                     fontSize = 13.sp, color = Muted
                 )
                 if (mode.cityDelivery) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !own, enabled = !saving, onClick = { if (own) confirm = "sndmart" }, label = { Text("🛵 Sndmart delivery") })
+                        FilterChip(selected = !own, enabled = !saving, onClick = { if (own) confirm = "sndmart" }, label = { Text("🛵 Myzaar delivery") })
                         FilterChip(selected = own, enabled = !saving && mode.canChooseOwn, onClick = { if (!own) confirm = "own" },
                             label = { Text(if (mode.canChooseOwn) "🏠 Own delivery" else "🔒 Own delivery") })
                     }
                     if (!mode.canChooseOwn)
-                        Text("Own delivery needs the City Admin's approval. Ask Sndmart to switch it on for your shop.", fontSize = 12.sp, color = Muted)
+                        Text("Own delivery needs the City Admin's approval. Ask Myzaar to switch it on for your shop.", fontSize = 12.sp, color = Muted)
                 } else {
-                    Text("Mark each order delivered with the customer's 4-digit OTP. We tell you when Sndmart riders are back.", fontSize = 12.sp, color = Muted)
+                    Text("Mark each order delivered with the customer's 4-digit OTP. We tell you when Myzaar riders are back.", fontSize = 12.sp, color = Muted)
                 }
                 if (own && mode.openRiderDeliveries > 0)
-                    Text("${mode.openRiderDeliveries} order(s) placed earlier still go with a Sndmart rider.", fontSize = 12.sp, color = Muted)
+                    Text("${mode.openRiderDeliveries} order(s) placed earlier still go with a Myzaar rider.", fontSize = 12.sp, color = Muted)
                 if (!own && mode.openOwnDeliveries > 0)
                     Text("${mode.openOwnDeliveries} order(s) placed earlier are still yours to deliver.", fontSize = 12.sp, color = Orange)
             }
@@ -67,18 +67,18 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
     confirm?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!saving) confirm = null },
-            title = { Text(if (target == "own") "Deliver all orders yourself?" else "Let Sndmart riders deliver?", fontWeight = FontWeight.Bold) },
+            title = { Text(if (target == "own") "Deliver all orders yourself?" else "Let Myzaar riders deliver?", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (target == "own") {
-                        Text("• No order goes to a Sndmart rider, neither app orders nor website orders.", fontSize = 13.sp)
+                        Text("• No order goes to a Myzaar rider, neither app orders nor website orders.", fontSize = 13.sp)
                         Text("• You see the customer's number and address, and you mark each order out for delivery.", fontSize = 13.sp)
                         Text("• To mark it delivered you type the customer's 4-digit OTP, which they see in their order.", fontSize = 13.sp)
-                        Text("• The delivery fee the customer pays on app orders comes to your wallet. Website orders have no Sndmart delivery charge.", fontSize = 13.sp)
-                        Text("• On cash orders you keep the cash, so Sndmart's commission and fees come out of your wallet. A minus balance is taken from your next earnings.", fontSize = 13.sp)
+                        Text("• The delivery fee the customer pays on app orders comes to your wallet. Website orders have no Myzaar delivery charge.", fontSize = 13.sp)
+                        Text("• On cash orders you keep the cash, so Myzaar's commission and fees come out of your wallet. A minus balance is taken from your next earnings.", fontSize = 13.sp)
                         Text("• This applies to new orders only.", fontSize = 13.sp, color = Muted)
                     } else {
-                        Text("• Sndmart riders deliver your new orders, from the app and your website.", fontSize = 13.sp)
+                        Text("• Myzaar riders deliver your new orders, from the app and your website.", fontSize = 13.sp)
                         Text("• The customer's number stays with the rider on app orders.", fontSize = 13.sp)
                         Text("• Orders you already took to deliver yourself stay yours to deliver.", fontSize = 13.sp, color = Muted)
                     }
@@ -88,7 +88,7 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
                 Button(enabled = !saving, onClick = {
                     saving = true; message = null
                     onSetMode(target) { err -> saving = false; message = err; confirm = null }
-                }) { Text(if (saving) "Saving…" else if (target == "own") "Yes, I deliver" else "Yes, Sndmart delivers") }
+                }) { Text(if (saving) "Saving…" else if (target == "own") "Yes, I deliver" else "Yes, Myzaar delivers") }
             },
             dismissButton = { OutlinedButton(enabled = !saving, onClick = { confirm = null }) { Text("Keep as is") } }
         )

@@ -31,7 +31,7 @@ private val Line = Color(0xFFE2E8F0)
 private val OkGreen = Color(0xFF16A34A)
 
 private fun copy(context: Context, text: String) {
-    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("Sndmart", text))
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("Myzaar", text))
 }
 
 @Composable

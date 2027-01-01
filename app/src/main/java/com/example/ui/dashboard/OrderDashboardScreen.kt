@@ -285,12 +285,12 @@ private fun SummaryTab(kind: DashboardKind, data: OrderDashboard?, message: Stri
         if (d.orders > 0) item {
             DashCard("Your earnings") {
                 Line("You earned (${orders(d.delivered)} done)", money(d.earning), bold = true)
-                if (d.commission > 0) Line("Sndmart fee, already taken off", money(d.commission))
-                if (d.deliveryCharges > 0) Line("Sndmart delivery charge, already taken off", money(d.deliveryCharges))
+                if (d.commission > 0) Line("Myzaar fee, already taken off", money(d.commission))
+                if (d.deliveryCharges > 0) Line("Myzaar delivery charge, already taken off", money(d.deliveryCharges))
                 if (d.discounts > 0) Line("Discounts you gave", money(d.discounts))
                 if (d.deliveryFees > 0) Line("Delivery fees customers paid", money(d.deliveryFees))
                 if (d.refunds > 0) Line("Refunded for returns", money(d.refunds))
-                if (d.wallet > 0) Line("Paid from customers' Sndmart wallets, on top", money(d.wallet))
+                if (d.wallet > 0) Line("Paid from customers' Myzaar wallets, on top", money(d.wallet))
                 HorizontalDivider(color = PolishBorderLight)
                 Line("Average order", money(d.average))
                 Line("Customers", "${d.customers}")
@@ -421,10 +421,10 @@ private fun OrderBill(o: DashboardOrder, onOpenOrder: (String) -> Unit, onOpenTa
     HorizontalDivider(color = PolishBorderLight)
     if (o.subtotal != o.total) Line("Items", money(o.subtotal))
     if (o.discount > 0) Line("Discount", "− ${money(o.discount)}")
-    if (o.promo > 0) Line("Sndmart offer", "− ${money(o.promo)}")
+    if (o.promo > 0) Line("Myzaar offer", "− ${money(o.promo)}")
     if (o.deliveryFee > 0) Line("Delivery fee", money(o.deliveryFee))
     if (o.fees > 0) Line("Handling and platform fee", money(o.fees))
-    if (o.wallet > 0) Line("Paid from the customer's Sndmart wallet", "− ${money(o.wallet)}")
+    if (o.wallet > 0) Line("Paid from the customer's Myzaar wallet", "− ${money(o.wallet)}")
     Line(if (o.isOpen) "Total to pay" else "Total", money(o.total), bold = true)
     if (!o.isClosed && listOf(o.upi, o.cash, o.cashDue, o.upiDue).count { it > 0 } > 1) {
         if (o.upi > 0) Line("Paid online in advance", money(o.upi))
@@ -437,8 +437,8 @@ private fun OrderBill(o: DashboardOrder, onOpenOrder: (String) -> Unit, onOpenTa
     o.refund?.let { Text("${money(it)} was refunded for a return.", fontSize = 12.sp, color = PolishRoseDark) }
     if (!o.isClosed) {
         HorizontalDivider(color = PolishBorderLight)
-        if (o.commission > 0) Line("Sndmart fee, already taken off", money(o.commission))
-        if (o.deliveryCharge > 0) Line("Sndmart delivery charge, already taken off", money(o.deliveryCharge))
+        if (o.commission > 0) Line("Myzaar fee, already taken off", money(o.commission))
+        if (o.deliveryCharge > 0) Line("Myzaar delivery charge, already taken off", money(o.deliveryCharge))
         Line(if (o.isOpen) "You will earn" else "You earned", money(o.earning), bold = true)
     }
     val facts = listOfNotNull(
