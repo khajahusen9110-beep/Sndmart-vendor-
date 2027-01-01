@@ -161,7 +161,7 @@ private fun WebsiteSetup(
                         PlanOption("Free: ${WebsiteMath.percent(rules.commissionPercent)} per website order", "No monthly fee. Address: name.${website.baseDomain}", plan == "commission_5", true) { plan = "commission_5" }
                         Spacer(Modifier.height(8.dp))
                         PlanOption("Growth: ${rs(rules.subscriptionPrice)} per month, ${WebsiteMath.percent(rules.growthCommissionPercent)} per website order",
-                            if (rules.subscriptionPlanEnabled) "Your own domain, no Sndmart badge, WhatsApp offers. You pay after your website is on. Pro is in the Plan tab." else "Coming soon",
+                            if (rules.subscriptionPlanEnabled) "Your own domain, no Myzaar badge, WhatsApp offers. You pay after your website is on. Pro is in the Plan tab." else "Coming soon",
                             plan == "subscription_999", rules.subscriptionPlanEnabled) { plan = "subscription_999" }
                         website.breakEvenOrders?.let {
                             Text("Your average order is ${rs(website.avgOrderValue)}. Growth costs less once you get more than $it website orders a month.",
@@ -169,7 +169,7 @@ private fun WebsiteSetup(
                         }
                         if (rules.paymentFeePercent > 0) Text("Website orders paid online: ${WebsiteMath.percent(rules.paymentFeePercent)} payment gateway fee on every plan. Cash orders have none.",
                             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-                        Text("Sndmart app orders stay at ${rules.appCommissionPercent.toInt()}% commission, whatever plan you pick.",
+                        Text("Myzaar app orders stay at ${rules.appCommissionPercent.toInt()}% commission, whatever plan you pick.",
                             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                     }
                     1 -> {
@@ -187,7 +187,7 @@ private fun WebsiteSetup(
                     2 -> {
                         Text(if (logoUrl.isNullOrBlank()) "Logo: not added yet" else "Logo: added ✓", fontWeight = FontWeight.SemiBold)
                         Text(if (bannerUrl.isNullOrBlank()) "Banner photo: not added yet" else "Banner photo: added ✓", fontWeight = FontWeight.SemiBold)
-                        Text("Your website uses the same logo and banner as the Sndmart app.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+                        Text("Your website uses the same logo and banner as the Myzaar app.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                         TextButton(onClick = onOpenProfile) { Text("Change logo or banner in Store Profile") }
                     }
                     3 -> {
@@ -202,12 +202,12 @@ private fun WebsiteSetup(
                     4 -> DeliveryFeeEditor(feeMode, fee, freeAbove, { feeMode = it }, { fee = it }, { freeAbove = it })
                     5 -> if (deliveryMode?.isOwn == true) {
                         DeliveryModeCard(deliveryMode, onSetDeliveryMode)
-                        Text("You deliver your website orders yourself, so Sndmart takes no delivery charge for them.", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("You deliver your website orders yourself, so Myzaar takes no delivery charge for them.", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                         Text("• The delivery fee your customer pays (your setting) is yours.", fontSize = 14.sp)
                         Text("• Your wallet can go down to ${rs(rules.walletFloor)}. At ${rs(rules.walletFloor)} the website stops taking orders until the balance goes up.", fontSize = 14.sp)
                     } else {
                         DeliveryModeCard(deliveryMode, onSetDeliveryMode)
-                        Text("Sndmart riders deliver your website orders. For each delivered website order Sndmart takes a delivery charge from your wallet:", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("Myzaar riders deliver your website orders. For each delivered website order Myzaar takes a delivery charge from your wallet:", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                         Text("• ${rs(rules.baseCharge)} up to ${rules.baseKm.toInt()} km, then ${rs(rules.perKmAfter)} for every km (5.5 km counts as 6 km).", fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                         Text("• Your wallet can go down to ${rs(rules.walletFloor)}. At ${rs(rules.walletFloor)} the website stops taking orders until the balance goes up.", fontSize = 14.sp)
                         Text("• A minus balance is recovered automatically from your next order earnings. You get an alert at ${rs(rules.walletAlertAt)}.", fontSize = 14.sp)
@@ -249,7 +249,7 @@ private fun CategoryNote(website: MyWebsite, name: String) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("A design for $name is ready", fontWeight = FontWeight.Bold)
             Text("Your website opens with this design. You can change colours, photos and sections later in the Design tab.", fontSize = 13.sp, color = Muted)
-            if (!website.inApp) Text("This category is closed in the Sndmart app in your city right now. Your own website still works and takes orders.", fontSize = 13.sp)
+            if (!website.inApp) Text("This category is closed in the Myzaar app in your city right now. Your own website still works and takes orders.", fontSize = 13.sp)
         }
     }
 }
@@ -270,7 +270,7 @@ private fun PlanOption(title: String, subtitle: String, selected: Boolean, enabl
 
 @Composable
 private fun DeliveryFeeEditor(mode: String, fee: String, freeAbove: String, onMode: (String) -> Unit, onFee: (String) -> Unit, onFreeAbove: (String) -> Unit) {
-    Text("What your website customers pay for delivery. This money is yours; Sndmart's delivery charge to you is separate.", fontSize = 13.sp, color = Muted)
+    Text("What your website customers pay for delivery. This money is yours; Myzaar's delivery charge to you is separate.", fontSize = 13.sp, color = Muted)
     listOf("free" to "Free delivery", "fixed" to "Fixed fee", "free_above" to "Free above an order amount").forEach { (key, label) ->
         Row(Modifier.fillMaxWidth().clickable { onMode(key) }, verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = mode == key, onClick = { onMode(key) })
@@ -378,12 +378,12 @@ private fun WebsiteStatusCard(website: MyWebsite, store: Storefront, saving: Boo
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(when { store.isSuspended -> "Stopped by Sndmart"; store.isLive -> "Website is on"; else -> "Website is paused" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    Text(when { store.isSuspended -> "Stopped by Myzaar"; store.isLive -> "Website is on"; else -> "Website is paused" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                     Text(store.url, color = Blue, fontSize = 13.sp, modifier = Modifier.clickable { uri.openUri(store.url) })
                 }
                 if (!store.isSuspended) Switch(checked = store.isLive, enabled = !saving, onCheckedChange = onToggle)
             }
-            if (store.isSuspended) Text("Reason: ${store.suspendedReason ?: "not given"}. Please contact Sndmart support.", fontSize = 13.sp)
+            if (store.isSuspended) Text("Reason: ${store.suspendedReason ?: "not given"}. Please contact Myzaar support.", fontSize = 13.sp)
             else if (store.isLive && !website.acceptingOrders) Text(website.closedReason ?: "Not taking orders right now.", fontSize = 13.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { clipboard.setText(AnnotatedString(store.url)); onMessage("Link copied") }) { Text("Copy link") }
@@ -466,7 +466,7 @@ private fun DashboardTab(website: MyWebsite, store: Storefront, dashboard: Websi
                 InfoCard("Money") {
                     Text("Sales ${rs(d.sales)} + delivery fees from customers ${rs(d.deliveryFeesCollected)}", fontSize = 13.sp)
                     if (d.discounts > 0) Text("− coupon discounts ${rs(d.discounts)}", fontSize = 13.sp)
-                    Text("− commission ${rs(d.commission)} − Sndmart delivery charges ${rs(d.deliveryCharges)}", fontSize = 13.sp)
+                    Text("− commission ${rs(d.commission)} − Myzaar delivery charges ${rs(d.deliveryCharges)}", fontSize = 13.sp)
                     Text("= ${rs(d.netEarning)} to your wallet", fontWeight = FontWeight.Bold)
                     if (d.tableOrders > 0) Text("${d.tableOrders} ordered at your tables: ${rs(d.tableSales)}.", fontSize = 13.sp, color = Muted)
                     if (d.pickupOrders > 0) Text("${d.pickupOrders} collected at your counter (pickup).", fontSize = 13.sp, color = Muted)
@@ -557,10 +557,10 @@ private fun SettingsTab(website: MyWebsite, store: Storefront, onSave: (Map<Stri
                     label = { Text("Minimum order (₹0 = none)") }, prefix = { Text("₹") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit).take(2) }, singleLine = true,
-                    label = { Text("Deliver up to (km, empty = Sndmart's city limit)") }, suffix = { Text("km") },
+                    label = { Text("Deliver up to (km, empty = Myzaar's city limit)") }, suffix = { Text("km") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 radius.toDoubleOrNull()?.let { km ->
-                    Text("Sndmart's delivery charge at $km km: ${rs(WebsiteMath.deliveryCharge(km, website.rules.baseKm, website.rules.baseCharge, website.rules.perKmAfter))}", fontSize = 12.sp, color = Muted)
+                    Text("Myzaar's delivery charge at $km km: ${rs(WebsiteMath.deliveryCharge(km, website.rules.baseKm, website.rules.baseCharge, website.rules.perKmAfter))}", fontSize = 12.sp, color = Muted)
                 }
             }
         }
@@ -658,7 +658,7 @@ private fun LookTab(
                 Text("Colours, font, template and the website banner are now in the Design tab.", fontSize = 13.sp, color = Muted)
                 Text(if (logoUrl.isNullOrBlank()) "Logo: not added yet" else "Logo: added ✓")
                 Text(if (bannerUrl.isNullOrBlank()) "Banner photo: not added yet" else "Banner photo: added ✓")
-                Text("The website uses the same logo and banner as the Sndmart app.", fontSize = 13.sp, color = Muted)
+                Text("The website uses the same logo and banner as the Myzaar app.", fontSize = 13.sp, color = Muted)
                 TextButton(onClick = onOpenProfile) { Text("Change logo or banner") }
             }
         }
@@ -819,7 +819,7 @@ private fun CustomersTab(customers: List<WebsiteCustomer>, rpc: WebsiteRpc) {
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("People who ordered from your website. Their number is shown when you deliver the order yourself; when a Sndmart rider delivers, it stays with the rider.", fontSize = 13.sp, color = Muted) }
+        item { Text("People who ordered from your website. Their number is shown when you deliver the order yourself; when a Myzaar rider delivers, it stays with the rider.", fontSize = 13.sp, color = Muted) }
         if (customers.isEmpty()) item { Text("No website customers yet. Share your website link to get your first order.", color = Muted) }
         items(customers, key = { it.customerId }) { c ->
             Surface(shape = RoundedCornerShape(12.dp), color = Color.White, border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {

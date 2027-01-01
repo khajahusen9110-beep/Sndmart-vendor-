@@ -74,9 +74,9 @@ fun WebsiteBranchesCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     }
     code?.let { c ->
         AlertDialog(onDismissRequest = {}, title = { Text("Branch code: $c") },
-            text = { Text("Valid for 48 hours and shown only once. The branch owner opens the Sndmart vendor app, goes to Website > Pro tools > Many branches, and enters \"$shopName\" and this code.", fontSize = 14.sp) },
+            text = { Text("Valid for 48 hours and shown only once. The branch owner opens the Myzaar vendor app, goes to Website > Pro tools > Many branches, and enters \"$shopName\" and this code.", fontSize = 14.sp) },
             confirmButton = { Button(onClick = {
-                val text = "Code to join \"$shopName\" as a branch on Sndmart: $c (valid for 48 hours). Vendor app > Website > Pro tools > Many branches."
+                val text = "Code to join \"$shopName\" as a branch on Myzaar: $c (valid for 48 hours). Vendor app > Website > Pro tools > Many branches."
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Send the code"))
             }) { Text("Share") } },
             dismissButton = { TextButton(onClick = { code = null }) { Text("Done") } })

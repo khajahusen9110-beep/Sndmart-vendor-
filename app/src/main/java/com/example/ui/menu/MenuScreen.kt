@@ -2201,7 +2201,7 @@ private fun DiscountAllDialog(onApply: (Int, (Boolean, String) -> Unit) -> Unit,
                     label = { Text("Discount %  (1 to 90)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth()
                 )
-                Text("Items with 30% or more appear in Today's Discounts (best discount first, up to 3 items per hotel). You bear the discount; the Sndmart commission is on the discounted price.", fontSize = 12.sp, color = Slate500)
+                Text("Items with 30% or more appear in Today's Discounts (best discount first, up to 3 items per hotel). You bear the discount; the Myzaar commission is on the discounted price.", fontSize = 12.sp, color = Slate500)
                 message?.let { Text(it, fontSize = 12.sp, color = if (ok) SprucePrimary else MaterialTheme.colorScheme.error) }
             }
         },

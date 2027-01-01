@@ -94,7 +94,7 @@ fun RegisterShopScreen(
         Steps(step, form, ::go)
 
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (state.status == "rejected") Note("Sent back by Sndmart: ${state.reason ?: "please check your details and documents."}", Color(0xFFFFF3E0), Color(0xFF92400E))
+            if (state.status == "rejected") Note("Sent back by Myzaar: ${state.reason ?: "please check your details and documents."}", Color(0xFFFFF3E0), Color(0xFF92400E))
             else if (state.resumed) Note("Welcome back. Your answers are saved, go on from here.", SpruceContainerLight, SprucePrimary)
 
             when (step) {
@@ -103,7 +103,7 @@ fun RegisterShopScreen(
                 else -> {
                     Card {
                         Text("Photos of two documents", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Slate900)
-                        Text("Only the Sndmart team sees them, to check your shop. Take the photo in good light so that every word can be read.", fontSize = 14.sp, color = Slate600)
+                        Text("Only the Myzaar team sees them, to check your shop. Take the photo in good light so that every word can be read.", fontSize = 14.sp, color = Slate600)
                         DocumentRow(if (form.isShop) "Shop licence (trade, GST or FSSAI)" else "Food licence (FSSAI)", Icons.Default.Description, form.licensePath != null, state.uploadingLicense, state.licenseError) { pickLicense.launch("image/*") }
                         DocumentRow("Owner's Aadhaar card", Icons.Default.Badge, form.aadhaarPath != null, state.uploadingAadhaar, state.aadhaarError) { pickAadhaar.launch("image/*") }
                         fileProblem?.let { Text(it, color = PolishRose, fontSize = 13.sp) }
@@ -158,7 +158,7 @@ private fun DetailsStep(state: RegistrationUiState, form: RegistrationForm, edit
             state.storeCategories.map { it.id to if (it.nameKn.isNullOrBlank()) it.name else "${it.name} · ${it.nameKn}" }, onReloadLists) { id -> edit { it.copy(storeCategoryId = id) } }
         Field(if (form.isShop) "Shop name" else "Hotel or restaurant name", form.shopName, KeyboardType.Text) { v -> edit { it.copy(shopName = v.take(120)) } }
         Field("Owner's name", form.ownerName, KeyboardType.Text) { v -> edit { it.copy(ownerName = v.take(80)) } }
-        Field("WhatsApp number", form.whatsapp, KeyboardType.Phone, "Order messages and calls from Sndmart come to this number.") { v -> edit { it.copy(whatsapp = cleanMobile(v)) } }
+        Field("WhatsApp number", form.whatsapp, KeyboardType.Phone, "Order messages and calls from Myzaar come to this number.") { v -> edit { it.copy(whatsapp = cleanMobile(v)) } }
         Pick("City", state.cities.firstOrNull { it.id == form.cityId }?.name, state.loadingCities, state.cities.map { it.id to it.name }, onReloadLists) { id -> edit { it.copy(cityId = id) } }
     }
 }

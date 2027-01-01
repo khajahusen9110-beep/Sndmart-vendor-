@@ -1464,7 +1464,7 @@ class VendorRepository(
                     res.code() == 429 || raw.contains("rate", ignoreCase = true) || raw.contains("too many", ignoreCase = true) ->
                         "Too many OTP requests. Please wait a minute and try again."
                     res.code() == 422 || raw.contains("not allowed", ignoreCase = true) || raw.contains("not found", ignoreCase = true) ->
-                        "This mobile number is not registered with Sndmart Vendor."
+                        "This mobile number is not registered with Myzaar Vendor."
                     else -> "Could not send the OTP right now. Please try again."
                 }
                 Resource.Error(msg, res.code())

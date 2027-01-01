@@ -819,7 +819,7 @@ fun OrdersScreen(
                                 val detailCustPhone = if (!order.showsCustomerContact) null
                                     else contact?.phone ?: order.customer?.phone?.takeIf { it.isNotBlank() } ?: order.customerPhone
                                 if (!order.showsCustomerContact) {
-                                    Text("A Sndmart rider delivers this order, so the customer's number and address stay with the rider.", fontSize = 12.sp, color = Slate500)
+                                    Text("A Myzaar rider delivers this order, so the customer's number and address stay with the rider.", fontSize = 12.sp, color = Slate500)
                                 }
                                 if (!detailCustPhone.isNullOrBlank()) {
                                     Row(
@@ -997,13 +997,13 @@ fun OrdersScreen(
                                                     }
                                                 )
                                                 val photoScope = rememberCoroutineScope()
-                                                val photoName = "SndmartOrder-${order.orderNumber ?: order.id.take(6)}"
+                                                val photoName = "MyzaarOrder-${order.orderNumber ?: order.id.take(6)}"
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     OutlinedButton(
                                                         onClick = {
                                                             photoScope.launch {
                                                                 com.example.util.PhotoFiles.saveToGallery(context, photoUrl!!, photoName)
-                                                                    .onSuccess { Toast.makeText(context, "Photo saved in Gallery (SndmartVendor)", Toast.LENGTH_LONG).show() }
+                                                                    .onSuccess { Toast.makeText(context, "Photo saved in Gallery (MyzaarVendor)", Toast.LENGTH_LONG).show() }
                                                                     .onFailure { Toast.makeText(context, "Could not save the photo: ${it.message}", Toast.LENGTH_LONG).show() }
                                                             }
                                                         },

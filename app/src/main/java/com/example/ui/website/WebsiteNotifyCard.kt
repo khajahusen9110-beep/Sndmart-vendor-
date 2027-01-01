@@ -31,7 +31,7 @@ fun WebsiteNotifyCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("🔔 Offer notifications to customers", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Customers who turn on \"Offer notifications\" on your website get your offer as a Sndmart notification. 1 a day, up to 3 a week.", fontSize = 13.sp, color = Muted)
+            Text("Customers who turn on \"Offer notifications\" on your website get your offer as a Myzaar notification. 1 a day, up to 3 a week.", fontSize = 13.sp, color = Muted)
             val i = info ?: run { if (message == null) LinearProgressIndicator(Modifier.fillMaxWidth()); message?.let { Text(it, color = MaterialTheme.colorScheme.error) }; return@Column }
             if (!i.optBoolean("allowed")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

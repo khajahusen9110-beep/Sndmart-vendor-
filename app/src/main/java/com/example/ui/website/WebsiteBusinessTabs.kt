@@ -92,7 +92,7 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                 listOf(1 to "Today", 7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (d, l) -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(l) }) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("all" to "All orders", "website" to "Website", "app" to "Sndmart app").forEach { (c, l) -> FilterChip(selected = channel == c, onClick = { channel = c }, label = { Text(l, fontSize = 12.sp) }) }
+                listOf("all" to "All orders", "website" to "Website", "app" to "Myzaar app").forEach { (c, l) -> FilterChip(selected = channel == c, onClick = { channel = c }, label = { Text(l, fontSize = 12.sp) }) }
             }
         }
         message?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -104,7 +104,7 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                     Row2("Delivered orders", "${r.orders}")
                     Row2("Item sales", WebsiteMath.rupees(r.itemsSales))
                     if (r.discounts > 0) Row2("Discount", "− ${WebsiteMath.rupees(r.discounts)}")
-                    if (r.commission > 0) Row2("Sndmart commission", "− ${WebsiteMath.rupees(r.commission)}")
+                    if (r.commission > 0) Row2("Myzaar commission", "− ${WebsiteMath.rupees(r.commission)}")
                     if (r.deliveryFees > 0) Row2("Delivery fee from customers", WebsiteMath.rupees(r.deliveryFees))
                     Row2("Your earnings", WebsiteMath.rupees(r.earning), bold = true)
                     Text("Average order ${WebsiteMath.rupees(r.averageOrder)} • UPI ${r.upi}, cash ${r.cash}" + (if (r.cancelled > 0) " • ${r.cancelled} cancel" else "") + (if (r.open > 0) " • ${r.open} in progress" else ""), fontSize = 12.sp, color = Muted)
@@ -119,7 +119,7 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                     } else {
                         Row2("Earnings", WebsiteMath.rupees(r.earning))
                         Row2("Cost of goods", "− ${WebsiteMath.rupees(p.cost)}")
-                        if (p.ownDeliveryCharges > 0) Text("Sndmart's delivery charge for website orders: ${WebsiteMath.rupees(p.ownDeliveryCharges)} (taken from the wallet).", fontSize = 12.sp, color = Muted)
+                        if (p.ownDeliveryCharges > 0) Text("Myzaar's delivery charge for website orders: ${WebsiteMath.rupees(p.ownDeliveryCharges)} (taken from the wallet).", fontSize = 12.sp, color = Muted)
                         Row2("Profit", WebsiteMath.rupees(p.grossProfit), bold = true)
                         if (p.itemsWithoutCost > 0) Text("${p.itemsWithoutCost} sold items have no cost price, so all of their sales count as profit. Enter the cost in the Bills tab.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }

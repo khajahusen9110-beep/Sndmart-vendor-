@@ -78,7 +78,7 @@ fun FullScreenPermissionScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text("1. Tap \"Allow\" below", fontSize = 13.sp, color = Slate700)
-                Text("2. Turn ON \"Allow full screen notifications\" for Sndmart Vendor", fontSize = 13.sp, color = Slate700)
+                Text("2. Turn ON \"Allow full screen notifications\" for Myzaar Vendor", fontSize = 13.sp, color = Slate700)
                 Text("3. Come back to the app", fontSize = 13.sp, color = Slate700)
             }
         }

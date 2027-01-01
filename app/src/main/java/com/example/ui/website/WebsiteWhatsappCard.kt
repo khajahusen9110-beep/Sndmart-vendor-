@@ -31,7 +31,7 @@ fun WebsiteWhatsappCard(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("💬 WhatsApp offer campaign", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text("Your past customers who said yes to WhatsApp offers get your offer and the website link from Sndmart's WhatsApp. 1 customer = 1 message from your recharge. Once every 3 days.", fontSize = 13.sp, color = Muted)
+            Text("Your past customers who said yes to WhatsApp offers get your offer and the website link from Myzaar's WhatsApp. 1 customer = 1 message from your recharge. Once every 3 days.", fontSize = 13.sp, color = Muted)
             val i = info ?: run { if (message == null) LinearProgressIndicator(Modifier.fillMaxWidth()); message?.let { Text(it, color = MaterialTheme.colorScheme.error) }; return@Column }
             if (!i.optBoolean("allowed")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
