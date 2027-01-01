@@ -23,20 +23,3 @@ jobs:
           git add -f app/src/test/screenshots/rename/
           git commit -m "Recorded rename screenshots" || true
           git push origin HEAD:${{ github.ref_name }}
-  # the exact code of the pull request, without the picture test
-  unit:
-    if: github.ref_name == 'screenshots/myzaar-after'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - run: cp .github/gs.sh /tmp/gs.sh
-      - uses: actions/checkout@v4
-        with: { ref: 'feature/rename-myzaar' }
-      - uses: actions/setup-java@v4
-        with: { distribution: 'temurin', java-version: '17' }
-      - run: yes | $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager --licenses > /dev/null
-      - uses: gradle/actions/setup-gradle@v3
-        with: { gradle-version: '9.3.1' }
-      - run: git log -1 --format=%H; bash /tmp/gs.sh
-      - run: gradle testDebugUnitTest assembleRelease --no-daemon

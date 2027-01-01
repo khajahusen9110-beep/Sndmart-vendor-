@@ -14,6 +14,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.sndmartvendor.vmrtxz"
+    manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = ""
     minSdk = 24
     targetSdk = 36
     // Play Store requires a higher versionCode for every uploaded release.
