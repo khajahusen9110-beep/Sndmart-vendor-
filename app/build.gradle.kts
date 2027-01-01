@@ -1,4 +1,5 @@
 plugins {
+  id("io.github.takahirom.roborazzi") version "1.59.0"
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
@@ -58,6 +59,7 @@ android {
     compose = true
     buildConfig = true
   }
+  testOptions { unitTests { isIncludeAndroidResources = true } }
   lint {
     checkReleaseBuilds = false
     abortOnError = false
@@ -111,6 +113,14 @@ dependencies {
   implementation(libs.play.app.update)
   implementation(libs.retrofit)
   testImplementation(libs.junit)
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation("androidx.compose.ui:ui-test-junit4")
+  debugImplementation("androidx.compose.ui:ui-test-manifest")
+  testImplementation("androidx.test:core:1.7.0")
+  testImplementation("androidx.test.ext:junit:1.3.0")
+  testImplementation("org.robolectric:robolectric:4.16.1")
+  testImplementation("io.github.takahirom.roborazzi:roborazzi:1.59.0")
+  testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.59.0")
   // real org.json in local tests (Android's copy is only a stub there), for the JSON parsers
   testImplementation("org.json:json:20240303")
   debugImplementation(libs.androidx.compose.ui.tooling)
