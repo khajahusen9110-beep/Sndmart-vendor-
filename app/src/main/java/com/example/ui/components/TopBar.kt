@@ -8,7 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +34,17 @@ fun VendorTopBar(
     isOpen: Boolean = vendor?.isOpen == true,
     onToggleOpen: ((Boolean) -> Unit)? = null
 ) {
+    // the switch is on every tab, so closing asks once: one stray tap must not stop the orders
+    var askClose by remember { mutableStateOf(false) }
+    if (askClose) ConfirmationDialog(
+        title = "Close the shop?",
+        message = "Customers cannot order until you open it again.",
+        confirmText = "Close shop",
+        dismissText = "Keep open",
+        isDestructive = true,
+        onConfirm = { askClose = false; onToggleOpen?.invoke(false) },
+        onDismiss = { askClose = false }
+    )
     TopAppBar(
         title = {
             Row(
@@ -60,7 +74,7 @@ fun VendorTopBar(
                 }
             }
         },
-        actions = { OpenSwitch(isOpen, onToggleOpen) },
+        actions = { OpenSwitch(isOpen, onToggleOpen?.let { toggle -> { open: Boolean -> if (open) toggle(true) else askClose = true } }) },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = PolishSurfaceLight, titleContentColor = Slate900),
         modifier = modifier
     )
