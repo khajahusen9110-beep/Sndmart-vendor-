@@ -61,21 +61,7 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Sndmart Vendor Brand Icon
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(SpruceContainerLight),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Storefront,
-                    contentDescription = "Myzaar Vendor",
-                    tint = SprucePrimary,
-                    modifier = Modifier.size(44.dp)
-                )
-            }
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.R.drawable.myzaar_logo), contentDescription = null, modifier = Modifier.size(84.dp))
 
             Spacer(modifier = Modifier.height(16.dp))
 

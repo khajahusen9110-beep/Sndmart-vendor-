@@ -56,7 +56,7 @@ internal fun PlanCompare(plan: WebsitePlan) {
     Surface(shape = RoundedCornerShape(20.dp), color = PolishSurfaceLight, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
             Text("Compare all plans", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 4.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 tiers.forEachIndexed { i, t ->
                     Cell(i == current) { Text(short(t.name), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = SprucePrimaryDark, maxLines = 1) }

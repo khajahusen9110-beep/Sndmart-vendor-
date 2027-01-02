@@ -78,9 +78,7 @@ fun PhoneLoginScreen(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
         ) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(SpruceContainerLight), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Storefront, contentDescription = null, tint = SprucePrimary, modifier = Modifier.size(40.dp))
-            }
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.R.drawable.myzaar_logo), contentDescription = null, modifier = Modifier.size(84.dp))
             Spacer(Modifier.height(14.dp))
             Text("Myzaar Vendor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Slate900)
             Text("For hotels, shops and their staff", style = MaterialTheme.typography.bodyMedium, color = Slate500, textAlign = TextAlign.Center)
