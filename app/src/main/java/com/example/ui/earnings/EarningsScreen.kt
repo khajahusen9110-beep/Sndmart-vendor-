@@ -397,6 +397,7 @@ fun EarningsScreen(
                                 fontSize = 16.sp
                             )
                         }
+                        blockReason?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f)) }
                     }
                 }
             }
