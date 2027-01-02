@@ -78,7 +78,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
     if (askStop && auto != null) AlertDialog(
         onDismissRequest = { askStop = false },
         title = { Text("Turn auto pay off?") },
-        text = { Text("Your bank takes no more money. The ${auto.tierName} plan stays${plan.endsOn?.let { " until ${WebsiteMath.niceDate(it)}" } ?: ""}, then you pay it yourself.") },
+        text = { Text("Your bank takes no more money. The ${auto.tierName} plan stays${plan.endsOn?.let { " until ${WebsiteMath.niceDate(it)}" } ?: ""}, then take the plan again to keep it.") },
         confirmButton = {
             TextButton(onClick = { askStop = false; busy = true; message = null; actions.onStopAutopay { err -> busy = false; message = err } }) { Text("Turn off", color = MaterialTheme.colorScheme.error) }
         },
@@ -142,7 +142,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
             item(key = "months") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Choose a plan", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.padding(top = 6.dp))
-                    Text("Pay for how long?", fontSize = 13.sp, color = PlanMuted)
+                    Text("For how long?", fontSize = 13.sp, color = PlanMuted)
                     ChoiceRow(plan.months.map { m -> "$m" to if (m == 1) "month" else "months" }, plan.months.indexOf(months)) { months = plan.months[it] }
                 }
             }

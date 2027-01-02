@@ -148,43 +148,39 @@ private fun PriceLine(t: WebsiteTier, offer: WebsitePlanOffer?) {
     }, fontSize = 13.sp, color = Color(0xFFB4530C), fontWeight = FontWeight.SemiBold)
 }
 
-/** Auto pay or pay once, what it costs today and later, and the button. */
+/**
+ * One plain button with the price for the chosen period. Where the server offers auto pay the button starts it, with one small line that it
+ * renews and can be turned off. Where it does not (switched off, or the amount is above the bank's limit) the same button pays for that period.
+ */
 @Composable
 private fun TierPay(t: WebsiteTier, months: Int, plan: WebsitePlan, busy: Boolean, onPay: (String) -> Unit, onWallet: (String, Double) -> Unit, onAutopay: (Boolean) -> Unit) {
     val kind = if (t.tier == "growth") "plan" else "plan:${t.tier}"
     val q = t.quote(months)
     val auto = plan.autopay
-    if (auto?.tier == t.tier) { Text("Auto pay renews this plan. There is nothing to do.", fontSize = 13.sp, color = PlanGreen, fontWeight = FontWeight.SemiBold); return }
+    if (auto?.tier == t.tier) { Text("This plan renews by itself. There is nothing to do.", fontSize = 13.sp, color = PlanGreen, fontWeight = FontWeight.SemiBold); return }
     val extend = t.current && plan.active
-    val canAuto = plan.autopayAvailable && q.autopay
-    var once by rememberSaveable(t.tier) { mutableStateOf(false) }
+    val renews = plan.autopayAvailable && q.autopay
     val period = if (months == 1) "1 month" else "$months months"
     val every = WebsiteAutopay.every(months)
+    val stepTwo = renews && q.renew > q.amount
 
     Spacer(Modifier.height(4.dp))
-    if (canAuto) ChoiceRow(listOf("Auto pay" to "${rs(q.renew)} $every", "Pay once" to "${rs(q.amount)} for $period"), if (once) 1 else 0) { once = it == 1 }
-    if (canAuto && !once) {
-        val stepTwo = q.renew > q.amount
-        Text(when {
-            extend -> "Nothing to pay today. Your bank pays ${rs(q.renew)} $every, first on ${WebsiteMath.niceDate(plan.endsOn)}."
-            stepTwo -> "Today ${rs(q.amount)} for $period. Then approve auto pay: ${rs(q.renew)} $every."
-            else -> "${rs(q.amount)} today, then ${rs(q.renew)} $every."
-        } + " You approve once in your UPI app and can turn it off at any time.", fontSize = 13.sp)
-        OtherPlanNote(t, plan)
-        PayButton(busy, if (extend) "Turn on auto pay" else if (stepTwo) "Pay ${rs(q.amount)} by UPI" else "Start auto pay: ${rs(q.amount)}") { onAutopay(!extend) }
-        return
-    }
-    if (months > 1 || q.saved > 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val mid = Modifier.align(Alignment.CenterVertically)
-        Text("$period:", fontSize = 14.sp, modifier = mid)
-        if (q.saved > 0) Text(rs(q.regular), fontSize = 14.sp, color = PlanMuted, textDecoration = TextDecoration.LineThrough, modifier = mid)
-        Text(rs(q.amount), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = mid)
-        if (q.saved > 0) Text("you save ${rs(q.saved)}", fontSize = 13.sp, color = PlanGreen, fontWeight = FontWeight.Bold, modifier = mid)
-    }
-    if (extend) Text("Your remaining ${plan.daysLeft ?: 0} days are added.", fontSize = 13.sp, color = PlanMuted) else OtherPlanNote(t, plan)
-    PayButton(busy, "${if (t.current) "Extend" else "Buy"}: ${rs(q.amount)} by UPI") { onPay(kind) }
-    OutlinedButton(enabled = !busy && plan.walletAvailable >= q.amount, modifier = Modifier.fillMaxWidth(), onClick = { onWallet(kind, q.amount) }) {
-        Text("From wallet (${rs(plan.walletAvailable.coerceAtLeast(0.0))})")
+    if (q.saved > 0 && !(renews && extend)) Text("You save ${rs(q.saved)} on $period.", fontSize = 13.sp, color = PlanGreen, fontWeight = FontWeight.Bold)
+    if (!extend) OtherPlanNote(t, plan) else if (!renews) Text("Your remaining ${plan.daysLeft ?: 0} days are added.", fontSize = 13.sp, color = PlanMuted)
+    PayButton(busy, when {
+        renews && extend -> "Keep ${t.name}: ${rs(q.renew)} / $period"
+        stepTwo -> "Get ${t.name}: ${rs(q.amount)} today"
+        extend -> "Extend: ${rs(q.amount)} for $period"
+        else -> "Get ${t.name}: ${rs(q.amount)} / $period"
+    }) { if (renews) onAutopay(!extend) else onPay(kind) }
+    if (renews) Text(when {
+        extend -> "Nothing to pay today. From ${WebsiteMath.niceDate(plan.endsOn)} it renews by itself $every. Turn it off any time."
+        stepTwo -> "Then renews at ${rs(q.renew)} $every. Turn it off any time."
+        else -> "Renews by itself $every. Turn it off any time."
+    }, fontSize = 12.sp, color = PlanMuted)
+    // money already in the shop's wallet can still be used; shown only when it is enough
+    if (plan.walletAvailable >= q.amount) TextButton(enabled = !busy, contentPadding = PaddingValues(0.dp), onClick = { onWallet(kind, q.amount) }) {
+        Text("Use wallet money (${rs(plan.walletAvailable)})", fontSize = 13.sp)
     }
 }
 
@@ -192,7 +188,7 @@ private fun TierPay(t: WebsiteTier, months: Int, plan: WebsitePlan, busy: Boolea
 @Composable
 private fun OtherPlanNote(t: WebsiteTier, plan: WebsitePlan) {
     if (!plan.active || t.current) return
-    Text("The days left on your plan now become days of this plan (by price)." + (plan.autopay?.let { " Auto pay for ${it.tierName} stops." } ?: ""), fontSize = 13.sp, color = PlanMuted)
+    Text("The days left on your plan now become days of this plan (by price)." + (plan.autopay?.let { " ${it.tierName} stops renewing." } ?: ""), fontSize = 13.sp, color = PlanMuted)
 }
 
 @Composable
@@ -225,7 +221,7 @@ internal fun AutopayFailedCard(a: WebsiteAutopay) {
     Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFFCE6E1), border = BorderStroke(1.dp, Color(0xFFF5C9C0)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Auto pay stopped", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFFB3261E))
-            Text("Your bank could not pay ${rs(a.amount)} for ${a.tierName}. Pay below to keep the plan, and turn auto pay on again if you like.", fontSize = 13.sp)
+            Text("Your bank could not pay ${rs(a.amount)} for ${a.tierName}. Choose your plan below to keep it.", fontSize = 13.sp)
         }
     }
 }
