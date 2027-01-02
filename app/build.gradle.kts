@@ -1,4 +1,5 @@
 plugins {
+  id("io.github.takahirom.roborazzi") version "1.59.0"
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
@@ -11,7 +12,10 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  testOptions { unitTests { isIncludeAndroidResources = true } }
+
   defaultConfig {
+    manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = ""
     applicationId = "com.aistudio.sndmartvendor.vmrtxz"
     minSdk = 24
     targetSdk = 36
@@ -82,6 +86,14 @@ configurations.all {
 }
 
 dependencies {
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation("androidx.compose.ui:ui-test-junit4")
+  debugImplementation("androidx.compose.ui:ui-test-manifest")
+  testImplementation("androidx.test:core:1.7.0")
+  testImplementation("androidx.test.ext:junit:1.3.0")
+  testImplementation("org.robolectric:robolectric:4.16.1")
+  testImplementation("io.github.takahirom.roborazzi:roborazzi:1.59.0")
+  testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.59.0")
   implementation(libs.razorpay.checkout)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
