@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.sp
 import com.example.util.WebsiteMath
 import org.json.JSONObject
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 /** A WhatsApp offer to the shop's own customers who said yes to WhatsApp offers; one message per customer from the shop's recharge. */
 @Composable

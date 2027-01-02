@@ -186,7 +186,7 @@ fun RejectedScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     color = PolishRoseLight,
-                    border = BorderStroke(1.dp, Color(0xFFFFCDD2))
+                    border = BorderStroke(1.dp, Color(0xFFF5C9C0))
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(

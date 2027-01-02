@@ -32,7 +32,7 @@ data class ProductDetailsActions(
     val onSave: (productId: String, details: ProductDetails, onDone: (String?) -> Unit) -> Unit
 )
 
-private val Muted = Color(0xFF64748B)
+private val Muted = Color(0xFF66736A)
 
 /** More photos (5) and details (size, material, warranty…) of one product. */
 @Composable
@@ -104,7 +104,7 @@ fun ProductDetailsForm(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             d.photos.forEach { url ->
                 Box(Modifier.size(72.dp)) {
-                    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
+                    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color(0xFFF4F0E4), RoundedCornerShape(10.dp)))
                     Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(24.dp).clickable { onChange(d.copy(photos = d.photos - url)) }) {
                         Box { Text("×", color = Color.White, modifier = Modifier.align(Alignment.Center)) }
                     }

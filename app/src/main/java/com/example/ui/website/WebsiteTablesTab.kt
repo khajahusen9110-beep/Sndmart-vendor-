@@ -39,9 +39,9 @@ import com.example.util.WebsiteMath
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val Good = Color(0xFF15803D)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val Good = Color(0xFF0E4F30)
 
 @Composable
 private fun Box1(content: @Composable ColumnScope.() -> Unit) = Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
@@ -293,7 +293,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.security(d: WebsiteTa
     item {
         Box1 {
             Text("🛡️ Protection against fake orders", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-            Text(if (d.stopped == 0) "No fake order in the last 7 days." else "${d.stopped} fake or unsafe ${if (d.stopped == 1) "order" else "orders"} stopped in the last 7 days.", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (d.stopped == 0) Good else Color(0xFFC2410C))
+            Text(if (d.stopped == 0) "No fake order in the last 7 days." else "${d.stopped} fake or unsafe ${if (d.stopped == 1) "order" else "orders"} stopped in the last 7 days.", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (d.stopped == 0) Good else Color(0xFFB4530C))
             Text("A phone can fake its position. The sure protection is your staff: they look at the table, or tell the guest the 4-digit table code. The code changes after every bill.", fontSize = 13.sp, color = Muted)
         }
     }

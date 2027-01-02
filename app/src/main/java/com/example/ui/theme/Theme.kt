@@ -2,6 +2,9 @@ package com.example.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -13,6 +16,12 @@ import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
+
+/** Soft, round corners everywhere. */
+private val BrandShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp),
+)
 
 private val DarkColorScheme = darkColorScheme(
     primary = SprucePrimaryLight,
@@ -49,7 +58,12 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = PolishSurfaceVariantLight,
     onBackground = Slate900,
     onSurface = Slate900,
-    onSurfaceVariant = Slate500,
+    onSurfaceVariant = Slate600,
+    outline = Color(0xFFDBD3C1),
+    outlineVariant = PolishBorderLight,
+    // dialogs, menus and sheets stay white on the cream page
+    surfaceContainerLowest = PolishSurfaceLight, surfaceContainerLow = PolishSurfaceLight, surfaceContainer = PolishSurfaceLight,
+    surfaceContainerHigh = PolishSurfaceLight, surfaceContainerHighest = PolishSurfaceVariantLight,
     error = PolishRose,
     onError = Color.White
 )
@@ -81,6 +95,7 @@ fun MyApplicationTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = BrandShapes,
         content = content
     )
 }

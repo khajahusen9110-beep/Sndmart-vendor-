@@ -35,12 +35,12 @@ import com.example.ui.LocalVendorLabels
 import com.example.ui.delivery.DeliveryModeCard
 import kotlinx.coroutines.delay
 
-private val Blue = Color(0xFF2563EB)
-private val Green = Color(0xFF16A34A)
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val Amber = Color(0xFFFEF3C7)
-private val Rose = Color(0xFFFEE2E2)
+private val Blue = Color(0xFF1B6670)
+private val Green = Color(0xFF177A48)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val Amber = Color(0xFFFBE9B7)
+private val Rose = Color(0xFFFCE6E1)
 
 private fun rs(v: Double): String = WebsiteMath.rupees(v)
 
@@ -245,7 +245,7 @@ private fun WebsiteSetup(
 /** The shop starts with a design made for its category, also where the city has not opened that category in the Sndmart app. */
 @Composable
 private fun CategoryNote(website: MyWebsite, name: String) {
-    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEFF6FF), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFE1EFF0), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("A design for $name is ready", fontWeight = FontWeight.Bold)
             Text("Your website opens with this design. You can change colours, photos and sections later in the Design tab.", fontSize = 13.sp, color = Muted)
@@ -373,7 +373,7 @@ private fun WebsiteStatusCard(website: MyWebsite, store: Storefront, saving: Boo
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val uri = LocalUriHandler.current
-    Surface(shape = RoundedCornerShape(16.dp), color = when { store.isSuspended -> Rose; store.isLive && website.acceptingOrders -> Color(0xFFDCFCE7); else -> Amber },
+    Surface(shape = RoundedCornerShape(16.dp), color = when { store.isSuspended -> Rose; store.isLive && website.acceptingOrders -> Color(0xFFDDEFE0); else -> Amber },
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

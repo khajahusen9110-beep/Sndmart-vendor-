@@ -94,7 +94,7 @@ fun RegisterShopScreen(
         Steps(step, form, ::go)
 
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (state.status == "rejected") Note("Sent back by Myzaar: ${state.reason ?: "please check your details and documents."}", Color(0xFFFFF3E0), Color(0xFF92400E))
+            if (state.status == "rejected") Note("Sent back by Myzaar: ${state.reason ?: "please check your details and documents."}", Color(0xFFFFF0E2), Color(0xFF8A4B00))
             else if (state.resumed) Note("Welcome back. Your answers are saved, go on from here.", SpruceContainerLight, SprucePrimary)
 
             when (step) {
@@ -182,7 +182,7 @@ private fun LocationStep(state: RegistrationUiState, form: RegistrationForm, edi
                 edit { it.copy(latitude = lat, longitude = lng, address = if (address.isNotBlank() && (it.address.isBlank() || it.address == before)) address.take(400) else it.address) }
             }
         )
-        Text(if (form.latitude != null) "The place is set." else "The place is not set yet.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (form.latitude != null) SprucePrimary else Color(0xFFB45309))
+        Text(if (form.latitude != null) "The place is set." else "The place is not set yet.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (form.latitude != null) SprucePrimary else Color(0xFF8A4B00))
         OutlinedTextField(value = form.address, onValueChange = { v -> edit { it.copy(address = v.take(400)) } }, label = { Text("Full address") }, minLines = 2, maxLines = 4,
             colors = polishTextFieldColors(), shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
     }
@@ -219,7 +219,7 @@ private fun Steps(step: Int, form: RegistrationForm, go: (Int) -> Unit) {
 
 @Composable
 private fun SavedMark(save: String) {
-    val (label, color) = when (save) { "saving" -> "Saving…" to Slate400; "saved" -> "Saved" to SprucePrimary; "failed" -> "Not saved yet" to Color(0xFFB45309); else -> return }
+    val (label, color) = when (save) { "saving" -> "Saving…" to Slate400; "saved" -> "Saved" to SprucePrimary; "failed" -> "Not saved yet" to Color(0xFF8A4B00); else -> return }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (save == "saved") Icon(Icons.Default.CloudDone, contentDescription = null, tint = color, modifier = Modifier.size(16.dp).padding(end = 2.dp))
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color)

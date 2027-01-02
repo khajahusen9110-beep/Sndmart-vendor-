@@ -22,8 +22,8 @@ import coil.compose.AsyncImage
 import com.example.data.model.VendorQuote
 import kotlinx.coroutines.delay
 
-private val Blue = Color(0xFF2563EB)
-private val Muted = Color(0xFF64748B)
+private val Blue = Color(0xFF1B6670)
+private val Muted = Color(0xFF66736A)
 
 /** Price requests from customers for custom work: send a price per piece, or decline. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,12 +55,12 @@ fun QuotesScreen(
                 error?.let { item { Text("$it (tap to retry)", color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onRefresh)) } }
                 if (shown.isEmpty()) item { Text(if (tab == 0) "No requests waiting. Customers ask for a price on products marked “Price by quote”." else "Nothing here.", color = Muted) }
                 items(shown, key = { it.id }) { q ->
-                    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE2E8F0)), modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFECE5D5)), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${q.productName}${q.variantLabel?.let { " - $it" } ?: ""} × ${q.quantity}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Surface(shape = RoundedCornerShape(8.dp), color = if (q.status == "requested") Color(0xFFFEF3C7) else Color(0xFFDBEAFE)) {
-                                    Text(q.statusLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (q.status == "requested") Color(0xFF92400E) else Color(0xFF1D4ED8), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                Surface(shape = RoundedCornerShape(8.dp), color = if (q.status == "requested") Color(0xFFFBE9B7) else Color(0xFFE1EFF0)) {
+                                    Text(q.statusLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (q.status == "requested") Color(0xFF8A4B00) else Color(0xFF1B6670), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }
                             Text(q.customerName, fontSize = 12.sp, color = Muted)
@@ -71,7 +71,7 @@ fun QuotesScreen(
                                 else Text("📷 Loading photo…", fontSize = 12.sp, color = Muted)
                             }
                             q.quotedUnitPrice?.let { Text("Your price: ₹${"%.0f".format(it)} per piece · total ₹${"%.0f".format(it * q.quantity)}", fontWeight = FontWeight.Bold, color = Blue) }
-                            if (q.status == "accepted") Text("The customer accepted. They will place the order.", fontSize = 12.sp, color = Color(0xFF166534), fontWeight = FontWeight.SemiBold)
+                            if (q.status == "accepted") Text("The customer accepted. They will place the order.", fontSize = 12.sp, color = Color(0xFF0E4F30), fontWeight = FontWeight.SemiBold)
                             if (q.basePrice != null && q.status == "requested") Text("Listed price: ₹${"%.0f".format(q.basePrice)} (a guide)", fontSize = 12.sp, color = Muted)
                             if (q.status == "requested" || q.status == "quoted") Button(onClick = { answering = q }, colors = ButtonDefaults.buttonColors(containerColor = Blue), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text(if (q.status == "requested") "Send price" else "Change price", fontWeight = FontWeight.Bold)

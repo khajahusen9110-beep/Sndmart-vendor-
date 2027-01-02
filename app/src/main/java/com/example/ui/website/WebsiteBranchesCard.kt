@@ -18,9 +18,9 @@ import com.example.data.model.Branches
 import com.example.util.WebsiteMath
 import org.json.JSONObject
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 private fun nums(n: BranchNumbers) = "Today ${n.todayOrders} orders, Rs ${WebsiteMath.plain(n.todaySales)} · 7 days ${n.weekOrders} orders, Rs ${WebsiteMath.plain(n.weekSales)}" +
     if (n.open > 0) " · ${n.open} in progress" else ""

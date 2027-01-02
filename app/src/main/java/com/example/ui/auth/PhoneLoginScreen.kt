@@ -78,9 +78,7 @@ fun PhoneLoginScreen(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
         ) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(SpruceContainerLight), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Storefront, contentDescription = null, tint = SprucePrimary, modifier = Modifier.size(40.dp))
-            }
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.R.drawable.myzaar_logo), contentDescription = null, modifier = Modifier.size(84.dp))
             Spacer(Modifier.height(14.dp))
             Text("Myzaar Vendor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Slate900)
             Text("For hotels, shops and their staff", style = MaterialTheme.typography.bodyMedium, color = Slate500, textAlign = TextAlign.Center)
@@ -96,8 +94,8 @@ fun PhoneLoginScreen(
                     )
                     (error ?: sessionNotice)?.let {
                         val notice = error == null
-                        Surface(shape = RoundedCornerShape(12.dp), color = if (notice) Color(0xFFFFF3E0) else PolishRoseLight, modifier = Modifier.fillMaxWidth()) {
-                            Text(it, color = if (notice) Color(0xFFB45309) else PolishRose, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(12.dp))
+                        Surface(shape = RoundedCornerShape(12.dp), color = if (notice) Color(0xFFFFF0E2) else PolishRoseLight, modifier = Modifier.fillMaxWidth()) {
+                            Text(it, color = if (notice) Color(0xFF8A4B00) else PolishRose, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(12.dp))
                         }
                     }
                     if (!codeSent) {
@@ -166,8 +164,8 @@ fun NoShopScreen(
         Text("Welcome to Myzaar Vendor", fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, color = Slate900)
         Text(if (phone != null) "$phone is verified. What do you want to do?" else "What do you want to do?", fontSize = 15.sp, color = Slate600)
         otherLogin?.let {
-            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFF3E0), modifier = Modifier.fillMaxWidth()) {
-                Text("A shop with this contact number is already there. It logs in with the number ending in $it. Log out and use that number.", fontSize = 14.sp, color = Color(0xFF92400E), modifier = Modifier.padding(14.dp))
+            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFF0E2), modifier = Modifier.fillMaxWidth()) {
+                Text("A shop with this contact number is already there. It logs in with the number ending in $it. Log out and use that number.", fontSize = 14.sp, color = Color(0xFF8A4B00), modifier = Modifier.padding(14.dp))
             }
         }
         error?.let { Surface(shape = RoundedCornerShape(12.dp), color = PolishRoseLight, modifier = Modifier.fillMaxWidth()) { Text(it, color = PolishRose, fontSize = 14.sp, modifier = Modifier.padding(12.dp)) } }

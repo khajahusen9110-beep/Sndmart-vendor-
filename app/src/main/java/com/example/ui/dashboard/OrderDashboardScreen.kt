@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
 // Where the money is, the same three colours everywhere on these screens
 private val UpiColor = PolishBlue
 private val CashColor = PolishEmeraldDark
-private val PendingColor = Color(0xFFD97706)
+private val PendingColor = Color(0xFFB4530C)
 
 fun dashboardIcon(kind: DashboardKind): ImageVector = when (kind) {
     DashboardKind.TABLE -> Icons.Filled.QrCode2
@@ -376,9 +376,9 @@ private fun OrdersTab(
 @Composable
 private fun PayChip(o: DashboardOrder) {
     val (ink, back, icon) = when (o.pay) {
-        "upi_paid" -> Triple(Color(0xFF075985), PolishBlueLight, Icons.Filled.CheckCircle)
+        "upi_paid" -> Triple(Color(0xFF12474E), PolishBlueLight, Icons.Filled.CheckCircle)
         "cash_paid" -> Triple(PolishEmeraldDark, PolishEmeraldLight, Icons.Filled.Payments)
-        "cash_due", "upi_due" -> Triple(Color(0xFF92400E), PolishAmberLight, Icons.Filled.Schedule)
+        "cash_due", "upi_due" -> Triple(Color(0xFF8A4B00), PolishAmberLight, Icons.Filled.Schedule)
         "paid_cancelled" -> Triple(PolishRoseDark, PolishRoseLight, Icons.Filled.Warning)
         else -> Triple(Slate600, Slate100, Icons.Filled.Block)
     }

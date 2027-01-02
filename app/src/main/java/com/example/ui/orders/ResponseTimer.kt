@@ -36,8 +36,8 @@ fun ResponseTimer(order: Order, modifier: Modifier = Modifier) {
     LaunchedEffect(order.id) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     val left = responseSecondsLeft(order, now) ?: return
     val urgent = left < 5 * 60
-    val bg = if (left <= 0) Color(0xFFFEE2E2) else if (urgent) Color(0xFFFFEDD5) else Color(0xFFEFF6FF)
-    val fg = if (left <= 0) Color(0xFF991B1B) else if (urgent) Color(0xFFC2410C) else Color(0xFF1D4ED8)
+    val bg = if (left <= 0) Color(0xFFFCE6E1) else if (urgent) Color(0xFFFFE3CC) else Color(0xFFE1EFF0)
+    val fg = if (left <= 0) Color(0xFF8C1D18) else if (urgent) Color(0xFFB4530C) else Color(0xFF1B6670)
     Surface(shape = RoundedCornerShape(10.dp), color = bg, modifier = modifier.fillMaxWidth().testTag("response_timer")) {
         Text(
             text = if (left <= 0) "Time is up: this order is being cancelled" else "Accept or reject within ${formatMinSec(left)}, or the order is cancelled",

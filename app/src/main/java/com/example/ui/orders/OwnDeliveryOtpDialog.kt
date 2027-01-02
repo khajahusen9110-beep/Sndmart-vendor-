@@ -31,7 +31,7 @@ import com.example.ui.theme.PolishEmeraldDark
 import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate900
 
-private val Orange = Color(0xFFEA580C)
+private val Orange = Color(0xFFD9660F)
 
 /** Only digits, at most 4: what the OTP box keeps from whatever was typed or pasted. */
 internal fun cleanOtpInput(raw: String): String = raw.filter { it.isDigit() }.take(4)

@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 
 val ORDER_STATUS_FILTERS = listOf(
     "ALL" to "All",
-    "CONFIRMED" to "Confirmed",
+    "CONFIRMED" to "New",
     "SCHEDULED" to "Scheduled",
     "PREPARING" to "Preparing",
     "READY" to "Ready",
@@ -166,7 +166,7 @@ fun OrdersScreen(
             OutlinedTextField(
                 value = localSearchText,
                 onValueChange = { localSearchText = it },
-                placeholder = { Text("Search by order #, customer, phone...", fontSize = 13.sp) },
+                placeholder = { Text("Search order, name or phone", fontSize = 14.sp, maxLines = 1) },
                 leadingIcon = {
                     Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = Slate400, modifier = Modifier.size(18.dp))
                 },
@@ -365,24 +365,24 @@ fun OrdersScreen(
                                         color = Slate900
                                     )
                                     if (order.isWebsiteOrder) {
-                                        Surface(color = Color(0xFFDBEAFE), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF2563EB))) {
-                                            Text("🌐 Website", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                                        Surface(color = Color(0xFFE1EFF0), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF1B6670))) {
+                                            Text("🌐 Website", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B6670))
                                         }
                                     }
                                     if (order.isTable) {
-                                        Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF16A34A))) {
-                                            Text("🍽️ ${order.table_name}", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
+                                        Surface(color = Color(0xFFDDEFE0), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF177A48))) {
+                                            Text("🍽️ ${order.table_name}", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0E4F30))
                                         }
-                                        if (order.mustCheckGuest) Surface(color = Color(0xFFFFFBEB), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFF59E0B))) {
-                                            Text("👀 Check the guest", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC2410C))
+                                        if (order.mustCheckGuest) Surface(color = Color(0xFFFFF7E6), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFF0931B))) {
+                                            Text("👀 Check the guest", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB4530C))
                                         }
                                     } else if (order.isPickup) {
-                                        Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF9333EA))) {
-                                            Text("🛍️ Pickup", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7E22CE))
+                                        Surface(color = Color(0xFFEFE8F7), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF6B4FA0))) {
+                                            Text("🛍️ Pickup", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5A3F8A))
                                         }
                                     } else if (order.isOwnDelivery) {
-                                        Surface(color = Color(0xFFFFEDD5), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFEA580C))) {
-                                            Text("🛵 Own delivery", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C))
+                                        Surface(color = Color(0xFFFFE3CC), shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFFD9660F))) {
+                                            Text("🛵 Own delivery", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB4530C))
                                         }
                                     }
                                     scheduledWindowLabel(order.scheduled_for, order.scheduled_until)?.let { w ->
@@ -631,7 +631,7 @@ fun OrdersScreen(
                                                 }
                                             },
                                             enabled = !state.isUpdating,
-                                            colors = ButtonDefaults.buttonColors(containerColor = if (outNow) PolishEmeraldDark else Color(0xFFEA580C)),
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (outNow) PolishEmeraldDark else Color(0xFFD9660F)),
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -952,11 +952,11 @@ fun OrdersScreen(
                             }
                             // The store cannot give this item: one tap, the customer and the delivery partner are told and the total follows
                             if (item.isRejected) {
-                                Text("Not available", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                                Text("Not available", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB3261E))
                             } else if (order.status?.lowercase() in setOf("pending", "confirmed", "preparing") && item.id.isNotBlank()) {
                                 var askReject by remember(item.id) { mutableStateOf(false) }
                                 TextButton(onClick = { askReject = true }, enabled = !state.isUpdating, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                    Text("Not available", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                                    Text("Not available", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB3261E))
                                 }
                                 if (askReject) AlertDialog(
                                     onDismissRequest = { askReject = false },
@@ -968,7 +968,7 @@ fun OrdersScreen(
                                             onRejectItem(item.id, "Not available") { ok, msg ->
                                                 Toast.makeText(context, if (ok) (msg ?: "Item removed, customer informed") else (msg ?: "Could not update"), Toast.LENGTH_LONG).show()
                                             }
-                                        }) { Text("Yes, remove it", color = Color(0xFFB91C1C), fontWeight = FontWeight.Bold) }
+                                        }) { Text("Yes, remove it", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold) }
                                     },
                                     dismissButton = { TextButton(onClick = { askReject = false }) { Text("Cancel") } }
                                 )

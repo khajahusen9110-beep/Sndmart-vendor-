@@ -76,7 +76,7 @@ fun ForgotPasswordScreen(
             Surface(shape = RoundedCornerShape(24.dp), color = PolishSurfaceLight, border = BorderStroke(1.dp, PolishBorderLight), shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     error?.let {
-                        Surface(shape = RoundedCornerShape(12.dp), color = PolishRoseLight, border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFFFD5D5)), modifier = Modifier.fillMaxWidth()) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = PolishRoseLight, border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFFAD5CF)), modifier = Modifier.fillMaxWidth()) {
                             Text(it, color = PolishRose, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(12.dp))
                         }
                     }

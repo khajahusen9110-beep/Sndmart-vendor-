@@ -26,9 +26,9 @@ import com.example.util.WebsiteMath
 /** Calls a website function by name; the answer is the raw JSON, or an error message. */
 typealias WebsiteRpc = (String, Map<String, Any?>, (String?, String?) -> Unit) -> Unit
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 @Composable
 private fun Box16(title: String, content: @Composable ColumnScope.() -> Unit) {
@@ -106,7 +106,7 @@ fun WebsiteMarketingTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!d.can("flash_sale")) item {
-            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFF7ED), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFF5EA), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("All of this is in the ${d.needsPlan} plan", fontWeight = FontWeight.ExtraBold)
                     Text("Flash sales, buy X get Y, loyalty points, referrals and carts left behind start with the ${d.needsPlan} plan. Coupons also work on the Free plan (Offers tab).", fontSize = 13.sp)
