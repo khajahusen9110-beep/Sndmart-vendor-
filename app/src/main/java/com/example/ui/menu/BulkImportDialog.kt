@@ -135,9 +135,9 @@ fun BulkImportDialog(
                         if (p.rows.size > 5) Text("... and ${p.rows.size - 5} more", fontSize = 12.sp, color = Slate500)
                     }
                     if (p.problems.isNotEmpty()) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color(0xFFFFF3E0), border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFFFB74D)), modifier = Modifier.fillMaxWidth()) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color(0xFFFFF0E2), border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFF7A955)), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${p.problems.size} row${if (p.problems.size > 1) "s" else ""} will be left out", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFFE65100))
+                                Text("${p.problems.size} row${if (p.problems.size > 1) "s" else ""} will be left out", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFFB4530C))
                                 p.problems.take(8).forEach { Text("Row ${it.rowNumber}: ${it.message}", fontSize = 12.sp, color = Slate700) }
                                 if (p.problems.size > 8) Text("... and ${p.problems.size - 8} more", fontSize = 12.sp, color = Slate500)
                             }

@@ -43,13 +43,13 @@ data class OrderCardTheme(
 )
 
 fun orderCardTheme(status: String?): OrderCardTheme = when (status?.trim()?.lowercase()) {
-    "confirmed" -> OrderCardTheme("new", PolishAmberLight, Color(0xFFFFFBEB), PolishAmber, 2.dp, PolishAmber, 6.dp, glow = true)
+    "confirmed" -> OrderCardTheme("new", PolishAmberLight, Color(0xFFFFF7E6), PolishAmber, 2.dp, PolishAmber, 6.dp, glow = true)
     "pending" -> OrderCardTheme("pending", Slate100, Color.White, Slate400, 1.5.dp, Slate500, 1.dp)
     "preparing" -> OrderCardTheme("preparing", SpruceContainerLight, Color.White, SprucePrimaryLight, 1.5.dp, SprucePrimary, 3.dp)
     "ready" -> OrderCardTheme("ready", PolishPurpleLight, Color.White, PolishPurple, 1.5.dp, PolishPurple, 3.dp)
     "out_for_delivery" -> OrderCardTheme("out_for_delivery", PolishBlueLight, Color.White, PolishBlue, 1.5.dp, PolishBlue, 3.dp)
-    "delivered" -> OrderCardTheme("delivered", PolishEmeraldLight, Color(0xFFF3FCF8), PolishEmerald, 1.5.dp, PolishEmerald, 2.dp)
-    "cancelled", "canceled", "rejected" -> OrderCardTheme("cancelled", PolishRoseLight, Color(0xFFFFF7F7), PolishRose, 1.5.dp, PolishRose, 0.dp, dashedBorder = true)
+    "delivered" -> OrderCardTheme("delivered", PolishEmeraldLight, Color(0xFFF1F8F2), PolishEmerald, 1.5.dp, PolishEmerald, 2.dp)
+    "cancelled", "canceled", "rejected" -> OrderCardTheme("cancelled", PolishRoseLight, Color(0xFFFFF6F4), PolishRose, 1.5.dp, PolishRose, 0.dp, dashedBorder = true)
     else -> OrderCardTheme("other", Color.White, Color.White, PolishBorderLight, 1.dp, PolishBorderLight, 0.dp)
 }
 

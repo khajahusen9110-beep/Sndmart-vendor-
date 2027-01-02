@@ -50,8 +50,8 @@ data class WebsiteDesignActions(
     val onRemoveDomain: ((String?) -> Unit) -> Unit
 )
 
-private val Muted = Color(0xFF64748B)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val OkGreen = Color(0xFF177A48)
 private val Palette = listOf("#E23744", "#F97316", "#EAB308", "#16A34A", "#0D9488", "#2563EB", "#7C3AED", "#DB2777", "#111827", "#334155", "#FFFFFF", "#F8FAFC", "#0F172A")
 private val Fonts = listOf("system" to "Simple", "poppins" to "Poppins", "montserrat" to "Montserrat", "nunito" to "Nunito", "playfair" to "Playfair", "lora" to "Lora")
 private val SectionLabels = mapOf(
@@ -72,7 +72,7 @@ private fun fullSections(d: WebsiteDesign): List<WebsiteSection> {
 
 @Composable
 private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFFE2E8F0)), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFFECE5D5)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.Bold)
             content()
@@ -97,7 +97,7 @@ private fun ColorPicker(label: String, value: String?, onChange: (String?) -> Un
         Palette.forEach { hex ->
             val selected = value.equals(hex, ignoreCase = true)
             Box(Modifier.size(28.dp).background(hexColor(hex), CircleShape)
-                .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else Color(0xFFCBD5E1), CircleShape)
+                .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else Color(0xFFDBD3C1), CircleShape)
                 .clickable { typed = hex; onChange(hex.lowercase()) })
         }
     }
@@ -112,7 +112,7 @@ private fun TemplateDrawing(t: WebsiteTemplate) {
     val dark = 0.299f * back.red + 0.587f * back.green + 0.114f * back.blue < 0.4f
     val soft = (if (dark) Color.White else Color.Black).copy(alpha = 0.12f)
     @Composable fun Block(m: Modifier, c: Color = soft, r: Int = 4) = Box(m.background(c, RoundedCornerShape(r.dp)))
-    Column(Modifier.fillMaxWidth().height(104.dp).background(back, RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp)).padding(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().height(104.dp).background(back, RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFECE5D5), RoundedCornerShape(8.dp)).padding(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         when (t.layout) {
             // many small cards under a short banner
             "market" -> {
@@ -166,12 +166,12 @@ private fun TemplateGrid(templates: List<WebsiteTemplate>, current: String?, ena
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { t ->
                 val on = t.key == current
-                Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(if (on) 2.dp else 1.dp, if (on) Color(0xFF2563EB) else Color(0xFFE2E8F0)),
+                Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(if (on) 2.dp else 1.dp, if (on) Color(0xFF1B6670) else Color(0xFFECE5D5)),
                     modifier = Modifier.weight(1f).clickable(enabled = enabled && !on && !t.locked) { onPick(t) }) {
                     Column(Modifier.padding(8.dp)) {
                         TemplateDrawing(t)
                         Text(t.name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                        Text(if (on) "Selected" else if (t.locked) "Rs 999 plan" else (t.description ?: ""), fontSize = 11.sp, color = if (on) Color(0xFF2563EB) else Muted, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                        Text(if (on) "Selected" else if (t.locked) "Rs 999 plan" else (t.description ?: ""), fontSize = 11.sp, color = if (on) Color(0xFF1B6670) else Muted, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                     }
                 }
             }
@@ -325,7 +325,7 @@ fun WebsiteDesignTab(
                         label = { Text(if (shop) "Button text (empty = ready text)" else "Button text (empty = See the menu)") }, modifier = Modifier.fillMaxWidth())
                     if (d.heroImageUrl != null) {
                         coil.compose.AsyncImage(model = d.heroImageUrl, contentDescription = "Banner photo", contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
+                            modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFFF4F0E4), RoundedCornerShape(10.dp)))
                     } else Text(if (shop) "Without a photo, the app banner or your product photos are shown." else "Without a photo, the app banner is shown.", fontSize = 12.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy, onClick = { pickPhoto("hero") }) { Text(if (d.heroImageUrl == null) "Add a photo" else "Change the photo") }
@@ -387,7 +387,7 @@ fun WebsiteDesignTab(
                     d.gallery.forEach { url ->
                         Box(Modifier.size(84.dp)) {
                             coil.compose.AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)))
+                                modifier = Modifier.fillMaxSize().background(Color(0xFFF4F0E4), RoundedCornerShape(10.dp)))
                             Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(24.dp)
                                 .clickable { d = d.copy(gallery = d.gallery - url) }) {
                                 Box { Text("×", color = Color.White, modifier = Modifier.align(Alignment.Center)) }
@@ -521,7 +521,7 @@ fun WebsiteDomainCard(domain: WebsiteDomain?, actions: WebsiteDesignActions, onO
                     }
                     company.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", fontSize = 13.sp) }
                     domain?.records?.forEach { r ->
-                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFF1F5F9), modifier = Modifier.fillMaxWidth()) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFF4F0E4), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp)) {
                                 listOf("Type" to r.type, "Name" to r.name, "Value" to r.value).forEach { (label, value) ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -119,8 +119,8 @@ fun LoginScreen(
                         val isSessionNotice = errorMessage?.contains("session", ignoreCase = true) == true
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isSessionNotice) Color(0xFFFFF3E0) else PolishRoseLight,
-                            border = BorderStroke(1.dp, if (isSessionNotice) Color(0xFFFFB74D) else Color(0xFFFFD5D5)),
+                            color = if (isSessionNotice) Color(0xFFFFF0E2) else PolishRoseLight,
+                            border = BorderStroke(1.dp, if (isSessionNotice) Color(0xFFF7A955) else Color(0xFFFAD5CF)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -131,12 +131,12 @@ fun LoginScreen(
                                 Icon(
                                     imageVector = if (isSessionNotice) Icons.Default.LockClock else Icons.Default.ErrorOutline,
                                     contentDescription = null,
-                                    tint = if (isSessionNotice) Color(0xFFE65100) else PolishRose,
+                                    tint = if (isSessionNotice) Color(0xFFB4530C) else PolishRose,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = errorMessage ?: "",
-                                    color = if (isSessionNotice) Color(0xFFE65100) else PolishRose,
+                                    color = if (isSessionNotice) Color(0xFFB4530C) else PolishRose,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)

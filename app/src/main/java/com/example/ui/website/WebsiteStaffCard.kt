@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.StaffList
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
 
 /** The owner adds staff, sends the join code, changes the role or removes them. */
 @Composable

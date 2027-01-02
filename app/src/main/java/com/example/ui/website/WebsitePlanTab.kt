@@ -3,6 +3,7 @@
 package com.example.ui.website
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,7 @@ import com.example.data.model.WebsiteAutopay
 import com.example.data.model.WebsiteAutopayStep
 import com.example.data.model.WebsitePlan
 import com.example.data.model.WebsiteTier
+import com.example.ui.theme.*
 import com.example.util.WebsiteMath
 
 /** What the paid parts of the website can ask for. Each callback reports an error message, or null when it worked. */
@@ -39,9 +42,9 @@ data class WebsitePlanActions(
     val approvalUrl: String? = null
 )
 
-internal val PlanMuted = Color(0xFF64748B)
-internal val PlanLine = Color(0xFFE2E8F0)
-internal val PlanGreen = Color(0xFF16A34A)
+internal val PlanMuted = Color(0xFF66736A)
+internal val PlanLine = Color(0xFFECE5D5)
+internal val PlanGreen = Color(0xFF177A48)
 
 @Composable
 fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, actions: WebsitePlanActions, onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit) {
@@ -91,26 +94,28 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(PolishBackgroundLight), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = if (plan.active) Color(0xFFDCFCE7) else Color(0xFFF1F5F9), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(shape = RoundedCornerShape(24.dp), color = SprucePrimaryDark, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Your plan now", fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
                     Text(
                         when {
-                            plan.freeAccess -> "Monthly plan: free"
-                            plan.active && plan.tierName != null -> "${plan.tierName} plan is on"
-                            plan.active -> "Monthly plan is on"
-                            plan.ended -> "The plan has ended"
-                            else -> "Free plan: ${WebsiteMath.percent(plan.commissionPercent)} per website order"
-                        }, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp
+                            plan.freeAccess -> "Monthly plan, free"
+                            plan.active && plan.tierName != null -> plan.tierName
+                            plan.active -> "Monthly plan"
+                            plan.ended -> "Your plan has ended"
+                            else -> "Free"
+                        }, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = Color.White
                     )
+                    Text("You pay ${WebsiteMath.percent(plan.commissionPercent)} on each website order", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text(
                         when {
                             plan.freeAccess -> "Myzaar gave you this plan for free."
-                            plan.active -> "Until ${WebsiteMath.niceDate(plan.endsOn)} (${plan.daysLeft ?: 0} days left). ${WebsiteMath.percent(plan.commissionPercent)} per website order."
-                            plan.ended -> "The website is still on, but every order now costs ${WebsiteMath.percent(plan.commissionPercent)} and your own domain does not open."
+                            plan.active -> "Valid until ${WebsiteMath.niceDate(plan.endsOn)} (${plan.daysLeft ?: 0} days left)."
+                            plan.ended -> "The website is still on, but your own domain does not open."
                             else -> "No monthly cost."
-                        }, fontSize = 13.sp
+                        }, fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f)
                     )
                 }
             }
@@ -120,33 +125,38 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
         // next to the plans, where the shop looks after a payment
         (message ?: payMessage)?.let { m -> item(key = "message") { PlanMessage(m, actions.approvalUrl) } }
         if (plan.tiers.isNotEmpty() && !plan.freeAccess) {
-            item {
+            // first the answer to "which one should I take?", from the shop's own sales
+            if (plan.onSale) item(key = "cheapest") {
+                PlanCard("Which plan costs you least?") {
+                    Text("Your last 30 days: ${plan.orders30d} website orders, ${WebsiteMath.rupees(plan.sales30d)} sales. One month at these sales (plan price + order fee):", fontSize = 13.sp, color = PlanMuted)
+                    plan.tiers.filter { it.onSale && it.price != null }.forEach { t ->
+                        val best = t == plan.cheapest
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (best) BrandOrangeSoft else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.name, fontWeight = if (best) FontWeight.ExtraBold else FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            if (best) Text("cheapest  ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = BrandOrangeText)
+                            Text(WebsiteMath.rupees(plan.monthCost(t)), fontWeight = if (best) FontWeight.ExtraBold else FontWeight.Medium, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+            item(key = "months") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Pay for", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Choose a plan", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text("Pay for how long?", fontSize = 13.sp, color = PlanMuted)
                     ChoiceRow(plan.months.map { m -> "$m" to if (m == 1) "month" else "months" }, plan.months.indexOf(months)) { months = plan.months[it] }
                 }
             }
             plan.tiers.forEachIndexed { i, t ->
                 item(key = "tier-${t.tier}") {
-                    TierCard(t, WebsiteTier.added(plan.tiers, i).map { plan.featureLabels[it] ?: it }, i > 0, months, plan, busy,
+                    TierCard(t, WebsiteTier.added(plan.tiers, i).map { plan.featureLabels[it] ?: it }, plan.tiers.getOrNull(i - 1)?.name, months, plan, busy,
+                        best = plan.onSale && plan.orders30d > 0 && t == plan.cheapest,
                         onPay = { kind -> busy = true; message = null; actions.onPayOnline(kind, months) { err -> busy = false; message = err } },
                         onWallet = { kind, sum -> walletKind = kind; walletTotal = sum; askWallet = true },
                         onAutopay = { payNow -> busy = true; message = null; actions.onAutopay(t.tier, months, payNow) { err -> busy = false; message = err } },
                         onOfferOver = actions.onLoad)
                 }
             }
-            if (plan.onSale) item {
-                PlanCard("Which plan is cheapest for you?") {
-                    Text("Last 30 days: ${plan.orders30d} website orders, ${WebsiteMath.rupees(plan.sales30d)} sales. At these sales, one month costs you:", fontSize = 14.sp)
-                    plan.tiers.filter { it.onSale && it.price != null }.forEach { t ->
-                        val best = t == plan.cheapest
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(t.name + if (best) "  ✓ cheapest" else "", fontWeight = if (best) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp, color = if (best) PlanGreen else Color.Unspecified, modifier = Modifier.weight(1f))
-                            Text(WebsiteMath.rupees(plan.monthCost(t)), fontWeight = if (best) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
-                        }
-                    }
-                }
-            }
+            item(key = "compare") { PlanCompare(plan) }
             item { FeeNote(plan) }
         } else if (plan.onSale) {
             item {
@@ -206,7 +216,7 @@ fun WebsitePlanTab(store: Storefront, plan: WebsitePlan?, payMessage: String?, a
 
 @Composable
 private fun PlanCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, PlanLine), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Color.White, border = BorderStroke(1.dp, PlanLine), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             content()

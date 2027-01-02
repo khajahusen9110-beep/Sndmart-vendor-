@@ -77,14 +77,14 @@ fun StaffTablesTab(me: StaffMe, rpc: StaffRpc, onDuty: Boolean) {
             GuestCheckCard(t, o, busy, onHere = { act("table_guest_here", mapOf("p_order_id" to o.id)) }, onMissing = { missing = t to o })
         } }
         items(shown.flatMap { it.calls }.sortedBy { it.at }, key = { "call-" + it.id }) { c -> TableCallRow(c) { act("table_call_done", mapOf("p_call_id" to c.id)) } }
-        if (shown.isEmpty()) item { Text("The owner has not added tables yet.", color = Color(0xFF64748B)) }
+        if (shown.isEmpty()) item { Text("The owner has not added tables yet.", color = Color(0xFF66736A)) }
         items(shown.sortedByDescending { t -> if (t.orders.any { it.status == "ready" && !it.served }) 2 else if (t.busy) 1 else 0 }, key = { it.id }) { t ->
             LiveTableCard(t, d.tables, TableRights(bill = d.canBill, cancel = d.canCancel, kitchen = me.canOrders), busy, ::act, onStep = { o, step ->
                 busy = true
                 rpc(if (step == "confirmed") "table_guest_here" else "staff_set_order_status", if (step == "confirmed") mapOf("p_order_id" to o.id) else mapOf("p_order_id" to o.id, "p_status" to step)) { _, e -> busy = false; error = e; load() }
             })
         }
-        if (d.tables.isNotEmpty()) item { Text("Table code: tell it to guests who sit at the table. Then they can order without a check. It changes after every bill.", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF64748B)) }
+        if (d.tables.isNotEmpty()) item { Text("Table code: tell it to guests who sit at the table. Then they can order without a check. It changes after every bill.", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF66736A)) }
     }
     missing?.let { (t, o) -> NobodyHereDialog(t, o, onYes = { missing = null; act("table_guest_missing", mapOf("p_order_id" to o.id)) }) { missing = null } }
 }

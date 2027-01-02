@@ -32,12 +32,12 @@ object RemoteActions {
 }
 
 private fun tone(color: String): Pair<Color, Color> = when (color) {
-    "green" -> Color(0xFFDCFCE7) to Color(0xFF166534)
-    "orange" -> Color(0xFFFFEDD5) to Color(0xFF9A3412)
-    "red" -> Color(0xFFFEE2E2) to Color(0xFF991B1B)
-    "purple" -> Color(0xFFEDE9FE) to Color(0xFF5B21B6)
-    "grey" -> Color(0xFFF1F5F9) to Color(0xFF334155)
-    else -> Color(0xFFDBEAFE) to Color(0xFF1E40AF)
+    "green" -> Color(0xFFDDEFE0) to Color(0xFF0E4F30)
+    "orange" -> Color(0xFFFFE3CC) to Color(0xFF9A3412)
+    "red" -> Color(0xFFFCE6E1) to Color(0xFF8C1D18)
+    "purple" -> Color(0xFFEFE8F7) to Color(0xFF5B21B6)
+    "grey" -> Color(0xFFF4F0E4) to Color(0xFF33433A)
+    else -> Color(0xFFE1EFF0) to Color(0xFF1E40AF)
 }
 
 /**

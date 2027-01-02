@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +32,7 @@ import com.example.data.model.WebsiteAutopay
 import com.example.data.model.WebsitePlan
 import com.example.data.model.WebsitePlanOffer
 import com.example.data.model.WebsiteTier
+import com.example.ui.theme.*
 import com.example.util.WebsiteMath
 import kotlinx.coroutines.delay
 
@@ -37,38 +40,52 @@ import kotlinx.coroutines.delay
 
 private val rs = WebsiteMath::rupees
 
-/** One of the four plans: what it adds, its price today, and the ways to take it. */
+/** One of the four plans: its price today, the fee per order, the ways to take it and what it adds. */
 @Composable
-internal fun TierCard(t: WebsiteTier, adds: List<String>, more: Boolean, months: Int, plan: WebsitePlan, busy: Boolean,
+internal fun TierCard(t: WebsiteTier, adds: List<String>, before: String?, months: Int, plan: WebsitePlan, busy: Boolean, best: Boolean,
                       onPay: (String) -> Unit, onWallet: (String, Double) -> Unit, onAutopay: (Boolean) -> Unit, onOfferOver: () -> Unit) {
     val sold = t.tier != "free" && t.onSale && t.price != null
     val offer = t.offer.takeIf { sold }
-    Surface(shape = RoundedCornerShape(20.dp), color = if (t.current) Color(0xFFF0FDF4) else Color.White, shadowElevation = if (offer != null) 3.dp else 0.dp,
-        border = BorderStroke(if (t.current || offer != null) 2.dp else 1.dp, if (offer != null) Color(0xFFF97316) else if (t.current) PlanGreen else PlanLine), modifier = Modifier.fillMaxWidth()) {
+    var all by rememberSaveable(t.tier) { mutableStateOf(false) }
+    val edge = when { offer != null -> BrandOrange; t.current -> PlanGreen; best -> BrandOrange; else -> PlanLine }
+    Surface(shape = RoundedCornerShape(24.dp), color = Color.White, border = BorderStroke(if (edge == PlanLine) 1.dp else 2.dp, edge), modifier = Modifier.fillMaxWidth()) {
         Column {
             if (offer != null) OfferRibbon(offer, plan.clockSkew, onOfferOver)
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.name, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                    if (t.current) Tag("Your plan now", PlanGreen)
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val mid = Modifier.align(Alignment.CenterVertically)
+                    Text(t.name, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, modifier = mid)
+                    if (t.current) Box(mid) { Tag("Your plan now", PlanGreen) }
+                    if (best && !t.current) Box(mid) { Tag("Costs you least", BrandOrangeText) }
                 }
-                t.blurb?.let { Text(it, fontSize = 13.sp, color = PlanMuted) }
+                t.blurb?.let { Text(it, fontSize = 14.sp, color = PlanMuted) }
                 PriceLine(t, offer)
-                if (t.price != null) {
-                    Text(if (t.commissionPercent == 0.0) "0% fee on website orders" else "${WebsiteMath.percent(t.commissionPercent)} per website order", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    if (t.aiCredits > 0) Text("${t.aiCredits} AI credits every month", fontSize = 14.sp)
-                    else if (t.welcomeCredits > 0) Text("${t.welcomeCredits} AI credits to start, then recharge", fontSize = 14.sp)
+                if (t.price != null) Surface(color = SpruceContainerLight, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(if (t.commissionPercent == 0.0) "0% fee on website orders" else "${WebsiteMath.percent(t.commissionPercent)} fee on each website order",
+                            fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = SprucePrimaryDark)
+                        if (t.aiCredits > 0) Text("${t.aiCredits} AI credits every month", fontSize = 13.sp, color = SprucePrimaryDark)
+                        else if (t.welcomeCredits > 0) Text("${t.welcomeCredits} AI credits to start, then recharge", fontSize = 13.sp, color = SprucePrimaryDark)
+                    }
                 }
                 if (sold) TierPay(t, months, plan, busy, onPay, onWallet, onAutopay)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PlanLine)
-                if (more) Text("Everything in the plan before, and:", fontSize = 12.sp, color = PlanMuted)
-                adds.forEach { a ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("✓", fontSize = 14.sp, color = PlanGreen, fontWeight = FontWeight.Bold); Text(a, fontSize = 14.sp) }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = PlanLine)
+                Text(if (before != null) "Everything in $before, plus:" else "What you get:", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                (if (all) adds else adds.take(SHOWN)).forEach { a ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = PlanGreen, modifier = Modifier.size(18.dp))
+                        Text(a, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+                if (adds.size > SHOWN) TextButton(onClick = { all = !all }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (all) "Show less" else "Show ${adds.size - SHOWN} more", fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
+
+private const val SHOWN = 5
 
 /** Equal cells next to each other, one of them chosen: a word and a small line under it. */
 @Composable
@@ -77,10 +94,10 @@ internal fun ChoiceRow(cells: List<Pair<String, String>>, chosen: Int, onChoose:
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         cells.forEachIndexed { i, (title, line) ->
             val on = i == chosen
-            Surface(shape = RoundedCornerShape(14.dp), color = if (on) main.copy(alpha = 0.10f) else Color.White, border = BorderStroke(if (on) 2.dp else 1.dp, if (on) main else Color(0xFFCBD5E1)),
+            Surface(shape = RoundedCornerShape(14.dp), color = if (on) main.copy(alpha = 0.10f) else Color.White, border = BorderStroke(if (on) 2.dp else 1.dp, if (on) main else Color(0xFFDBD3C1)),
                 modifier = Modifier.weight(1f).fillMaxHeight().selectable(selected = on, role = Role.RadioButton) { onChoose(i) }) {
                 Column(Modifier.padding(horizontal = 6.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (on) main else Color(0xFF0F172A), textAlign = TextAlign.Center)
+                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (on) main else Color(0xFF17241C), textAlign = TextAlign.Center)
                     Text(line, fontSize = 11.sp, lineHeight = 14.sp, color = PlanMuted, textAlign = TextAlign.Center)
                 }
             }
@@ -90,7 +107,7 @@ internal fun ChoiceRow(cells: List<Pair<String, String>>, chosen: Int, onChoose:
 
 @Composable
 private fun OfferRibbon(offer: WebsitePlanOffer, skew: Long, onOver: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFFEA580C), Color(0xFFE11D48)))).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFFD9660F), Color(0xFFB3261E)))).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(offer.label, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (offer.endsAt != null) {
             var left by remember(offer.id, offer.endsAt) { mutableLongStateOf(offer.endsAt - System.currentTimeMillis() - skew) }
@@ -120,7 +137,7 @@ private fun PriceLine(t: WebsiteTier, offer: WebsitePlanOffer?) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val mid = Modifier.align(Alignment.CenterVertically)
         if (strike != null) Text(rs(strike), fontSize = 17.sp, color = PlanMuted, textDecoration = TextDecoration.LineThrough, modifier = mid)
-        Text(rs(price), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = mid)
+        Text(rs(price), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = mid)
         if (t.tier != "free") Text("/month", fontSize = 14.sp, color = PlanMuted, modifier = mid)
         if (strike != null) Box(mid) { Tag("${offer?.offPercent ?: WebsiteMath.offPercent(price, strike)}% OFF", PlanGreen) }
     }
@@ -128,7 +145,7 @@ private fun PriceLine(t: WebsiteTier, offer: WebsitePlanOffer?) {
         null -> "This price every month."
         1 -> "For your first month at this price, then ${rs(t.price)}/month."
         else -> "For ${offer.monthsLeft} months, then ${rs(t.price)}/month."
-    }, fontSize = 13.sp, color = Color(0xFFC2410C), fontWeight = FontWeight.SemiBold)
+    }, fontSize = 13.sp, color = Color(0xFFB4530C), fontWeight = FontWeight.SemiBold)
 }
 
 /** Auto pay or pay once, what it costs today and later, and the button. */
@@ -185,11 +202,11 @@ private fun PayButton(busy: Boolean, text: String, onClick: () -> Unit) =
 @Composable
 internal fun AutopayCard(a: WebsiteAutopay, busy: Boolean, onStop: () -> Unit) {
     val waiting = a.status == "pending" || a.status == "paused"
-    Surface(shape = RoundedCornerShape(20.dp), color = if (waiting) Color(0xFFFFFBEB) else Color(0xFFECFEFF), border = BorderStroke(1.dp, if (waiting) Color(0xFFFCD34D) else Color(0xFFA5F3FC)), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = if (waiting) Color(0xFFFFF7E6) else Color(0xFFE1EFF0), border = BorderStroke(1.dp, if (waiting) Color(0xFFEBC765) else Color(0xFFBFDFE2)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Auto pay", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                when (a.status) { "pending" -> Tag("Bank tries again", Color(0xFFB45309)); "paused" -> Tag("Paused", Color(0xFFB45309)); else -> Tag("On", PlanGreen) }
+                when (a.status) { "pending" -> Tag("Bank tries again", Color(0xFF8A4B00)); "paused" -> Tag("Paused", Color(0xFF8A4B00)); else -> Tag("On", PlanGreen) }
             }
             Text("${rs(a.amount)} ${a.every} for ${a.tierName}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(when {
@@ -205,9 +222,9 @@ internal fun AutopayCard(a: WebsiteAutopay, busy: Boolean, onStop: () -> Unit) {
 
 @Composable
 internal fun AutopayFailedCard(a: WebsiteAutopay) {
-    Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFFEF2F2), border = BorderStroke(1.dp, Color(0xFFFECACA)), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFFCE6E1), border = BorderStroke(1.dp, Color(0xFFF5C9C0)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Auto pay stopped", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFFB91C1C))
+            Text("Auto pay stopped", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFFB3261E))
             Text("Your bank could not pay ${rs(a.amount)} for ${a.tierName}. Pay below to keep the plan, and turn auto pay on again if you like.", fontSize = 13.sp)
         }
     }
@@ -218,9 +235,9 @@ internal fun AutopayFailedCard(a: WebsiteAutopay) {
 internal fun PlanMessage(text: String, approvalUrl: String?) {
     val good = text == "Saved" || text.startsWith("Payment done") || text.startsWith("Auto pay is o")
     val context = LocalContext.current
-    Surface(shape = RoundedCornerShape(14.dp), color = if (good) Color(0xFFDCFCE7) else Color(0xFFFEF2F2), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(14.dp), color = if (good) Color(0xFFDDEFE0) else Color(0xFFFCE6E1), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (good) Color(0xFF166534) else Color(0xFFB91C1C))
+            Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (good) Color(0xFF0E4F30) else Color(0xFFB3261E))
             if (!good && approvalUrl?.startsWith("https://") == true) TextButton(contentPadding = PaddingValues(0.dp), onClick = {
                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
             }) { Text("Approve on the Razorpay page") }

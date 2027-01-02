@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
 
 enum class VendorNavTab(
@@ -16,10 +17,12 @@ enum class VendorNavTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    MENU("Menu", Icons.Filled.RestaurantMenu, Icons.Outlined.RestaurantMenu),
+    HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
     ORDERS("Orders", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
-    EARNINGS("Earnings", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    MENU("Menu", Icons.Filled.RestaurantMenu, Icons.Outlined.RestaurantMenu),
+    EARNINGS("Money", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    MORE("More", Icons.Filled.GridView, Icons.Outlined.GridView),
+    /** Opened from More (and from Home), so it has no button of its own in the bar. */
     REVIEWS("Reviews", Icons.Filled.Star, Icons.Outlined.StarOutline)
 }
 
@@ -33,10 +36,10 @@ fun VendorBottomBar(
     NavigationBar(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+        tonalElevation = 0.dp
     ) {
-        VendorNavTab.values().forEach { tab ->
-            val selected = currentTab == tab
+        VendorNavTab.values().filter { it != VendorNavTab.REVIEWS }.forEach { tab ->
+            val selected = currentTab == tab || (tab == VendorNavTab.MORE && currentTab == VendorNavTab.REVIEWS)
 
             NavigationBarItem(
                 selected = selected,
@@ -46,8 +49,8 @@ fun VendorBottomBar(
                         BadgedBox(
                             badge = {
                                 Badge(
-                                    containerColor = SprucePrimary,
-                                    contentColor = Color.White
+                                    containerColor = BrandOrange,
+                                    contentColor = InkOnOrange
                                 ) {
                                     Text(text = confirmedOrdersCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                 }
@@ -68,7 +71,7 @@ fun VendorBottomBar(
                 label = {
                     Text(
                         text = if (tab == VendorNavTab.MENU) com.example.ui.LocalVendorLabels.current.navMenu else tab.title,
-                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 12.sp,
                         fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
                     )
                 },
@@ -76,8 +79,8 @@ fun VendorBottomBar(
                     selectedIconColor = SpruceOnContainer,
                     selectedTextColor = SprucePrimary,
                     indicatorColor = SpruceContainer,
-                    unselectedIconColor = Slate400,
-                    unselectedTextColor = Slate400
+                    unselectedIconColor = Slate500,
+                    unselectedTextColor = Slate500
                 )
             )
         }

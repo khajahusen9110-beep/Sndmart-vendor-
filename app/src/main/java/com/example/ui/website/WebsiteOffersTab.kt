@@ -29,8 +29,8 @@ data class WebsiteOfferActions(
     val rpc: WebsiteRpc = { _, _, done -> done(null, "Please update the app.") }
 )
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
 
 /** The vendor's own coupons for the website: they are paid by the vendor and work only on this website. */
 @Composable

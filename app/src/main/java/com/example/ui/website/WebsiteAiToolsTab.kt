@@ -24,10 +24,10 @@ import com.example.data.model.WebsiteAiText
 import com.example.data.model.WebsiteAiTip
 import com.example.data.model.WebsiteAiTools
 
-private val Muted = Color(0xFF64748B)
-private val AiInk = Color(0xFF4338CA)
-private val AiSoft = Color(0xFFEEF2FF)
-private val Line = Color(0xFFE2E8F0)
+private val Muted = Color(0xFF66736A)
+private val AiInk = Color(0xFF1B6670)
+private val AiSoft = Color(0xFFE1EFF0)
+private val Line = Color(0xFFECE5D5)
 
 private fun shareText(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
@@ -154,7 +154,7 @@ private fun ProductTextCard(t: WebsiteAiTools, ai: WebsiteAiActions, rpc: Websit
             ai.onAsk(mapOf("action" to "write", "kind" to "product", "product_id" to product!!.id, "words" to words.trim())) { a, err -> busy = false; message = err; if (a != null) texts = a.texts }
         }) { Text((if (texts.isEmpty()) "Write 3" else "Write new ones") + ai.left.costNote("write")) }
         if (busy) Busy("AI is writing…")
-        message?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Save")) Color(0xFF16A34A) else MaterialTheme.colorScheme.error) }
+        message?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Save")) Color(0xFF177A48) else MaterialTheme.colorScheme.error) }
         texts.forEach { x ->
             Option(x.text) {
                 TextButton(onClick = {

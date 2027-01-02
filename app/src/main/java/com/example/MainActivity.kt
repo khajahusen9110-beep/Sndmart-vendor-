@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataList
 
                     Column(modifier = Modifier.fillMaxSize()) {
                     if (fullScreenLost && !fullScreenBannerDismissed) {
-                        Surface(color = androidx.compose.ui.graphics.Color(0xFFFFF3E0), modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+                        Surface(color = androidx.compose.ui.graphics.Color(0xFFFFF0E2), modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataList
                             ) {
                                 Text(
                                     "Full-screen order alert is OFF on this phone. New orders still ring, but may not open on a locked screen.",
-                                    fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFFE65100), modifier = Modifier.weight(1f)
+                                    fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFFB4530C), modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { openFullScreenPermissionSettings() }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Turn on", fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
                                 TextButton(onClick = {
@@ -479,6 +479,7 @@ private fun MainVendorAppContent(
         }
     }
     var showingProfileScreen by remember { mutableStateOf(false) }
+    var showingPlansScreen by remember { mutableStateOf(false) }
     var showingQuotesScreen by remember { mutableStateOf(initialTargetTab.equals("quotes", ignoreCase = true)) }
     val quotesList by viewModel.quotes.collectAsState()
     val openQuotesCount by viewModel.openQuotesRequest.collectAsState()
@@ -675,6 +676,17 @@ private fun MainVendorAppContent(
             // loaded again with the Home numbers whenever an order changes
             LaunchedEffect(vendor.id, orderDashboard, currentTab) { if (orderDashboard == null && currentTab == VendorNavTab.HOME) viewModel.loadOrderDashboards() }
 
+            val planActions = com.example.ui.website.WebsitePlanActions(
+                onLoad = { viewModel.loadWebsitePlan() },
+                onPayOnline = { kind, n, done -> viewModel.startWebsitePayment(kind, n, done) },
+                onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) },
+                onAutopay = { tier, n, payNow, done -> viewModel.startWebsiteAutopay(tier, n, payNow, done) },
+                onStopAutopay = { done -> viewModel.stopWebsiteAutopay(done) },
+                step = websiteAutopayStep, onCloseStep = { viewModel.closeWebsiteAutopayStep() }, approvalUrl = websiteApprovalUrl
+            )
+            // the plans are for the website: offered to every seller the server lets have one
+            val openPlans: (() -> Unit)? = if (myWebsite?.eligible == true) ({ showingPlansScreen = true }) else null
+
             if (showingWebsiteScreen) {
                 com.example.ui.website.MyWebsiteScreen(
                     website = myWebsite, loading = websiteLoading, error = websiteError,
@@ -709,14 +721,7 @@ private fun MainVendorAppContent(
                     deliveryMode = deliveryMode,
                     onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) },
                     plan = websitePlan, payMessage = websitePayMessage,
-                    planActions = com.example.ui.website.WebsitePlanActions(
-                        onLoad = { viewModel.loadWebsitePlan() },
-                        onPayOnline = { kind, n, done -> viewModel.startWebsitePayment(kind, n, done) },
-                        onPayFromWallet = { kind, n, done -> viewModel.payWebsiteFromWallet(kind, n, done) },
-                        onAutopay = { tier, n, payNow, done -> viewModel.startWebsiteAutopay(tier, n, payNow, done) },
-                        onStopAutopay = { done -> viewModel.stopWebsiteAutopay(done) },
-                        step = websiteAutopayStep, onCloseStep = { viewModel.closeWebsiteAutopayStep() }, approvalUrl = websiteApprovalUrl
-                    ),
+                    planActions = planActions,
                     onAskAi = { body, done -> viewModel.askWebsiteAi(body, done) },
                     coupons = websiteCoupons,
                     offerActions = com.example.ui.website.WebsiteOfferActions(
@@ -727,6 +732,15 @@ private fun MainVendorAppContent(
                     ),
                     openTables = if (tablesFirst) openTablesCount + openTablesFromDashboard else 0,
                     onBack = { showingWebsiteScreen = false; tablesFirst = false }
+                )
+            } else if (showingPlansScreen) {
+                com.example.ui.website.PlansScreen(
+                    website = myWebsite, loading = websiteLoading, plan = websitePlan, payMessage = websitePayMessage,
+                    actions = planActions,
+                    onSave = { changes, done -> viewModel.saveWebsite(changes, done) },
+                    onRefresh = { viewModel.refreshWebsite() },
+                    onOpenWebsite = { showingPlansScreen = false; showingWebsiteScreen = true },
+                    onBack = { showingPlansScreen = false }
                 )
             } else if (orderDashboard != null) {
                 com.example.ui.dashboard.OrderDashboardScreen(
@@ -791,7 +805,9 @@ private fun MainVendorAppContent(
                     topBar = {
                         VendorTopBar(
                             vendor = vendor,
-                            onProfileClick = { showingProfileScreen = true }
+                            onProfileClick = { showingProfileScreen = true },
+                            isOpen = dashboardState.isStoreOpen,
+                            onToggleOpen = { viewModel.toggleStoreOpen(it) }
                         )
                     },
                     bottomBar = {
@@ -869,6 +885,9 @@ private fun MainVendorAppContent(
                                         websiteLive = myWebsite?.storefront?.isLive == true,
                                         websiteUrl = myWebsite?.storefront?.url,
                                         onOpenWebsite = if (myWebsite?.eligible == true) ({ showingWebsiteScreen = true }) else null,
+                                        onOpenPlans = openPlans,
+                                        planName = websitePlan?.tierName,
+                                        onOpenReviews = { currentTab = VendorNavTab.REVIEWS },
                                         deliveryMode = deliveryMode,
                                         onSetDeliveryMode = { m, done -> viewModel.setDeliveryMode(m, done) },
                                         orderDashboards = orderDashboards,
@@ -963,7 +982,24 @@ private fun MainVendorAppContent(
                                     )
                                 }
 
+                                VendorNavTab.MORE -> {
+                                    val site = myWebsite?.storefront
+                                    com.example.ui.more.MoreScreen(
+                                        vendor = vendor,
+                                        planLine = websitePlan?.tierName?.let { "Your plan: $it. See prices and what you get" } ?: "Free, Growth, Pro: prices and what you get",
+                                        onOpenPlans = openPlans,
+                                        websiteLine = site?.takeIf { it.isLive }?.url,
+                                        onOpenWebsite = if (myWebsite?.eligible == true) ({ showingWebsiteScreen = true }) else null,
+                                        ratingLine = if (dashboardState.averageRating > 0.0) "${"%.1f".format(dashboardState.averageRating)} ★ from your customers" else "What customers say about you",
+                                        onOpenReviews = { currentTab = VendorNavTab.REVIEWS },
+                                        quotesWaiting = quotesList.count { it.status == "requested" },
+                                        onOpenQuotes = if ((vendor.vendorType ?: "hotel") != "hotel") ({ showingQuotesScreen = true }) else null,
+                                        onOpenProfile = { showingProfileScreen = true }
+                                    )
+                                }
+
                                 VendorNavTab.REVIEWS -> {
+                                    androidx.activity.compose.BackHandler { currentTab = VendorNavTab.MORE }
                                     ReviewsScreen(
                                         state = reviewsState,
                                         onRefresh = { viewModel.refreshAll() },

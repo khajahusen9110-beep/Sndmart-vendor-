@@ -20,9 +20,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AiProduct
 import com.example.data.model.WebsiteAiTools
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 private val STYLES = listOf("white" to "White background", "studio" to "Studio grey", "clean" to "Clean and bright")
 

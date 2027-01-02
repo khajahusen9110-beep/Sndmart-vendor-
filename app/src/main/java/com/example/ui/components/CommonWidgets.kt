@@ -35,7 +35,7 @@ fun StatusBadge(
 ) {
     val (bgColor, textColor, statusLabel) = when (status.lowercase()) {
         "pending" -> Triple(PolishRoseLight, PolishRose, "PENDING")
-        "confirmed" -> Triple(Slate100, Slate700, "CONFIRMED")
+        "confirmed" -> Triple(BrandOrangeSoft, BrandOrangeText, "NEW")
         "preparing" -> Triple(SpruceContainerLight, SprucePrimary, "PREPARING")
         "ready" -> Triple(PolishPurpleLight, PolishPurple, "READY")
         "out_for_delivery" -> Triple(PolishAmberLight, PolishAmberDark, "OUT FOR DELIVERY")
@@ -65,7 +65,7 @@ fun StatusBadge(
             Text(
                 text = label ?: statusLabel,
                 color = textColor,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp
             )

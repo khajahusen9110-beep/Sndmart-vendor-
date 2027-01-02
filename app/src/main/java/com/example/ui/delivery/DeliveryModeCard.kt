@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DeliveryMode
 
-private val Muted = Color(0xFF64748B)
-private val Orange = Color(0xFFEA580C)
-private val Teal = Color(0xFF0F766E)
+private val Muted = Color(0xFF66736A)
+private val Orange = Color(0xFFD9660F)
+private val Teal = Color(0xFF1B6670)
 
 /**
  * Who delivers this shop's orders: Sndmart riders, or the shop itself.
@@ -32,7 +32,7 @@ fun DeliveryModeCard(mode: DeliveryMode?, onSetMode: (String, (String?) -> Unit)
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val own = mode?.isOwn == true
-    Surface(shape = RoundedCornerShape(16.dp), color = if (own) Color(0xFFFFF7ED) else Color(0xFFF0FDFA),
+    Surface(shape = RoundedCornerShape(16.dp), color = if (own) Color(0xFFFFF5EA) else Color(0xFFEAF5EC),
         border = BorderStroke(1.dp, if (own) Orange.copy(alpha = 0.5f) else Teal.copy(alpha = 0.4f)), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Delivery", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)

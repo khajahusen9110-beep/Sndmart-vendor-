@@ -212,7 +212,7 @@ fun MenuScreen(
 
         if (state.successMessage != null) {
             Surface(
-                color = Color(0xFFE8F5E9),
+                color = Color(0xFFE3F1E6),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -226,12 +226,12 @@ fun MenuScreen(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = Color(0xFF2E7D32),
+                        tint = Color(0xFF177A48),
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = state.successMessage,
-                        color = Color(0xFF1B5E20),
+                        color = Color(0xFF0E4F30),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
@@ -340,8 +340,8 @@ fun MenuScreen(
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
-                                border = BorderStroke(1.dp, Color(0xFFFFB74D))
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E2)),
+                                border = BorderStroke(1.dp, Color(0xFFF7A955))
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
@@ -354,20 +354,20 @@ fun MenuScreen(
                                         Icon(
                                             imageVector = Icons.Default.WarningAmber,
                                             contentDescription = null,
-                                            tint = Color(0xFFE65100),
+                                            tint = Color(0xFFB4530C),
                                             modifier = Modifier.size(24.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "${zeroStockProducts.size} item(s) showing Sold Out (Stock is 0)",
+                                                text = "${zeroStockProducts.size} item(s) sold out",
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 14.sp,
-                                                color = Color(0xFFBF360C)
+                                                color = Color(0xFF8A3A00)
                                             )
                                             Text(
-                                                text = "Customer app marks items with 0 stock as unavailable. Quick restock below or edit stock to make them orderable.",
+                                                text = "Customers cannot order them. Restock all, or change one item.",
                                                 fontSize = 12.sp,
-                                                color = Color(0xFF5D4037)
+                                                color = Color(0xFF5A4636)
                                             )
                                         }
                                     }
@@ -379,13 +379,13 @@ fun MenuScreen(
                                         Button(
                                             onClick = { onRestockAllZeroStock?.invoke(100) },
                                             shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB4530C)),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(imageVector = Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Quick Restock All (100)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Restock all (100)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         }
                                         OutlinedButton(
                                             onClick = { filterSoldOutOnly = !filterSoldOutOnly },
@@ -427,8 +427,8 @@ fun MenuScreen(
                                             },
                                             label = { Text("⚠️ Sold Out (${zeroStockProducts.size}$plus)") },
                                             colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFFFFEBEE),
-                                                selectedLabelColor = Color(0xFFC62828)
+                                                selectedContainerColor = Color(0xFFFCE6E1),
+                                                selectedLabelColor = Color(0xFFB3261E)
                                             )
                                         )
                                     }
@@ -610,9 +610,11 @@ fun MenuScreen(
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        // the stock tag goes under the price when the two do not fit side by side
+                                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                                        androidx.compose.foundation.layout.FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
                                                 text = CurrencyFormatter.format(product.price),
@@ -625,19 +627,19 @@ fun MenuScreen(
                                             // Stock Badge
                                             if (product.isSoldOut) {
                                                 Surface(
-                                                    color = Color(0xFFFFEBEE),
+                                                    color = Color(0xFFFCE6E1),
                                                     shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, Color(0xFFFFCDD2))
+                                                    border = BorderStroke(1.dp, Color(0xFFF5C9C0))
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                     ) {
-                                                        Box(modifier = Modifier.size(6.dp).background(Color(0xFFD32F2F), CircleShape))
+                                                        Box(modifier = Modifier.size(6.dp).background(Color(0xFFB3261E), CircleShape))
                                                         Text(
                                                             text = "Sold Out (0)",
-                                                            color = Color(0xFFC62828),
+                                                            color = Color(0xFFB3261E),
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             maxLines = 1,
@@ -649,19 +651,19 @@ fun MenuScreen(
                                                 val stock = product.effectiveStock
                                                 val isLow = stock <= 10
                                                 Surface(
-                                                    color = if (isLow) Color(0xFFFFF3E0) else Color(0xFFE8F5E9),
+                                                    color = if (isLow) Color(0xFFFFF0E2) else Color(0xFFE3F1E6),
                                                     shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, if (isLow) Color(0xFFFFE0B2) else Color(0xFFC8E6C9))
+                                                    border = BorderStroke(1.dp, if (isLow) Color(0xFFFFE0B2) else Color(0xFFC6E2CB))
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                     ) {
-                                                        Box(modifier = Modifier.size(6.dp).background(if (isLow) Color(0xFFEF6C00) else Color(0xFF2E7D32), CircleShape))
+                                                        Box(modifier = Modifier.size(6.dp).background(if (isLow) Color(0xFFD9660F) else Color(0xFF177A48), CircleShape))
                                                         Text(
                                                             text = if (isLow) "Low: $stock" else "Stock: $stock",
-                                                            color = if (isLow) Color(0xFFE65100) else Color(0xFF1B5E20),
+                                                            color = if (isLow) Color(0xFFB4530C) else Color(0xFF0E4F30),
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             maxLines = 1,
@@ -685,7 +687,7 @@ fun MenuScreen(
                                                 shape = RoundedCornerShape(6.dp),
                                                 colors = ButtonDefaults.filledTonalButtonColors(
                                                     containerColor = Color(0xFFFFE0B2),
-                                                    contentColor = Color(0xFFE65100)
+                                                    contentColor = Color(0xFFB4530C)
                                                 ),
                                                 modifier = Modifier.height(24.dp)
                                             ) {
@@ -1466,9 +1468,9 @@ fun MenuScreen(
                     if (isCurrentSoldOut) {
                         item {
                             Surface(
-                                color = Color(0xFFFFEBEE),
+                                color = Color(0xFFFCE6E1),
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, Color(0xFFFFCDD2)),
+                                border = BorderStroke(1.dp, Color(0xFFF5C9C0)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1479,7 +1481,7 @@ fun MenuScreen(
                                     Icon(
                                         imageVector = Icons.Default.Warning,
                                         contentDescription = null,
-                                        tint = Color(0xFFC62828),
+                                        tint = Color(0xFFB3261E),
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Column {
@@ -1487,12 +1489,12 @@ fun MenuScreen(
                                             text = "Stock is currently 0 (Sold Out)",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
-                                            color = Color(0xFFB71C1C)
+                                            color = Color(0xFF8C1D18)
                                         )
                                         Text(
                                             text = "Customers cannot order this item right now. Update stock below (suggested: 100) to make it orderable.",
                                             fontSize = 11.sp,
-                                            color = Color(0xFF5D4037)
+                                            color = Color(0xFF5A4636)
                                         )
                                     }
                                 }
@@ -1842,7 +1844,7 @@ fun MenuScreen(
                     item {
                         Card(
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFBF9F3)),
                             border = BorderStroke(1.dp, PolishBorderLight),
                             modifier = Modifier.fillMaxWidth()
                         ) {

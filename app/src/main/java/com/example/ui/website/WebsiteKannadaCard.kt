@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.KnName
 import org.json.JSONObject
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 /** Kannada names of products, sizes and the vendor's own groups: the website shows them when a customer picks ಕನ್ನಡ. */
 @OptIn(ExperimentalLayoutApi::class)

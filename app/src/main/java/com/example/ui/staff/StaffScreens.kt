@@ -30,8 +30,8 @@ import org.json.JSONObject
 /** Calls a server function by name; the callback gets the JSON or a message in plain words. */
 typealias StaffRpc = (String, Map<String, Any?>, (String?, String?) -> Unit) -> Unit
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
 
 private fun statusName(s: String) = when (s) {
     "pending" -> "New (the owner accepts it)"; "confirmed" -> "Accepted"; "preparing" -> "Being prepared"; "ready" -> "Ready"
@@ -60,7 +60,7 @@ fun StaffHome(me: StaffMe, rpc: StaffRpc, onLogout: () -> Unit, modifier: Modifi
             return@Column
         }
         if (me.canTables) {
-            Surface(color = if (onDuty) Color(0xFFDCFCE7) else Color(0xFFF1F5F9), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = if (onDuty) Color(0xFFDDEFE0) else Color(0xFFF4F0E4), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (onDuty) "On duty" else "Not on duty", fontWeight = FontWeight.Bold)

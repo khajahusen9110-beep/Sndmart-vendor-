@@ -154,7 +154,7 @@ fun EarningsScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
                 shape = RoundedCornerShape(24.dp),
-                color = SprucePrimary,
+                color = SprucePrimaryDark,
                 shadowElevation = 4.dp
             ) {
                 Column(
@@ -170,7 +170,7 @@ fun EarningsScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Total Wallet Balance",
+                                text = "Wallet balance",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.82f)
                             )
@@ -189,7 +189,7 @@ fun EarningsScreen(
                                 Text(
                                     text = "Below zero: money was taken back for an order. New earnings cover it first.",
                                     fontSize = 11.sp,
-                                    color = Color(0xFFFFD6D6),
+                                    color = Color(0xFFFAD5CF),
                                     modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
@@ -310,8 +310,8 @@ fun EarningsScreen(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "Available to Withdraw",
-                                        fontSize = 11.sp,
+                                        text = "You can take",
+                                        fontSize = 12.sp,
                                         color = Color.White.copy(alpha = 0.85f),
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -324,7 +324,7 @@ fun EarningsScreen(
                                     color = PolishEmeraldLight
                                 )
                                 Text(
-                                    text = "Balance is after commission",
+                                    text = "After commission",
                                     fontSize = 10.sp,
                                     color = Color.White.copy(alpha = 0.7f),
                                     maxLines = 1,
@@ -370,17 +370,19 @@ fun EarningsScreen(
                             else -> null
                         }
                         rules?.summary { CurrencyFormatter.format(it) }?.takeIf { it.isNotBlank() }?.let { line ->
-                            Text(line, fontSize = 11.5.sp, color = Slate500, modifier = Modifier.padding(bottom = 6.dp))
+                            Text(line, fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(bottom = 6.dp))
                         }
                         Button(
                             onClick = { showWithdrawalDialog = true },
                             enabled = blockReason == null,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = SpruceContainerLight,
-                                contentColor = SprucePrimary
+                                containerColor = BrandOrange,
+                                contentColor = InkOnOrange,
+                                disabledContainerColor = Color.White.copy(alpha = 0.16f),
+                                disabledContentColor = Color.White.copy(alpha = 0.7f)
                             ),
-                            contentPadding = PaddingValues(vertical = 12.dp),
+                            contentPadding = PaddingValues(vertical = 14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
@@ -390,10 +392,9 @@ fun EarningsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                "REQUEST WITHDRAWAL",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                letterSpacing = 0.5.sp
+                                "Withdraw money",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp
                             )
                         }
                     }

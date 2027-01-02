@@ -22,11 +22,11 @@ import com.example.util.WebsiteMath
 
 // The tables of a hotel as they are now: used by the owner (My Website > Tables) and by the staff.
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val Call = Color(0xFFFFEDD5)
-private val CallText = Color(0xFFC2410C)
-private val Good = Color(0xFF15803D)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val Call = Color(0xFFFFE3CC)
+private val CallText = Color(0xFFB4530C)
+private val Good = Color(0xFF0E4F30)
 
 private fun age(at: String): String = OrderAge.label(OrderAge.minutesSince(at, System.currentTimeMillis()))
 
@@ -47,7 +47,7 @@ fun TableCallRow(call: TableCall, onDone: () -> Unit) {
 /** The first order of a guest: is somebody there? Nothing is cooked before the answer. */
 @Composable
 fun GuestCheckCard(table: WebsiteTable, order: TableOrder, busy: Boolean, onHere: () -> Unit, onMissing: () -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFFBEB), border = BorderStroke(2.dp, Color(0xFFF59E0B)), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFF7E6), border = BorderStroke(2.dp, Color(0xFFF0931B)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("👀 ${table.name}: is the guest there?", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))

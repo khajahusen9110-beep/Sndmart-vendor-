@@ -23,10 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Order
 import com.example.data.model.Vendor
-import com.example.ui.components.DashboardStatCardSkeleton
 import com.example.ui.components.OrderCardSkeleton
-import com.example.ui.components.StatCard
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.AppCard
+import com.example.ui.components.ShortcutTile
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.DashboardUiState
 import com.example.util.CurrencyFormatter
@@ -54,6 +54,9 @@ fun DashboardScreen(
     onSetDeliveryMode: ((String, (String?) -> Unit) -> Unit)? = null,
     orderDashboards: com.example.data.model.OrderDashboards? = null,
     onOpenOrderDashboard: (com.example.data.model.DashboardKind) -> Unit = {},
+    onOpenPlans: (() -> Unit)? = null,
+    planName: String? = null,
+    onOpenReviews: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val remoteCfg by com.example.remote.RemoteConfigStore.config.collectAsState()
@@ -68,33 +71,6 @@ fun DashboardScreen(
         // Announcements from the City Admin (no app update needed)
         if (hasRemote) item { com.example.remote.RemoteBlocksStrip("home", onScreen = { com.example.remote.RemoteActions.open(it) }, modifier = Modifier.offset(x = (-16).dp)) }
 
-        // Hotels: their own website (slug.sndmart.in)
-        if (onSetDeliveryMode != null) item { com.example.ui.delivery.DeliveryModeCard(deliveryMode, onSetDeliveryMode) }
-        if (onOpenWebsite != null) item {
-            Surface(onClick = onOpenWebsite, shape = RoundedCornerShape(16.dp), color = if (websiteLive) Color(0xFFDCFCE7) else Color(0xFFEFF6FF), border = BorderStroke(1.dp, if (websiteLive) Color(0xFF16A34A) else Color(0xFF93C5FD)), modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(if (websiteLive) "My Website" else "Create your own website", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        Text(if (websiteLive) (websiteUrl ?: "Your website is on") else if (deliveryMode?.isOwn == true) "Take orders on your own website at your own rates. You deliver them yourself." else "Take orders on your own website at your own rates. Myzaar riders deliver.", fontSize = 12.sp, color = Color(0xFF64748B))
-                    }
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF64748B))
-                }
-            }
-        }
-        // Shops: price requests from customers (custom work)
-        if (onOpenQuotes != null) item {
-            Surface(onClick = onOpenQuotes, shape = RoundedCornerShape(16.dp), color = if (quotesWaiting > 0) androidx.compose.ui.graphics.Color(0xFFFEF3C7) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (quotesWaiting > 0) androidx.compose.ui.graphics.Color(0xFFF59E0B) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)), modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Price requests", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        Text(if (quotesWaiting > 0) "$quotesWaiting customer${if (quotesWaiting > 1) "s are" else " is"} waiting for your price" else "Customers ask for a price on custom work", fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFF64748B))
-                    }
-                    if (quotesWaiting > 0) Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFFDC2626)) {
-                        Text("$quotesWaiting", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp))
-                    }
-                }
-            }
-        }
         if (!state.errorMessage.isNullOrBlank()) {
             item {
                 Surface(
@@ -133,56 +109,15 @@ fun DashboardScreen(
             }
         }
 
-        // 1. Store Online / Offline Status Banner
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = PolishSurfaceLight,
-                border = BorderStroke(1.dp, PolishBorderLight),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(if (state.isStoreOpen) PolishEmerald else PolishRose)
-                        )
-                        Column {
-                            Text(
-                                text = if (state.isStoreOpen) "Store is accepting orders" else "Store is currently closed",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900
-                            )
-                            Text(
-                                text = if (state.isStoreOpen) "Visible to online customers" else "Customers cannot order right now",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Slate500
-                            )
-                        }
+        // A closed shop is the one thing that must not be missed (the switch itself is in the top bar, on every tab)
+        if (!state.isStoreOpen) item {
+            AppCard(color = PolishRoseLight) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Your shop is closed", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = PolishRoseDark)
+                    Text("Customers cannot order right now.", fontSize = 14.sp, color = Slate700)
+                    Button(onClick = { onToggleStoreOpen(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Open the shop", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                     }
-
-                    Switch(
-                        checked = state.isStoreOpen,
-                        onCheckedChange = { onToggleStoreOpen(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = SprucePrimary,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Slate400
-                        )
-                    )
                 }
             }
         }
@@ -203,7 +138,7 @@ fun DashboardScreen(
                         }
                     }
                     TextButton(onClick = { onNavigateToOrders("CONFIRMED") }) {
-                        Text("VIEW ALL", color = SprucePrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("See all", color = SprucePrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
                 if (state.isLoading && state.recentOrders.isEmpty()) {
@@ -246,7 +181,7 @@ fun DashboardScreen(
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("${order.orderItems?.size ?: 1} ${if (labels.isHotel) "items" else "products"} • ${CurrencyFormatter.format(order.totalAmount)}", fontSize = 12.sp, color = Slate500)
-                                    Text("OPEN ORDER ›", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = SprucePrimary)
+                                    Text("Open order ›", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = SprucePrimary)
                                 }
                             }
                         }
@@ -258,167 +193,61 @@ fun DashboardScreen(
             }
         }
 
-        // 1.6. Tables, website and app: a dashboard of their own for each
+        // 2. Today, in three numbers
+        item {
+            AppCard {
+                Column(Modifier.padding(vertical = 14.dp)) {
+                    Text("Today", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Slate500, modifier = Modifier.padding(horizontal = 16.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        TodayNumber(state.ordersTodayCount.toString(), "Orders", Modifier.weight(1f)) { onNavigateToOrders(null) }
+                        TodayNumber(state.todayEarningsVendorAmount?.let { CurrencyFormatter.format(it) } ?: "--", "You earned", Modifier.weight(1.3f), onClick = onNavigateToEarnings)
+                        TodayNumber(state.confirmedOrdersCount.toString(), "To prepare", Modifier.weight(1f), highlight = state.confirmedOrdersCount > 0) { onNavigateToOrders("CONFIRMED") }
+                    }
+                }
+            }
+        }
+
+        // 3. Money in the wallet
+        item {
+            Surface(shape = RoundedCornerShape(20.dp), color = SprucePrimaryDark, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Wallet balance", fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+                        Text(if (state.hasValidWalletBalance || !state.isWalletBalanceError) CurrencyFormatter.format(state.walletBalance) else "--",
+                            fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        if (state.isWalletBalanceError) Text(if (state.hasValidWalletBalance) "Old balance. Tap to retry" else "Could not load. Tap to retry",
+                            fontSize = 12.sp, color = Color.White, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onRefresh() })
+                    }
+                    Button(onClick = onNavigateToEarnings, shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandOrange, contentColor = InkOnOrange),
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Withdraw", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
+                }
+            }
+        }
+
+        // 4. Shortcuts: what a seller looks for, each with a name
+        item {
+            val tiles = buildList<@Composable (Modifier) -> Unit> {
+                if (onOpenPlans != null) add { m -> ShortcutTile(Icons.Filled.WorkspacePremium, "Plans", planName?.let { "Your plan: $it" } ?: "Prices and benefits", onOpenPlans, m, BrandOrangeText, BrandOrangeSoft) }
+                if (onOpenWebsite != null) add { m -> ShortcutTile(Icons.Filled.Language, "My website", if (websiteLive) "It is on" else "Create it", onOpenWebsite, m) }
+                if (onOpenQuotes != null) add { m -> ShortcutTile(Icons.Filled.RequestQuote, "Price requests", if (quotesWaiting > 0) "$quotesWaiting waiting" else "None waiting", onOpenQuotes, m, alert = quotesWaiting > 0) }
+                add { m -> ShortcutTile(Icons.Filled.Star, "Reviews", if (state.averageRating > 0.0) "${"%.1f".format(state.averageRating)} ★ rating" else "No reviews yet", onOpenReviews, m, PolishAmberDark, PolishAmberLight) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tiles.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { tile -> tile(Modifier.weight(1f)) }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Own delivery or Myzaar riders
+        if (onSetDeliveryMode != null) item { com.example.ui.delivery.DeliveryModeCard(deliveryMode, onSetDeliveryMode) }
+
+        // Tables, website and app: a dashboard of their own for each
         if (orderDashboards != null) item { OrderDashboardsCard(orderDashboards, onOpenOrderDashboard, onOpenWebsite) }
-
-        // 2. Hero Wallet Card (Deep Spruce #006B5E)
-        item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = SprucePrimary,
-                shadowElevation = 4.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column {
-                            Text(
-                                text = "Wallet Balance",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (state.hasValidWalletBalance || !state.isWalletBalanceError) {
-                                    CurrencyFormatter.format(state.walletBalance)
-                                } else {
-                                    "--"
-                                },
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            if (state.isWalletBalanceError) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { onRefresh() }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Retry",
-                                        tint = Color.White.copy(alpha = 0.9f),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = if (state.hasValidWalletBalance) "Cached • Tap to retry" else "Balance unavailable • Tap to retry",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.9f),
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountBalanceWallet,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = onNavigateToEarnings,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SpruceContainerLight,
-                            contentColor = SprucePrimary
-                        ),
-                        contentPadding = PaddingValues(vertical = 12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "REQUEST WITHDRAWAL",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Stats Grid (2x2)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StatCard(
-                        title = "Orders Today",
-                        value = state.ordersTodayCount.toString(),
-                        subValue = if (state.ordersTodayCount > 0) "${state.ordersTodayCount} orders placed" else "No orders yet",
-                        subValueColor = if (state.ordersTodayCount > 0) PolishEmeraldDark else Slate400,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateToOrders(null) }
-                    )
-                    StatCard(
-                        title = "Today's Earnings",
-                        value = if (state.todayEarningsVendorAmount != null) {
-                            CurrencyFormatter.format(state.todayEarningsVendorAmount)
-                        } else {
-                            "--"
-                        },
-                        subValue = if (state.deliveredOrdersTodayCount > 0) {
-                            "${state.deliveredOrdersTodayCount} delivered orders"
-                        } else {
-                            "No delivered orders yet"
-                        },
-                        subValueColor = if (state.todayEarningsVendorAmount != null && state.deliveredOrdersTodayCount > 0) PolishEmeraldDark else Slate400,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateToEarnings() }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StatCard(
-                        title = "To Prepare",
-                        value = if (state.confirmedOrdersCount < 10) "0${state.confirmedOrdersCount}" else state.confirmedOrdersCount.toString(),
-                        subValue = if (state.confirmedOrdersCount > 0) "Action needed" else "All cleared",
-                        subValueColor = if (state.confirmedOrdersCount > 0) SprucePrimary else Slate400,
-                        containerColor = if (state.confirmedOrdersCount > 0) SpruceContainerLight else PolishSurfaceLight,
-                        valueColor = if (state.confirmedOrdersCount > 0) SprucePrimary else Slate900,
-                        borderColor = if (state.confirmedOrdersCount > 0) SprucePrimary.copy(alpha = 0.35f) else PolishBorderLight,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateToOrders("CONFIRMED") }
-                    )
-                    StatCard(
-                        title = "Avg Rating",
-                        value = if (state.averageRating > 0.0) "${"%.1f".format(state.averageRating)} ★" else "N/A",
-                        valueColor = if (state.averageRating > 0.0) PolishAmber else Slate500,
-                        subValue = if (state.averageRating > 0.0) "Verified reviews" else "No reviews yet",
-                        subValueColor = Slate400,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
 
         // 4. Recent Orders Section Header
         item {
@@ -437,10 +266,10 @@ fun DashboardScreen(
                 )
                 TextButton(onClick = { onNavigateToOrders(null) }) {
                     Text(
-                        text = "VIEW ALL",
+                        text = "See all",
                         color = SprucePrimary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = 14.sp
                     )
                 }
             }
@@ -590,3 +419,12 @@ fun DashboardScreen(
     }
 }
 
+
+/** One big number with its name under it; the whole column is the button. */
+@Composable
+private fun TodayNumber(value: String, label: String, modifier: Modifier, highlight: Boolean = false, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = if (highlight) BrandOrangeText else Slate900, maxLines = 1)
+        Text(label, fontSize = 13.sp, color = Slate500, maxLines = 1)
+    }
+}

@@ -26,9 +26,9 @@ import com.example.util.WebsiteMath
 /** Asks the AI (the body of the website-ai function). The callback gets the answer, or a message in plain words. */
 data class WebsiteAiActions(val left: WebsiteAiLeft?, val onAsk: (Map<String, Any?>, (WebsiteAiAnswer?, String?) -> Unit) -> Unit, val onOpenPlan: () -> Unit)
 
-private val Muted = Color(0xFF64748B)
-private val AiInk = Color(0xFF4338CA)
-private val AiSoft = Color(0xFFEEF2FF)
+private val Muted = Color(0xFF66736A)
+private val AiInk = Color(0xFF1B6670)
+private val AiSoft = Color(0xFFE1EFF0)
 
 private fun colorOf(hex: String?): Color = if (hex != null && hex.isNotBlank() && WebsiteMath.isValidColor(hex)) Color(("FF" + hex.removePrefix("#")).toLong(16)) else Color.LightGray
 
@@ -63,7 +63,7 @@ fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Bo
             if (a != null) designs = a.designs
         }
     }
-    Surface(shape = RoundedCornerShape(16.dp), color = AiSoft, border = BorderStroke(1.dp, Color(0xFFC7D2FE)), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(16.dp), color = AiSoft, border = BorderStroke(1.dp, Color(0xFFBFDFE2)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("✨ AI designer", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = AiInk)
             Text("Describe the website you want in your own words, in English or ಕನ್ನಡ.", fontSize = 13.sp, color = Muted)
@@ -92,13 +92,13 @@ fun WebsiteAiDesigner(actions: WebsiteAiActions, enabled: Boolean, hasDesign: Bo
 @Composable
 private fun DesignCard(d: WebsiteAiDesign, enabled: Boolean, onTry: () -> Unit) {
     val x = d.design
-    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE2E8F0)), modifier = Modifier.width(230.dp)) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFECE5D5)), modifier = Modifier.width(230.dp)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // a small drawing of the look: header, banner, cards and button in its colours
-            Column(Modifier.fillMaxWidth().height(110.dp).background(colorOf(x.background), RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp)).padding(8.dp),
+            Column(Modifier.fillMaxWidth().height(110.dp).background(colorOf(x.background), RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFECE5D5), RoundedCornerShape(10.dp)).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth().height(38.dp).background(colorOf(x.primary), RoundedCornerShape(6.dp)), contentAlignment = if (x.look["hero_align"] == "center") Alignment.Center else Alignment.CenterStart) {
-                    Text(x.heroTitle ?: d.name, color = if (colorOf(x.primary).let { 0.299 * it.red + 0.587 * it.green + 0.114 * it.blue } > 0.62) Color(0xFF111827) else Color.White,
+                    Text(x.heroTitle ?: d.name, color = if (colorOf(x.primary).let { 0.299 * it.red + 0.587 * it.green + 0.114 * it.blue } > 0.62) Color(0xFF17241C) else Color.White,
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(horizontal = 6.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

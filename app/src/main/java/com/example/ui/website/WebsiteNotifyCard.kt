@@ -13,9 +13,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 /** An offer notification to the customers who follow this shop's offers on the website (1 a day, 3 a week). */
 @Composable

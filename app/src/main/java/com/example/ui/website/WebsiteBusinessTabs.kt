@@ -27,9 +27,9 @@ import com.example.data.model.SalesReport
 import com.example.data.model.TaxProfile
 import com.example.util.WebsiteMath
 
-private val Muted = Color(0xFF64748B)
-private val Line = Color(0xFFE2E8F0)
-private val OkGreen = Color(0xFF16A34A)
+private val Muted = Color(0xFF66736A)
+private val Line = Color(0xFFECE5D5)
+private val OkGreen = Color(0xFF177A48)
 
 @Composable
 private fun Card16(title: String, content: @Composable ColumnScope.() -> Unit) {
@@ -132,7 +132,7 @@ fun WebsiteReportsTab(rpc: WebsiteRpc, onOpenPlan: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(WebsiteMath.niceDate(d.day), fontSize = 12.sp, modifier = Modifier.width(72.dp))
                             Box(Modifier.weight(1f).height(10.dp)) {
-                                Surface(color = Color(0xFF0EA5E9), shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxHeight().fillMaxWidth((d.sales / max).toFloat().coerceIn(0.02f, 1f))) {}
+                                Surface(color = Color(0xFF1B6670), shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxHeight().fillMaxWidth((d.sales / max).toFloat().coerceIn(0.02f, 1f))) {}
                             }
                             Text(" ${WebsiteMath.rupees(d.sales)}", fontSize = 12.sp)
                         }
@@ -308,7 +308,7 @@ fun WebsiteReturnsTab(rpc: WebsiteRpc) {
         message?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         if (l.isEmpty()) item { Text("No requests.", color = Muted) }
         items(l, key = { it.id }) { r ->
-            Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, if (r.status == "requested") Color(0xFFF59E0B) else Line), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, if (r.status == "requested") Color(0xFFF0931B) else Line), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("#${r.orderNumber ?: ""} • ${when (r.kind) { "return" -> "Return"; "refund" -> "Refund"; else -> "Exchange" }} • ${r.customer ?: ""}", fontWeight = FontWeight.Bold)
                     Text(r.reason, fontSize = 14.sp)
